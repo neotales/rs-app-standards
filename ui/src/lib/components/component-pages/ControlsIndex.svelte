@@ -82,9 +82,10 @@
 		},
 		{
 			name: 'AI File Tree',
-			description: 'A file tree for AI elements is planned and not yet available.',
-			href: null,
-			keywords: 'ai file tree explorer folders'
+			description:
+				'The shared workspace file tree in the AI elements page — preview a bundled file or insert its path into your question.',
+			href: '/components/ai',
+			keywords: 'ai file tree explorer folders bundled files preview insert'
 		}
 	];
 

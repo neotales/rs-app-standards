@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 describe('components index', () => {
-	it('searches the catalogue and keeps planned entries link-free', async () => {
+	it('searches the catalogue and links every integrated entry', async () => {
 		render(ControlsIndex);
 		const catalogue = within(screen.getByRole('list', { name: 'Component demos' }));
 		expect(catalogue.getByRole('link', { name: /Inputs/ }).getAttribute('href')).toBe(
@@ -40,10 +40,11 @@ describe('components index', () => {
 		expect(catalogue.getByRole('link', { name: /Sign-in demo/ }).getAttribute('href')).toBe(
 			'/sign-in'
 		);
-		// Only the AI File Tree stays a planned, link-free entry for now.
-		const planned = screen.getByText('AI File Tree');
-		expect(planned.closest('a')).toBeNull();
-		expect(planned.parentElement?.textContent).toContain('Planned');
+		// The AI File Tree entry now links to the AI elements page, where
+		// the shared workspace file tree is rendered.
+		expect(catalogue.getByRole('link', { name: /AI File Tree/ }).getAttribute('href')).toBe(
+			'/components/ai'
+		);
 		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search components' }), {
 			target: { value: 'calendar' }
 		});

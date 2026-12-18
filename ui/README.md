@@ -234,8 +234,8 @@ every build instead of 404ing.
   (the current page marked with `aria-current="page"`), wrapping on
   narrow screens; the single Components header entry above marks them
   current and records the closed `components` view outcome. The index
-  links the working Calendar page and the Sign-in demo; only the AI File
-  Tree entry remains planned and unlinked until the Explorer merge. Building this
+  links the working Calendar page, the Sign-in demo, and the AI File Tree
+  (to `/components/ai`, where the shared tree lives). Building this
   UI requires a full `pnpm install`: the chart (`layerchart`),
   resizable (`paneforge`), and toast (`svelte-sonner`) packages are
   devDependencies bundled at build time, so a production-only install
@@ -381,8 +381,8 @@ every build instead of 404ing.
   (the current page marked with `aria-current="page"`), wrapping on
   narrow screens; the single Components header entry above marks them
   current and records the closed `components` view outcome. The index
-  links the working Calendar page and the Sign-in demo; only the AI File
-  Tree entry remains planned and unlinked until the Explorer merge. Building this
+  links the working Calendar page, the Sign-in demo, and the AI File Tree
+  (to `/components/ai`, where the shared tree lives). Building this
   UI requires a full `pnpm install`: the chart (`layerchart`),
   resizable (`paneforge`), and toast (`svelte-sonner`) packages are
   devDependencies bundled at build time, so a production-only install
