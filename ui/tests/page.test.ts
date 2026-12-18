@@ -571,6 +571,23 @@ describe('sample workspace page', () => {
 		expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
 	});
 
+	it('keeps the textarea foreground/background pair together under the Christmas follow palette', async () => {
+		localStorage.setItem('app-standards:sample-workspace:theme-preference:v2', 'winter-yuletide');
+		const { container } = renderShell();
+		await vi.waitFor(() => {
+			expect(container.querySelector('[data-editor-palette="christmas-paper-follow"]')).toBeTruthy();
+		});
+		const surface = container.querySelector('[data-vael-part="editor-surface"]') as HTMLElement;
+		const style = surface.getAttribute('style') ?? '';
+		// The palette variables and the surface declarations must remain
+		// separate declarations: a missing separator after the last
+		// custom property swallows background-color into it, leaving
+		// paper ink (#39231C) on the fir app surface at ~1.3:1.
+		expect(style).toContain('--vael-editor-background: #FFF4D7;');
+		expect(style).toContain('--vael-editor-error: #8B1530; background-color:');
+		expect(style).toContain('color: var(--vael-editor-foreground');
+	});
+
 	it('migrates a legacy skin over the old colour on first load, preserving the profile', async () => {
 		localStorage.setItem('app-standards:sample-workspace:theme-preference:v1', 'obsidian-amethyst');
 		localStorage.setItem(

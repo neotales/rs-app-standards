@@ -257,3 +257,19 @@ html[data-vael-theme='st-patricks']
 		height: 120px;
 	}
 }
+/* At 320px the single-row masthead would crop the account target:
+   controls drop to a second row (full 44px target + focus ring inside). */
+@media (max-width: 420px) {
+	html[data-vael-theme='st-patricks'] [data-vael-part='masthead'] {
+		grid-template-rows: 3.4rem auto;
+		grid-template-areas:
+			'menu files sign sign'
+			'menu files controls controls';
+	}
+	html[data-vael-theme='st-patricks']
+		[data-vael-part='masthead']
+		> div:not([data-vael-part='theme-companion']) {
+		justify-self: end;
+		margin-top: 2px;
+	}
+}

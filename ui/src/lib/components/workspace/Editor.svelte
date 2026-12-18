@@ -95,9 +95,13 @@
 	 */
 	const paletteStyle = $derived(
 		editorPalette
-			? Object.entries(editorPaletteCssVariables(editorPalette))
+			? // Trailing semicolon is load-bearing: the template continues
+				// with background-color/color declarations on the same style
+				// attribute, and a missing separator swallows them into the
+				// last custom property (textarea text then loses its pair).
+				Object.entries(editorPaletteCssVariables(editorPalette))
 					.map(([name, value]) => `${name}:${value}`)
-					.join(';')
+					.join(';') + ';'
 			: ''
 	);
 

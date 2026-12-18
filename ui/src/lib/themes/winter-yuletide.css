@@ -2,17 +2,9 @@
    theme is selected (see theme-structure.ts); colours come from the
    inline Layer 0 sheet. Scoped to html[data-vael-theme='winter-yuletide']. */
 /* ==== theme: winter-yuletide ==== */
-/*
- * Christmas at the lodge (Astra): a ~160px illustrated masthead with
- * the full sleigh panorama contained between the hanging snow-edged
- * sign and the account/theme controls, a separate full-width
- * stitched cranberry ribbon below it, brass-and-wood framed fir
- * panels with holly at the joints, a woven status strip, and the
- * paper editor that Follow resolves to. Fir, paper, ribbon, stitch,
- * and type remain when art is gated off; only the pictures drop out.
- * Colours are the theme's own validated tokens (plus token mixes and
- * the board's wood/rust tones as rgb()); no palette is forked here.
- */
+/* Christmas lodge: wide masthead panorama between chained sign and
+   controls, cranberry ribbon below, wood-framed fir panels, paper
+   editor. Structure/colours remain when art is gated off. */
 :root[data-vael-theme='winter-yuletide'] {
 	--vael-editor-font-size: 15.5px;
 }
@@ -42,8 +34,7 @@ html[data-vael-theme='winter-yuletide'] [data-vael-part='app-header'] {
 		var(--vael-bg-canvas)
 	);
 }
-/* The masthead grid lives on the inner wrapper so the backdrop (a direct
-   header child) keeps the header box as its containing block. */
+/* Grid on the inner wrapper; backdrop stays a direct header child. */
 html[data-vael-theme='winter-yuletide'] [data-vael-part='masthead'] {
 	display: grid;
 	column-gap: 1rem;
@@ -267,7 +258,7 @@ html[data-vael-theme='winter-yuletide']
 	> span:first-child {
 	width: 10px;
 }
-/* Cut-ribbon silhouette on the current file marker (the row itself is never clipped). */
+/* Cut-ribbon marker silhouette (row itself never clipped). */
 html[data-vael-theme='winter-yuletide'] [data-vael-current-marker='true'] {
 	clip-path: polygon(0 0, 100% 0, 35% 50%, 100% 100%, 0 100%);
 }
@@ -383,8 +374,7 @@ html[data-vael-theme='winter-yuletide']
 html[data-vael-theme='winter-yuletide'] [data-vael-part='editor-surface'] :focus-visible {
 	outline-color: color-mix(in srgb, var(--vael-accent-solid) 70%, var(--vael-bg-sunken));
 }
-/* Component pages: paper fields and the paper selected row inside the
-   wood-framed view panel (forms/AI inputs, Lists selected entry). */
+/* Component pages: paper fields + selected row in the wood frame. */
 html[data-vael-theme='winter-yuletide']
 	:is(
 		[data-vael-part='component-forms'],
@@ -422,6 +412,12 @@ html[data-vael-theme='winter-yuletide']
 html[data-vael-theme='winter-yuletide']
 	[data-vael-part='component-lists']
 	[data-state='selected']
+	[data-slot='avatar-fallback'] {
+	color: var(--vael-text-primary);
+}
+/* Initials stay light on dark discs in every row. */
+html[data-vael-theme='winter-yuletide']
+	[data-vael-part='component-lists']
 	[data-slot='avatar-fallback'] {
 	color: var(--vael-text-primary);
 }
@@ -848,5 +844,27 @@ html[data-vael-theme='winter-yuletide'] [data-vael-part='lists-scroll-fade'] {
 			[data-vael-part='view-panel']
 		) {
 		border-radius: 12px;
+	}
+}
+/* At 320px the single-row masthead would push the account target off
+   screen: controls drop to a second row, keeping the full 44px target
+   and its focus ring inside the viewport. */
+@media (max-width: 420px) {
+	html[data-vael-theme='winter-yuletide'] [data-vael-part='masthead'] {
+		grid-template-columns: auto auto 1fr auto;
+		grid-template-rows: 3.4rem auto 4.5rem;
+		grid-template-areas:
+			'menu files sign sign'
+			'menu files controls controls'
+			'scene scene scene scene';
+	}
+	html[data-vael-theme='winter-yuletide']
+		[data-vael-part='masthead']
+		> div:not([data-vael-part='theme-companion']) {
+		justify-self: end;
+		margin-top: 2px;
+	}
+	html[data-vael-theme='winter-yuletide'] [data-vael-part='theme-backdrop'] {
+		height: calc(3.4rem + 3rem + 4.5rem);
 	}
 }

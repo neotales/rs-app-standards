@@ -285,3 +285,8 @@ html[data-vael-theme='spring-easter']
 		font-size: 1.4rem;
 	}
 }
+@media (max-width: 420px) {
+	html[data-vael-theme='spring-easter'] [data-vael-part='brand-sign'] {
+		font-size: 1.05rem;
+	}
+}
