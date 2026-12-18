@@ -28,9 +28,6 @@
 	const barData = $derived(
 		filtered.map((entry) => ({
 			file: splitProjectPath(entry.path).title,
-			// Short axis label (extension dropped) so narrow plots stay readable;
-			// full paths remain in the data table and tooltips.
-			short: splitProjectPath(entry.path).title.replace(/\.[^.]+$/, ''),
 			path: entry.path,
 			lines: entry.lines,
 			characters: entry.characters
@@ -142,7 +139,7 @@
 			<ChartContainer config={chartConfig} class="h-64 w-full max-w-2xl">
 				<BarChart
 					data={barData}
-					x="short"
+					x="file"
 					series={[{ key: 'lines', label: 'Lines', color: 'var(--color-chart-1)' }]}
 					grid
 					tooltip={chartTooltip}
@@ -155,7 +152,7 @@
 			<ChartContainer config={chartConfig} class="h-64 w-full max-w-2xl">
 				<LineChart
 					data={lineData}
-					x="short"
+					x="file"
 					series={[{ key: 'characters', label: 'Characters', color: 'var(--color-chart-2)' }]}
 					grid
 					tooltip={chartTooltip}

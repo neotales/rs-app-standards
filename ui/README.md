@@ -531,7 +531,7 @@ build time from `../app-standards-themes/src/builtins/generated.css`
 (tabs, select, sheet, dialog, command, input-group, buttons, inputs, tables) are
 real shadcn-svelte nova primitives from the CLI in
 `src/lib/components/ui/` — including radio groups, switches, avatars,
-dropdown menus, and alert dialogs, exercised together on the three
+dropdown menus, and alert dialogs, exercised together across the
 component pages. The appearance picker (`ThemePicker.svelte`) is
 built on the Dialog + Command primitives; keyboard users can search,
 arrow through the list, and confirm with Enter, while Esc closes without

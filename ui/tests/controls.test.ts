@@ -179,6 +179,10 @@ describe('charts demo', () => {
 	it('filters by kind and exposes the same data as a table', async () => {
 		const { container } = render(ChartsDemo);
 		expect(container.querySelector('svg')).toBeTruthy();
+		// Axis domains use canonical file names: workspace.json and
+		// workspace.yaml stay distinct scale positions, not one bucket.
+		expect(screen.getAllByText('workspace.json').length).toBeGreaterThan(0);
+		expect(screen.getAllByText('workspace.yaml').length).toBeGreaterThan(0);
 		await fireEvent.click(screen.getByRole('radio', { name: 'JSON' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Data table' }));
 		const table = await screen.findByRole('table');
