@@ -149,8 +149,8 @@
 				Back
 			</Button>
 		{/if}
-		<h2 class="text-sm font-semibold">Browser-local activity</h2>
-		<p class="text-xs text-muted-foreground" aria-live="polite">
+		<h2 class="text-sm font-semibold {compact ? 'max-sm:sr-only' : ''}">Browser-local activity</h2>
+		<p class="text-xs text-muted-foreground {compact ? 'max-sm:sr-only' : ''}" aria-live="polite">
 			{controller.entries.length}
 			{controller.entries.length === 1 ? 'entry' : 'entries'} · this browser only
 			{#if paused}
@@ -163,56 +163,80 @@
 				variant="outline"
 				size="sm"
 				class="h-11 min-h-11 px-3"
+				aria-label="Follow"
 				aria-pressed={following}
 				onclick={() => (following = !following)}
 			>
 				<ArrowDownToLine />
-				Follow
+				<span class={compact ? 'max-sm:sr-only' : undefined}>Follow</span>
 			</Button>
-			<Button variant="outline" size="sm" class="h-11 min-h-11 px-3" onclick={togglePaused}>
+			<Button
+				variant="outline"
+				size="sm"
+				class="h-11 min-h-11 px-3"
+				aria-label={paused ? 'Resume' : 'Pause'}
+				onclick={togglePaused}
+			>
 				{#if paused}
 					<Play />
-					Resume
+					<span class={compact ? 'max-sm:sr-only' : undefined}>Resume</span>
 				{:else}
 					<Pause />
-					Pause
+					<span class={compact ? 'max-sm:sr-only' : undefined}>Pause</span>
 				{/if}
 			</Button>
-			<Button variant="ghost" size="sm" class="h-11 min-h-11 px-3" onclick={copyVisible}>
+			<Button
+				variant="ghost"
+				size="sm"
+				class="h-11 min-h-11 px-3"
+				aria-label="Copy"
+				onclick={copyVisible}
+			>
 				{#if copyStatus === 'Copied.'}
 					<Check />
 				{:else}
 					<Copy />
 				{/if}
-				Copy
+				<span class={compact ? 'max-sm:sr-only' : undefined}>Copy</span>
 			</Button>
 			<Button
 				variant="ghost"
 				size="sm"
 				class="h-11 min-h-11 px-3"
 				disabled={controller.entries.length === 0}
+				aria-label="Clear activity"
 				title="Clear the local activity log stored in this browser"
 				onclick={() => (clearOpen = true)}
 			>
 				<Eraser />
-				Clear activity
+				<span class={compact ? 'max-sm:sr-only' : undefined}>Clear activity</span>
 			</Button>
 		</div>
 	</div>
 
 	<div class="flex shrink-0 flex-wrap items-end gap-x-3 gap-y-2 px-3 pt-1.5 pb-2">
-		<span class="flex items-center gap-2">
-			<Label for="local-log-filter" class="text-xs text-muted-foreground">Filter activity</Label>
+		<span class="flex min-w-0 items-center gap-2 {compact ? 'flex-1 basis-36' : ''}">
+			<Label
+				for="local-log-filter"
+				class="text-xs text-muted-foreground {compact ? 'max-sm:sr-only' : ''}"
+			>
+				Filter activity
+			</Label>
 			<Input
 				id="local-log-filter"
 				type="search"
 				bind:value={filterText}
 				placeholder="Action or result"
-				class="h-11 min-h-11 w-44"
+				class={compact ? 'h-11 min-h-11 min-w-0 flex-1' : 'h-11 min-h-11 w-44'}
 			/>
 		</span>
 		<span class="flex items-center gap-2">
-			<Label for="local-log-level" class="text-xs text-muted-foreground">Show</Label>
+			<Label
+				for="local-log-level"
+				class="text-xs text-muted-foreground {compact ? 'max-sm:sr-only' : ''}"
+			>
+				Show
+			</Label>
 			<Select.Root
 				type="single"
 				bind:value={viewerLevel}
@@ -221,7 +245,7 @@
 				<Select.Trigger
 					id="local-log-level"
 					size="sm"
-					class="h-11 min-h-11 w-40"
+					class={compact ? 'h-11 min-h-11 w-36' : 'h-11 min-h-11 w-40'}
 					aria-label="Show minimum activity level: {LEVEL_OPTIONS.find(
 						(o) => o.value === viewerLevel
 					)?.label}"
@@ -271,7 +295,7 @@
 				<Table.Header>
 					<Table.Row>
 						<Table.Head scope="col">Time</Table.Head>
-						<Table.Head scope="col">Level</Table.Head>
+						<Table.Head scope="col" class={compact ? 'max-sm:hidden' : undefined}>Level</Table.Head>
 						<Table.Head scope="col">Action</Table.Head>
 						<Table.Head scope="col">Result</Table.Head>
 					</Table.Row>
@@ -282,7 +306,7 @@
 							<Table.Cell class="font-mono text-xs whitespace-nowrap tabular-nums">
 								{formatLogTime(entry.tsMs)}
 							</Table.Cell>
-							<Table.Cell class="font-mono text-xs">
+							<Table.Cell class="font-mono text-xs {compact ? 'max-sm:hidden' : ''}">
 								<span class="{LEVEL_CLASS[activityLevel(entry)]} uppercase">
 									{activityLevel(entry)}
 								</span>

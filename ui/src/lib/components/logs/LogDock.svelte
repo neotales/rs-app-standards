@@ -8,13 +8,23 @@
 		type ViewerLevel
 	} from '#lib/logs/client.js';
 	import type { LogsController, LogViewEntry } from '#lib/logs/controller.svelte.js';
-	import { isInsideSurface, layeredEscape } from '#lib/layered-escape.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
-	import { ArrowDownToLine, Check, Copy, Eraser, Pause, Play, X } from '@lucide/svelte';
+	import {
+		ArrowDownToLine,
+		Check,
+		ChevronDown,
+		Copy,
+		Eraser,
+		Pause,
+		Play,
+		X
+	} from '@lucide/svelte';
 	import { cn } from '#lib/utils.js';
+	import { onMount } from 'svelte';
 
 	interface Props {
 		controller: LogsController;
@@ -66,6 +76,17 @@
 	let applying = $state(false);
 	let scrollerElement = $state<HTMLDivElement | null>(null);
 	let sectionElement = $state<HTMLElement | null>(null);
+
+	/** Bits popups (Select menus) that must dismiss before this dock closes. */
+	const POPUP_LAYER_SELECTOR =
+		'[data-slot="select-content"][data-state="open"],' +
+		'[data-slot="dropdown-menu-content"][data-state="open"],' +
+		'[data-slot="dropdown-menu-sub-content"][data-state="open"],' +
+		'[data-slot="alert-dialog-content"][data-state="open"]';
+
+	function hasOpenPopupLayer(): boolean {
+		return document.querySelector(POPUP_LAYER_SELECTOR) !== null;
+	}
 
 	// Both the plain disabled state and a terminal error (e.g. no backend
 	// at this origin) leave nothing to control: stream controls disable
@@ -155,16 +176,27 @@
 		else controller.pause();
 	}
 
-	function handleWindowKeydown(event: KeyboardEvent): void {
-		// Layered Escape: nested popups (Select menus) dismiss first; only
-		// then does this dock close — and the press never reaches panes
-		// behind (see lib/layered-escape.ts). Containment is per-instance,
-		// so a page-mounted dock and a sheet-mounted dock never cross-fire.
-		layeredEscape(event, isInsideSurface(event.target, sectionElement), onClose);
+	/**
+	 * Scoped Escape (registered on this section element only — no window
+	 * listeners): while a nested bits popup is open, its own escape layer
+	 * dismisses it and this handler steps aside; otherwise the press
+	 * closes this surface. Bits layers resolve topmost-first at the
+	 * document, so one physical Escape press dismisses exactly one
+	 * layer — never the popup and the sheet together.
+	 */
+	function handleSectionKeydown(event: KeyboardEvent): void {
+		if (event.key !== 'Escape') return;
+		if (hasOpenPopupLayer()) return;
+		onClose();
 	}
-</script>
 
-<svelte:window onkeydowncapture={handleWindowKeydown} />
+	onMount(() => {
+		const element = sectionElement;
+		if (element === null) return;
+		element.addEventListener('keydown', handleSectionKeydown);
+		return () => element.removeEventListener('keydown', handleSectionKeydown);
+	});
+</script>
 
 <section
 	bind:this={sectionElement}
@@ -178,7 +210,7 @@
 >
 	<div class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-2">
 		<h2 class="text-sm font-semibold">Logs</h2>
-		<p class="text-xs text-muted-foreground" aria-live="polite">
+		<p class="text-xs text-muted-foreground {compact ? 'max-sm:sr-only' : ''}" aria-live="polite">
 			{#if controller.status === 'error'}
 				Unavailable
 			{:else if disabled}
@@ -260,19 +292,29 @@
 	</div>
 
 	<div class="flex shrink-0 flex-wrap items-end gap-x-3 gap-y-2 px-3 pt-1.5 pb-2">
-		<span class="flex items-center gap-2">
-			<Label for="log-filter" class="text-xs text-muted-foreground">Filter shown logs</Label>
+		<span class="flex min-w-0 items-center gap-2 {compact ? 'flex-1 basis-36' : ''}">
+			<Label
+				for="log-filter"
+				class="text-xs text-muted-foreground {compact ? 'max-sm:sr-only' : ''}"
+			>
+				Filter shown logs
+			</Label>
 			<Input
 				id="log-filter"
 				type="search"
 				bind:value={filterText}
 				{disabled}
 				placeholder="Text, target, or field"
-				class="h-11 min-h-11 w-44"
+				class={compact ? 'h-11 min-h-11 min-w-0 flex-1' : 'h-11 min-h-11 w-44'}
 			/>
 		</span>
 		<span class="flex items-center gap-2">
-			<Label for="log-viewer-level" class="text-xs text-muted-foreground">Show</Label>
+			<Label
+				for="log-viewer-level"
+				class="text-xs text-muted-foreground {compact ? 'max-sm:sr-only' : ''}"
+			>
+				Show
+			</Label>
 			<Select.Root
 				type="single"
 				bind:value={viewerLevel}
@@ -282,7 +324,7 @@
 				<Select.Trigger
 					id="log-viewer-level"
 					size="sm"
-					class="h-11 min-h-11 w-40"
+					class={compact ? 'h-11 min-h-11 w-36' : 'h-11 min-h-11 w-40'}
 					aria-label="Show minimum severity: {VIEWER_OPTIONS.find((o) => o.value === viewerLevel)
 						?.label}"
 				>
@@ -297,41 +339,81 @@
 				</Select.Content>
 			</Select.Root>
 		</span>
-		<span class="flex items-center gap-2">
-			<Label for="log-capture-level" class="text-xs text-muted-foreground">
-				Capture level (server)
-			</Label>
-			<Select.Root
-				type="single"
-				bind:value={captureChoice}
-				{disabled}
-				onValueChange={(value: string) => (captureChoice = value as CaptureLevel)}
-			>
-				<Select.Trigger
-					id="log-capture-level"
-					size="sm"
-					class="h-11 min-h-11 w-32"
-					aria-label="Server capture level: {captureChoice}"
+		{#if compact}
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props })}
+						<Button
+							variant="outline"
+							size="sm"
+							class="h-11 min-h-11 px-3"
+							{disabled}
+							aria-label="Server capture level: {captureChoice}. Open capture level menu"
+							{...props}
+						>
+							{CAPTURE_OPTIONS.find((o) => o.value === captureChoice)?.label}
+							<ChevronDown />
+						</Button>
+					{/snippet}
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content align="end">
+					<DropdownMenu.Group>
+						<DropdownMenu.Label>Capture level (server)</DropdownMenu.Label>
+						<DropdownMenu.RadioGroup bind:value={captureChoice}>
+							{#each CAPTURE_OPTIONS as option (option.value)}
+								<DropdownMenu.RadioItem value={option.value} class="min-h-11">
+									{option.label}
+								</DropdownMenu.RadioItem>
+							{/each}
+						</DropdownMenu.RadioGroup>
+					</DropdownMenu.Group>
+					<DropdownMenu.Separator />
+					<DropdownMenu.Item
+						class="min-h-11"
+						disabled={disabled || applying || captureChoice === controller.captureLevel}
+						onSelect={() => void applyCapture()}
+					>
+						Apply capture
+					</DropdownMenu.Item>
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+		{:else}
+			<span class="flex items-center gap-2">
+				<Label for="log-capture-level" class="text-xs text-muted-foreground">
+					Capture level (server)
+				</Label>
+				<Select.Root
+					type="single"
+					bind:value={captureChoice}
+					{disabled}
+					onValueChange={(value: string) => (captureChoice = value as CaptureLevel)}
 				>
-					{CAPTURE_OPTIONS.find((o) => o.value === captureChoice)?.label}
-				</Select.Trigger>
-				<Select.Content>
-					{#each CAPTURE_OPTIONS as option (option.value)}
-						<Select.Item value={option.value} label={option.label} class="min-h-11">
-							{option.label}
-						</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
-		</span>
-		<Button
-			size="sm"
-			class="h-11 min-h-11 px-3"
-			disabled={disabled || applying || captureChoice === controller.captureLevel}
-			onclick={applyCapture}
-		>
-			Apply capture
-		</Button>
+					<Select.Trigger
+						id="log-capture-level"
+						size="sm"
+						class="h-11 min-h-11 w-32"
+						aria-label="Server capture level: {captureChoice}"
+					>
+						{CAPTURE_OPTIONS.find((o) => o.value === captureChoice)?.label}
+					</Select.Trigger>
+					<Select.Content>
+						{#each CAPTURE_OPTIONS as option (option.value)}
+							<Select.Item value={option.value} label={option.label} class="min-h-11">
+								{option.label}
+							</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</span>
+			<Button
+				size="sm"
+				class="h-11 min-h-11 px-3"
+				disabled={disabled || applying || captureChoice === controller.captureLevel}
+				onclick={applyCapture}
+			>
+				Apply capture
+			</Button>
+		{/if}
 		<p class={compact ? 'sr-only' : 'w-full text-xs text-muted-foreground'}>
 			The filter and Show level change only this view. Capture level changes what the server
 			records.

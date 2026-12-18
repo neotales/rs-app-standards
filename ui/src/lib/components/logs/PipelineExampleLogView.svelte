@@ -139,8 +139,8 @@
 	class="flex min-h-0 flex-1 flex-col bg-[var(--vael-bg-sunken)]"
 >
 	<div class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-3">
-		<h3 class="text-sm font-semibold">Example pipeline log</h3>
-		<p class="text-xs text-muted-foreground" aria-live="polite">
+		<h3 class="text-sm font-semibold {compact ? 'max-sm:sr-only' : ''}">Example pipeline log</h3>
+		<p class="text-xs text-muted-foreground {compact ? 'max-sm:sr-only' : ''}" aria-live="polite">
 			{visibleRecords.length} of {records.length} lines · example only
 			{#if paused}· paused{/if}
 			{#if cleared}· view cleared{/if}
@@ -151,65 +151,78 @@
 				size="sm"
 				class="h-11 min-h-11 px-3"
 				disabled={cleared}
+				aria-label="Follow"
 				aria-pressed={following}
 				onclick={() => (following = !following)}
 			>
 				<ArrowDownToLine />
-				Follow
+				<span class={compact ? 'max-sm:sr-only' : undefined}>Follow</span>
 			</Button>
 			<Button
 				variant="outline"
 				size="sm"
 				class="h-11 min-h-11 px-3"
+				aria-label={paused ? 'Resume' : 'Pause'}
 				onclick={() => (paused = !paused)}
 			>
 				{#if paused}
 					<Play />
-					Resume
+					<span class={compact ? 'max-sm:sr-only' : undefined}>Resume</span>
 				{:else}
 					<Pause />
-					Pause
+					<span class={compact ? 'max-sm:sr-only' : undefined}>Pause</span>
 				{/if}
 			</Button>
-			<Button variant="ghost" size="sm" class="h-11 min-h-11 px-3" onclick={copyVisible}>
+			<Button
+				variant="ghost"
+				size="sm"
+				class="h-11 min-h-11 px-3"
+				aria-label="Copy"
+				onclick={copyVisible}
+			>
 				{#if copyStatus === 'Copied.'}
 					<Check />
 				{:else}
 					<Copy />
 				{/if}
-				Copy
+				<span class={compact ? 'max-sm:sr-only' : undefined}>Copy</span>
 			</Button>
 			{#if cleared}
 				<Button
 					variant="ghost"
 					size="sm"
 					class="h-11 min-h-11 px-3"
+					aria-label="Reset example"
 					onclick={() => {
 						cleared = false;
 						copyStatus = null;
 					}}
 				>
 					<RotateCcw />
-					Reset example
+					<span class={compact ? 'max-sm:sr-only' : undefined}>Reset example</span>
 				</Button>
 			{:else}
 				<Button
 					variant="ghost"
 					size="sm"
 					class="h-11 min-h-11 px-3"
+					aria-label="Clear view"
 					title="Clear this example view only"
 					onclick={() => (cleared = true)}
 				>
 					<Eraser />
-					Clear view
+					<span class={compact ? 'max-sm:sr-only' : undefined}>Clear view</span>
 				</Button>
 			{/if}
 		</div>
 	</div>
 
 	<div class="flex shrink-0 flex-wrap items-end gap-x-3 gap-y-2 px-3 pt-1.5 pb-2">
-		<span class="flex items-center gap-2">
-			<Label for="pipeline-log-filter" class="text-xs text-muted-foreground">
+		<span class="flex min-w-0 items-center gap-2 {compact ? 'flex-1 basis-36' : ''}">
+			<Label
+				for="pipeline-log-filter"
+				class="text-xs text-muted-foreground {compact ? 'max-sm:sr-only' : ''}"
+			>
 				Filter example log
 			</Label>
 			<Input
@@ -217,11 +230,16 @@
 				type="search"
 				bind:value={filterText}
 				placeholder="Text, source, or trace"
-				class="h-11 min-h-11 w-44"
+				class={compact ? 'h-11 min-h-11 min-w-0 flex-1' : 'h-11 min-h-11 w-44'}
 			/>
 		</span>
 		<span class="flex items-center gap-2">
-			<Label for="pipeline-log-level" class="text-xs text-muted-foreground">Show</Label>
+			<Label
+				for="pipeline-log-level"
+				class="text-xs text-muted-foreground {compact ? 'max-sm:sr-only' : ''}"
+			>
+				Show
+			</Label>
 			<Select.Root
 				type="single"
 				bind:value={viewerLevel}
@@ -230,7 +248,7 @@
 				<Select.Trigger
 					id="pipeline-log-level"
 					size="sm"
-					class="h-11 min-h-11 w-40"
+					class={compact ? 'h-11 min-h-11 w-36' : 'h-11 min-h-11 w-40'}
 					aria-label="Show minimum example log level: {LEVEL_OPTIONS.find(
 						(o) => o.value === viewerLevel
 					)?.label}"

@@ -16,7 +16,6 @@
 	import { pipelineExampleRecords } from '#lib/logs/pipeline-example.js';
 	import type { LogRecord } from '#lib/logs/client.js';
 	import type { DiagnosticsDockTab } from '#lib/shell-context.js';
-	import { isInsideSurface, layeredEscape } from '#lib/layered-escape.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
@@ -82,18 +81,12 @@
 		tab = 'logs';
 	}
 
-	/**
-	 * Layered Escape: nested popups (Selects, this dock's menu) dismiss
-	 * first; the next press closes the sheet — without leaking to panes
-	 * behind it. Focus return to the opener is handled by the shell.
-	 */
-	function handleWindowKeydown(event: KeyboardEvent): void {
-		if (!open) return;
-		const dockElement = document.querySelector('[data-vael-part="diagnostics-dock"]');
-		layeredEscape(event, isInsideSurface(event.target, dockElement), () => {
-			open = false;
-		});
-	}
+	// Escape is deliberately not handled here: the bits Sheet's own
+	// escape layer resolves topmost-first against nested Select/Menu
+	// layers, and LogDock's scoped section handler covers its surface.
+	// No window-capture interception and no synthetic redispatch — one
+	// physical press dismisses exactly one layer. Focus return to the
+	// opener is handled by the shell.
 
 	// Shared stream ownership (server mode only): the dock is one
 	// consumer of the shell's single log connection alongside the full
@@ -123,8 +116,6 @@
 	shell) and releases this surface's share of the server stream with
 	entries and the resume cursor intact.
 -->
-<svelte:window onkeydowncapture={handleWindowKeydown} />
-
 <Sheet.Root bind:open>
 	<Sheet.Content
 		side="bottom"
@@ -229,10 +220,10 @@
 					/>
 				{:else}
 					<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-						<div class="flex h-[300px] shrink-0 flex-col">
+						<div class="flex h-[340px] shrink-0 flex-col">
 							<LocalLogView controller={activity} compact />
 						</div>
-						<div class="flex h-[300px] shrink-0 flex-col">
+						<div class="flex h-[340px] shrink-0 flex-col">
 							<PipelineExampleLogView
 								records={exampleRecords}
 								traceFilter={exampleTraceFilter}

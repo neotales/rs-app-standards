@@ -61,13 +61,9 @@
 			submit();
 		}
 	}
-
-	function handlePaneKeydown(event: KeyboardEvent): void {
-		if (event.key === 'Escape') onClose();
-	}
 </script>
 
-<svelte:window onkeydown={handlePaneKeydown} onresize={handleResize} />
+<svelte:window onresize={handleResize} />
 
 <section data-vael-part="chat" aria-label="Chat" class="flex h-full min-h-0 flex-col bg-background">
 	<header class="hairline-b flex h-12 shrink-0 items-center gap-2 px-3">

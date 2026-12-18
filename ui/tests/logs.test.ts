@@ -525,6 +525,20 @@ describe('LogDock', () => {
 		expect(logs.entries).toEqual([]);
 	});
 
+	it('compact mode collapses capture controls into a menu', async () => {
+		const logs = seededController();
+		render(LogDock, { props: { controller: logs, onClose: () => undefined, compact: true } });
+		// No standalone Apply button or capture select in compact chrome;
+		// the capture controls live behind the menu trigger instead.
+		expect(screen.queryByRole('button', { name: /^Apply capture$/ })).toBeNull();
+		expect(document.querySelector('#log-capture-level')).toBeNull();
+		expect(document.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
+		const trigger = screen.getByRole('button', { name: /Open capture level menu/ });
+		await fireEvent.click(trigger);
+		expect(await screen.findByRole('menuitemradio', { name: 'Debug' })).toBeTruthy();
+		expect(screen.getByRole('menuitem', { name: 'Apply capture' })).toBeTruthy();
+	});
+
 	it('closes on Escape inside the dock and via the close button', async () => {
 		const logs = seededController();
 		const onClose = vi.fn();

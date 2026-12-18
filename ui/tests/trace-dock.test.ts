@@ -391,21 +391,26 @@ describe('DiagnosticsDock (static)', () => {
 				document.querySelector('[data-slot="select-content"]')?.getAttribute('data-state')
 			).toBe('open')
 		);
-		// First Escape dismisses only the select; the sheet stays open and
-		// nothing reaches the bubble-phase listener behind the dock.
+		// First Escape dismisses only the select (native bits layering);
+		// the sheet stays open. One physical press = exactly one event at
+		// every phase: no synthetic redispatch, no duplicate delivery.
 		await fireEvent.keyDown(document.activeElement ?? trigger, { key: 'Escape' });
 		await vi.waitFor(() =>
 			expect(document.querySelector('[data-slot="select-content"]')).toBeNull()
 		);
 		expect(screen.getByLabelText('dock open').textContent).toBe('true');
-		expect(screen.getByLabelText('window escapes').textContent).toBe('0');
-		// Second Escape closes the sheet itself, still without leaking.
+		expect(screen.getByLabelText('window escapes').textContent).toBe('1');
+		expect(screen.getByLabelText('capture escapes').textContent).toBe('1');
+		expect(screen.getByLabelText('document escapes').textContent).toBe('1');
+		// Second Escape closes the sheet itself via the bits Dialog layer.
 		await fireEvent.keyDown(screen.getByLabelText('Filter activity'), { key: 'Escape' });
 		expect(screen.getByLabelText('dock open').textContent).toBe('false');
-		expect(screen.getByLabelText('window escapes').textContent).toBe('0');
+		expect(screen.getByLabelText('window escapes').textContent).toBe('2');
+		expect(screen.getByLabelText('capture escapes').textContent).toBe('2');
+		expect(screen.getByLabelText('document escapes').textContent).toBe('2');
 	});
 
-	it('closes on Escape inside the dock without letting it reach panes behind', async () => {
+	it('closes on Escape inside the dock with exactly one event per phase', async () => {
 		const logs = new LogsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
 		const metrics = new MetricsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
 		const diagnostics = new DiagnosticsController({
@@ -417,7 +422,9 @@ describe('DiagnosticsDock (static)', () => {
 		expect(screen.getByLabelText('dock open').textContent).toBe('true');
 		await fireEvent.keyDown(screen.getByLabelText('Filter activity'), { key: 'Escape' });
 		expect(screen.getByLabelText('dock open').textContent).toBe('false');
-		expect(screen.getByLabelText('window escapes').textContent).toBe('0');
+		expect(screen.getByLabelText('window escapes').textContent).toBe('1');
+		expect(screen.getByLabelText('capture escapes').textContent).toBe('1');
+		expect(screen.getByLabelText('document escapes').textContent).toBe('1');
 	});
 });
 
@@ -763,5 +770,97 @@ describe('DiagnosticsDock (server)', () => {
 		await vi.waitFor(() => expect(logs.entries.length).toBe(4));
 		const seqs = logs.entries.map((e) => (e.type === 'log' ? e.record.seq : -1));
 		expect(seqs).toEqual([1, 2, 3, 4]);
+	});
+
+	it('dismisses portalled select and menu before the sheet, page intact', async () => {
+		const held: ReturnType<typeof heldStream>[] = [];
+		const fetchFn = vi.fn(async (url: unknown) => {
+			const target = String(url);
+			if (target.includes('/observability/session')) return okJson({ ok: true });
+			if (target.includes('/observability/status'))
+				return okJson({ boot_id: 'b'.repeat(32), capture_level: 'info' });
+			if (target.includes('/logs/stream')) {
+				const next = heldStream();
+				held.push(next);
+				return {
+					ok: true,
+					status: 200,
+					headers: new Headers(),
+					body: next.stream
+				} as unknown as Response;
+			}
+			throw new Error(`unexpected fetch ${target}`);
+		});
+		const shared = fetchFn as unknown as typeof fetch;
+		const logs = new LogsController({ fetchFn: shared, sleepFn: async () => undefined });
+		const diagnostics = new DiagnosticsController({ fetchFn: shared });
+		const metrics = new MetricsController({ fetchFn: shared });
+		const { rerender } = render(StreamOwnershipHarness, {
+			props: {
+				logs,
+				metrics,
+				diagnostics,
+				activity: seededActivity(),
+				showRoute: true,
+				dockOpen: true
+			}
+		});
+		await vi.waitFor(() => expect(held.length).toBe(1));
+		expect(logs.consumerCount).toBe(2);
+		const dockEl = document.querySelector('[data-vael-part="diagnostics-dock"]') as HTMLElement;
+		expect(dockEl).toBeTruthy();
+
+		// Portalled Select over both surfaces: one Escape closes only it.
+		await fireEvent.click(within(dockEl).getByLabelText(/Show minimum severity/));
+		await vi.waitFor(() =>
+			expect(
+				document.querySelector('[data-slot="select-content"]')?.getAttribute('data-state')
+			).toBe('open')
+		);
+		await fireEvent.keyDown(document.activeElement ?? dockEl, { key: 'Escape' });
+		await vi.waitFor(() =>
+			expect(document.querySelector('[data-slot="select-content"]')).toBeNull()
+		);
+		expect(document.querySelector('[data-vael-part="diagnostics-dock"]')).toBeTruthy();
+		expect(document.querySelectorAll('[data-vael-part="logs"]')).toHaveLength(2);
+		expect(logs.consumerCount).toBe(2);
+
+		// Next Escape closes the sheet only; the /logs page surface remains.
+		// (Both LogDocks share element ids, so query the input directly.)
+		await fireEvent.keyDown(dockEl.querySelector('input#log-filter') as HTMLElement, {
+			key: 'Escape'
+		});
+		await vi.waitFor(() => expect(logs.consumerCount).toBe(1));
+		await vi.waitFor(() =>
+			expect(
+				document.querySelector('[data-vael-part="diagnostics-dock"]')?.getAttribute('data-state')
+			).not.toBe('open')
+		);
+		// Page surface intact (first match in document order is the page's,
+		// outside the sheet; the sheet's own exit animation may still be
+		// mounted in jsdom, so presence is asserted on the page instance).
+		const pageFilter = document.querySelector('input#log-filter');
+		expect(pageFilter).toBeTruthy();
+		expect(pageFilter?.closest('[data-vael-part="diagnostics-dock"]')).toBeNull();
+
+		// Reopen: the dock More menu layers the same way.
+		await rerender({ showRoute: true, dockOpen: true });
+		const dockEl2 = document.querySelector('[data-vael-part="diagnostics-dock"]') as HTMLElement;
+		await fireEvent.click(within(dockEl2).getByRole('button', { name: /More/ }));
+		await vi.waitFor(() =>
+			expect(
+				document.querySelector('[data-slot="dropdown-menu-content"]')?.getAttribute('data-state')
+			).toBe('open')
+		);
+		await fireEvent.keyDown(document.activeElement ?? dockEl2, { key: 'Escape' });
+		await vi.waitFor(() =>
+			expect(document.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull()
+		);
+		expect(document.querySelector('[data-vael-part="diagnostics-dock"]')).toBeTruthy();
+		await fireEvent.keyDown(dockEl2.querySelector('input#log-filter') as HTMLElement, {
+			key: 'Escape'
+		});
+		await vi.waitFor(() => expect(logs.consumerCount).toBe(1));
+		expect(held.length).toBe(1);
 	});
 });
