@@ -16,6 +16,13 @@
 					'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
 				destructive:
 					'bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30',
+				// Solid confirmation for destructive AlertDialog actions: white
+				// on the theme danger colour darkened with black. Measured
+				// >= 4.5:1 resting and on hover (opacity over the popover) on
+				// every built-in theme (worst 5.6:1, high-contrast-dark);
+				// white on the raw danger token fails several dark themes.
+				'destructive-solid':
+					'bg-[color-mix(in_srgb,var(--vael-status-danger)_55%,black)] text-white hover:opacity-90',
 				link: 'text-primary underline-offset-4 hover:underline'
 			},
 			size: {

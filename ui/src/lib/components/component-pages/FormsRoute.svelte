@@ -226,7 +226,8 @@
 					<Label for="forms-share">Share with the reading group</Label>
 				</div>
 				<p id="forms-share-hint" class="-mt-2 text-xs text-muted-foreground">
-					Off keeps the entry in this notebook. On adds it to the group copy used on the Lists page.
+					Off keeps the entry in this notebook. On shows it as shared in the preview only — Lists
+					won't change.
 				</p>
 			</section>
 
@@ -309,7 +310,7 @@
 					<dt class="text-muted-foreground">Filing state</dt>
 					<dd>{priorityLabel}</dd>
 					<dt class="text-muted-foreground">Reading group</dt>
-					<dd>{share ? 'Shared' : 'Not shared'}</dd>
+					<dd>{share ? 'Shared (preview only)' : 'Not shared'}</dd>
 					<dt class="text-muted-foreground">Entry</dt>
 					<dd class="whitespace-pre-wrap">{body.trim() === '' ? '—' : body}</dd>
 				</dl>
@@ -328,7 +329,8 @@
 				<AlertDialog.Footer>
 					<AlertDialog.Cancel class="h-11 min-h-11">Keep editing</AlertDialog.Cancel>
 					<AlertDialog.Action
-						class="h-11 min-h-11 bg-[var(--vael-status-danger)] text-[var(--vael-text-on-accent)] hover:opacity-90"
+						variant="destructive-solid"
+						class="h-11 min-h-11"
 						onclick={confirmReset}
 					>
 						Reset entry

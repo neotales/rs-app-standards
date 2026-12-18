@@ -138,7 +138,10 @@
 						variant="secondary"
 						size="sm"
 						class="h-11 min-h-11 px-3"
-						onclick={() => (query = '')}
+						onclick={() => {
+							query = '';
+							statusMessage = '';
+						}}
 					>
 						Clear search
 					</Button>
@@ -154,121 +157,127 @@
 			</div>
 		</div>
 	{:else}
-		<Table.Root>
-			<Table.Caption class="sr-only">Sample notebook entries</Table.Caption>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head aria-sort={sortAria('title')} class="min-w-56">
-						<Button
-							variant="ghost"
-							size="sm"
-							class="h-11 min-h-11 px-1"
-							aria-label="Sort by title"
-							onclick={() => toggleSort('title')}
+		<div class="relative">
+			<Table.Root>
+				<Table.Caption class="sr-only">Sample notebook entries</Table.Caption>
+				<Table.Header>
+					<Table.Row>
+						<Table.Head aria-sort={sortAria('title')} class="min-w-56">
+							<Button
+								variant="ghost"
+								size="sm"
+								class="h-11 min-h-11 px-1"
+								aria-label="Sort by title"
+								onclick={() => toggleSort('title')}
+							>
+								Title
+								{@render sortIcon('title')}
+							</Button>
+						</Table.Head>
+						<Table.Head aria-sort={sortAria('place')}>
+							<Button
+								variant="ghost"
+								size="sm"
+								class="h-11 min-h-11 px-1"
+								aria-label="Sort by place"
+								onclick={() => toggleSort('place')}
+							>
+								Place
+								{@render sortIcon('place')}
+							</Button>
+						</Table.Head>
+						<Table.Head aria-sort={sortAria('updated')}>
+							<Button
+								variant="ghost"
+								size="sm"
+								class="h-11 min-h-11 px-1"
+								aria-label="Sort by updated"
+								onclick={() => toggleSort('updated')}
+							>
+								Updated
+								{@render sortIcon('updated')}
+							</Button>
+						</Table.Head>
+						<Table.Head>Status</Table.Head>
+						<Table.Head>
+							<span class="sr-only">Actions</span>
+						</Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each rows as entry (entry.id)}
+						<Table.Row
+							data-state={entry.id === selectedId ? 'selected' : undefined}
+							class={entry.id === selectedId ? 'bg-[var(--vael-accent-tint)]' : ''}
 						>
-							Title
-							{@render sortIcon('title')}
-						</Button>
-					</Table.Head>
-					<Table.Head aria-sort={sortAria('place')}>
-						<Button
-							variant="ghost"
-							size="sm"
-							class="h-11 min-h-11 px-1"
-							aria-label="Sort by place"
-							onclick={() => toggleSort('place')}
-						>
-							Place
-							{@render sortIcon('place')}
-						</Button>
-					</Table.Head>
-					<Table.Head aria-sort={sortAria('updated')}>
-						<Button
-							variant="ghost"
-							size="sm"
-							class="h-11 min-h-11 px-1"
-							aria-label="Sort by updated"
-							onclick={() => toggleSort('updated')}
-						>
-							Updated
-							{@render sortIcon('updated')}
-						</Button>
-					</Table.Head>
-					<Table.Head>Status</Table.Head>
-					<Table.Head>
-						<span class="sr-only">Actions</span>
-					</Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each rows as entry (entry.id)}
-					<Table.Row
-						data-state={entry.id === selectedId ? 'selected' : undefined}
-						class={entry.id === selectedId ? 'bg-[var(--vael-accent-tint)]' : ''}
-					>
-						<Table.Cell class="min-w-56 whitespace-normal">
-							<div class="flex items-center gap-3">
-								<Avatar.Root class="size-8 shrink-0">
-									<Avatar.Fallback aria-hidden="true">
-										{avatarInitials(entry.author)}
-									</Avatar.Fallback>
-								</Avatar.Root>
-								<div class="min-w-0">
-									<Button
-										variant="ghost"
-										size="sm"
-										class="h-auto min-h-11 justify-start px-1 text-left font-medium"
-										aria-label="View {entry.title}"
-										onclick={() => openEntry(entry)}
-									>
-										<span class="whitespace-normal">{entry.title}</span>
-									</Button>
-									<p class="px-1 text-xs text-muted-foreground">
-										{entry.author} · {entry.category}
-									</p>
-								</div>
-							</div>
-						</Table.Cell>
-						<Table.Cell>{entry.place}</Table.Cell>
-						<Table.Cell>{entry.updatedLabel}</Table.Cell>
-						<Table.Cell>{ENTRY_STATUS_LABELS[entry.status]}</Table.Cell>
-						<Table.Cell class="text-right">
-							<DropdownMenu.Root>
-								<DropdownMenu.Trigger>
-									{#snippet child({ props })}
+							<Table.Cell class="min-w-56 whitespace-normal">
+								<div class="flex items-center gap-3">
+									<Avatar.Root class="size-8 shrink-0">
+										<Avatar.Fallback aria-hidden="true">
+											{avatarInitials(entry.author)}
+										</Avatar.Fallback>
+									</Avatar.Root>
+									<div class="min-w-0">
 										<Button
 											variant="ghost"
-											size="icon-sm"
-											class="min-h-11 min-w-11"
-											aria-label="Actions for {entry.title}"
-											{...props}
+											size="sm"
+											class="h-auto min-h-11 justify-start px-1 text-left font-medium"
+											aria-label="View {entry.title}"
+											onclick={() => openEntry(entry)}
 										>
-											<MoreHorizontal aria-hidden="true" />
+											<span class="whitespace-normal">{entry.title}</span>
 										</Button>
-									{/snippet}
-								</DropdownMenu.Trigger>
-								<DropdownMenu.Content align="end">
-									<DropdownMenu.Item class="min-h-11" onSelect={() => openEntry(entry)}>
-										View details
-									</DropdownMenu.Item>
-									<DropdownMenu.Item class="min-h-11" onSelect={() => toggleStatus(entry)}>
-										{entry.status === 'draft' ? 'Mark ready to file' : 'Move back to draft'}
-									</DropdownMenu.Item>
-									<DropdownMenu.Separator />
-									<DropdownMenu.Item
-										variant="destructive"
-										class="min-h-11"
-										onSelect={() => requestDelete(entry)}
-									>
-										Delete entry
-									</DropdownMenu.Item>
-								</DropdownMenu.Content>
-							</DropdownMenu.Root>
-						</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
+										<p class="px-1 text-xs text-muted-foreground">
+											{entry.author} · {entry.category}
+										</p>
+									</div>
+								</div>
+							</Table.Cell>
+							<Table.Cell>{entry.place}</Table.Cell>
+							<Table.Cell>{entry.updatedLabel}</Table.Cell>
+							<Table.Cell>{ENTRY_STATUS_LABELS[entry.status]}</Table.Cell>
+							<Table.Cell class="text-right">
+								<DropdownMenu.Root>
+									<DropdownMenu.Trigger>
+										{#snippet child({ props })}
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												class="min-h-11 min-w-11"
+												aria-label="Actions for {entry.title}"
+												{...props}
+											>
+												<MoreHorizontal aria-hidden="true" />
+											</Button>
+										{/snippet}
+									</DropdownMenu.Trigger>
+									<DropdownMenu.Content align="end" class="w-56">
+										<DropdownMenu.Item class="min-h-11" onSelect={() => openEntry(entry)}>
+											View details
+										</DropdownMenu.Item>
+										<DropdownMenu.Item class="min-h-11" onSelect={() => toggleStatus(entry)}>
+											{entry.status === 'draft' ? 'Mark ready to file' : 'Move back to draft'}
+										</DropdownMenu.Item>
+										<DropdownMenu.Separator />
+										<DropdownMenu.Item
+											variant="destructive"
+											class="min-h-11"
+											onSelect={() => requestDelete(entry)}
+										>
+											Delete entry
+										</DropdownMenu.Item>
+									</DropdownMenu.Content>
+								</DropdownMenu.Root>
+							</Table.Cell>
+						</Table.Row>
+					{/each}
+				</Table.Body>
+			</Table.Root>
+			<div
+				aria-hidden="true"
+				class="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-background to-transparent sm:hidden"
+			></div>
+		</div>
 	{/if}
 {/snippet}
 
@@ -291,6 +300,7 @@
 					class="h-11 min-h-11"
 					placeholder="Title, author, or place"
 					type="search"
+					oninput={() => (statusMessage = '')}
 				/>
 			</div>
 			<Button
@@ -313,7 +323,11 @@
 			{/if}
 		</div>
 
-		<Tabs.Root bind:value={tab} class="flex flex-col gap-3">
+		<Tabs.Root
+			bind:value={tab}
+			class="flex flex-col gap-3"
+			onValueChange={() => (statusMessage = '')}
+		>
 			<Tabs.List aria-label="Entry status" class="h-11 min-h-11 w-full max-w-xl">
 				{#each TABS as option (option.value)}
 					<Tabs.Trigger value={option.value} class="min-h-11">{option.label}</Tabs.Trigger>
@@ -371,6 +385,14 @@
 					>
 						{selectedEntry.status === 'draft' ? 'Mark ready to file' : 'Move back to draft'}
 					</Button>
+					<Button
+						variant="destructive-solid"
+						size="sm"
+						class="h-11 min-h-11 px-3"
+						onclick={() => requestDelete(selectedEntry)}
+					>
+						Delete entry
+					</Button>
 					<Sheet.Close>
 						{#snippet child({ props })}
 							<Button variant="outline" size="sm" class="h-11 min-h-11 px-3" {...props}>
@@ -402,7 +424,8 @@
 			<AlertDialog.Footer>
 				<AlertDialog.Cancel class="h-11 min-h-11">Keep entry</AlertDialog.Cancel>
 				<AlertDialog.Action
-					class="h-11 min-h-11 bg-[var(--vael-status-danger)] text-[var(--vael-text-on-accent)] hover:opacity-90"
+					variant="destructive-solid"
+					class="h-11 min-h-11"
 					onclick={confirmDelete}
 				>
 					Delete entry
@@ -423,7 +446,8 @@
 			<AlertDialog.Footer>
 				<AlertDialog.Cancel class="h-11 min-h-11">Keep changes</AlertDialog.Cancel>
 				<AlertDialog.Action
-					class="h-11 min-h-11 bg-[var(--vael-status-danger)] text-[var(--vael-text-on-accent)] hover:opacity-90"
+					variant="destructive-solid"
+					class="h-11 min-h-11"
 					onclick={confirmReset}
 				>
 					Reset entries

@@ -150,16 +150,25 @@ every build instead of 404ing.
   on narrow screens; the single Components header entry above marks all
   three pages current and records the closed `components` view outcome. **Forms** is a coherent editable notebook entry:
   labelled title/place inputs, a category select, a textarea, a filing
-  radio group, a sharing switch, read-only and disabled reference
-  fields, inline validation (with focus moving to the first invalid
-  field), primary/secondary/destructive actions, a reset confirmation,
+  radio group, a sharing switch whose effect is preview-only (the
+  preview reads “Shared (preview only)” and Lists does not change),
+  read-only and disabled reference fields, inline validation (with
+  focus moving to the first invalid field),
+  primary/secondary/destructive actions, a reset confirmation,
   a preview, and a working save that keeps only an in-page snapshot —
   sample input is never stored, logged, or sent, and makes no requests
   in either build. **Lists & dialogs** is the sample notebook index:
   real search, status tabs, a sortable and selectable table with
   avatar fallbacks and plain status text, a per-row dropdown (view,
   filing change, delete behind a destructive confirmation), a detail
-  sheet, an empty state with search/reset actions, and index reset.
+  sheet repeating the filing toggle and delete so the actions stay
+  reachable when the table scrolls horizontally on narrow screens (a
+  right-edge fade cues the off-screen columns), filing feedback that
+  clears when the search or status tab changes, an empty state with
+  search/reset actions, and index reset. Destructive confirmations use
+  the shared solid-danger pair (white on the theme danger colour
+  darkened with black), measured at least 4.5:1 resting and on hover on
+  every built-in theme.
   **AI elements** is a labelled local demo (“Local demo · no model
   connected”), not live chat: questions are answered on this page only,
   from the bundled sample files, with streamed answers (Stop keeps the

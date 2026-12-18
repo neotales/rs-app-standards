@@ -60,8 +60,13 @@ describe('forms component page', () => {
 		expect(screen.getByRole('radio', { name: /Draft/ })).toBeTruthy();
 		const share = screen.getByRole('switch', { name: 'Share with the reading group' });
 		expect(share.getAttribute('aria-checked')).toBe('false');
+		// Sharing is preview-only; it never adds the entry to Lists.
+		expect(screen.getByText(/shows it as shared in the preview only/)).toBeTruthy();
+		expect(document.body.textContent).not.toContain('adds it to the group copy');
 		await fireEvent.click(share);
 		expect(share.getAttribute('aria-checked')).toBe('true');
+		await fireEvent.click(screen.getByRole('button', { name: 'Preview entry' }));
+		expect(screen.getByText('Shared (preview only)')).toBeTruthy();
 
 		const code = screen.getByLabelText('Entry code') as HTMLInputElement;
 		expect(code.readOnly).toBe(true);
@@ -261,6 +266,48 @@ describe('lists component page', () => {
 		const row = screen.getByRole('button', { name: 'View Market morning' }).closest('tr');
 		expect(row?.textContent).toContain('Ready to file');
 		expect(fetchFn).not.toHaveBeenCalled();
+	});
+
+	it('clears stale filing feedback when the filter changes', async () => {
+		render(ListsRoute);
+		await fireEvent.click(screen.getByRole('button', { name: 'Actions for Market morning' }));
+		// One-line menu labels: the content is wide enough for the longest item.
+		const menu = await screen.findByRole('menu');
+		expect(menu.className).toContain('w-56');
+		await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Mark ready to file' }));
+		expect(await screen.findByText('Entry marked ready to file.')).toBeTruthy();
+
+		// Typing a new search clears the now-stale feedback.
+		await fireEvent.input(screen.getByLabelText('Search entries'), {
+			target: { value: 'harbour' }
+		});
+		expect(screen.queryByText('Entry marked ready to file.')).toBeNull();
+
+		// Switching status tab also clears it.
+		await fireEvent.input(screen.getByLabelText('Search entries'), { target: { value: '' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Actions for Market morning' }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: 'Move back to draft' }));
+		expect(await screen.findByText('Entry moved back to draft.')).toBeTruthy();
+		await fireEvent.click(screen.getByRole('tab', { name: 'Drafts' }));
+		expect(screen.queryByText('Entry moved back to draft.')).toBeNull();
+	});
+
+	it('deletes from the detail sheet, behind the same confirmation', async () => {
+		render(ListsRoute);
+		await fireEvent.click(screen.getByRole('button', { name: 'View Market morning' }));
+		const sheet = document.querySelector('[data-vael-part="component-entry-sheet"]');
+		expect(sheet).toBeTruthy();
+		await fireEvent.click(
+			within(sheet as HTMLElement).getByRole('button', { name: 'Delete entry' })
+		);
+		const dialog = await screen.findByRole('alertdialog');
+		expect(within(dialog).getByRole('heading', { name: 'Delete this entry?' })).toBeTruthy();
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete entry' }));
+		expect(screen.queryByRole('button', { name: 'View Market morning' })).toBeNull();
+		expect(screen.getByText('Entry removed from this index.')).toBeTruthy();
+		await vi.waitFor(() => {
+			expect(document.querySelector('[data-vael-part="component-entry-sheet"]')).toBeNull();
+		});
 	});
 
 	it('has no axe violations', async () => {

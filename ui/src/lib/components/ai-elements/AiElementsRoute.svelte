@@ -332,7 +332,8 @@
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel class="min-h-11">Keep conversation</AlertDialog.Cancel>
 			<AlertDialog.Action
-				class="min-h-11 bg-[var(--vael-status-danger)] text-[var(--vael-text-on-accent)] hover:opacity-90"
+				variant="destructive-solid"
+				class="min-h-11"
 				onclick={() => void confirmClear()}
 			>
 				Clear conversation
