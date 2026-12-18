@@ -227,3 +227,217 @@ fn help_is_exit_0_on_stdout() {
         assert_eq!(stderr(&output), "");
     }
 }
+
+#[test]
+fn nested_help_at_every_leaf_is_exit_0_on_stdout() {
+    // Intentional behaviour change from the hand-matched parser: `-h` /
+    // `--help` after any valid command path is now that node's help, so
+    // `themes check -h` and `themes list --help` flip from file/usage
+    // errors to help. `themes check -- -h` (below) keeps the file meaning.
+    let cwd = workspace_dir();
+    for args in [
+        vec!["themes", "list", "--help"],
+        vec!["themes", "check", "-h"],
+        vec!["themes", "css", "--help"],
+        vec!["themes", "picker", "-h"],
+        vec!["themes", "prepaint", "--help"],
+        vec!["completions", "--help"],
+    ] {
+        let output = run(&args, &cwd);
+        assert_eq!(output.status.code(), Some(0), "{args:?}");
+        assert!(stdout(&output).contains("Usage:"), "{args:?}");
+        assert_eq!(stderr(&output), "", "{args:?}");
+    }
+    // Help for a leaf names the leaf, not the root.
+    let output = run(&["themes", "check", "--help"], &cwd);
+    assert!(
+        stdout(&output).contains("app-standards themes check"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn double_dash_escapes_help_tokens_as_file_names() {
+    let dir = temp_dir("dashdash");
+    for file in ["-h", "--help"] {
+        let output = run(&["themes", "check", "--", file], &dir);
+        assert_eq!(output.status.code(), Some(2), "{file}");
+        assert_eq!(stdout(&output), "", "{file}");
+        assert!(
+            stderr(&output).contains(&format!("cannot read '{file}'")),
+            "{file}: {}",
+            stderr(&output)
+        );
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn empty_file_argument_reaches_check_as_a_path() {
+    let dir = temp_dir("emptyfile");
+    let output = run(&["themes", "check", ""], &dir);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(stdout(&output), "");
+    assert!(
+        stderr(&output).contains("cannot read ''"),
+        "{}",
+        stderr(&output)
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn non_utf8_theme_file_path_is_accepted() {
+    use std::os::unix::ffi::OsStringExt;
+
+    let dir = temp_dir("nonutf8");
+    let theme = builtin_themes()
+        .expect("built-ins")
+        .into_iter()
+        .next()
+        .expect("a built-in");
+    let mut name = Vec::from(b"theme-");
+    name.push(0xFF);
+    name.extend_from_slice(b".json");
+    let path = dir.join(std::ffi::OsString::from_vec(name));
+    fs::write(&path, theme.to_json_string()).expect("write theme");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_app-standards"))
+        .args(["themes", "check"])
+        .arg(&path)
+        .current_dir(&dir)
+        .output()
+        .expect("binary runs");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        format!("ok: {} {}\n", theme.id(), theme.mode())
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+fn shell_available(program: &str) -> bool {
+    let available = Command::new(program)
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success() || !output.stdout.is_empty());
+    if !available {
+        eprintln!(
+            "note: {program} not present; its completion syntax check is skipped, not passed"
+        );
+    }
+    available
+}
+
+fn write_completion_temp(name: &str, script: &str) -> PathBuf {
+    let dir = temp_dir(name);
+    let path = dir.join(format!("app-standards-{name}.txt"));
+    fs::write(&path, script).expect("write completion script");
+    path
+}
+
+#[test]
+fn completions_for_every_shell_are_deterministic_stdout_only() {
+    let cwd = workspace_dir();
+    for shell in ["bash", "zsh", "fish", "powershell", "nushell", "nu"] {
+        let first = run(&["completions", shell], &cwd);
+        assert_eq!(first.status.code(), Some(0), "{shell}");
+        assert_eq!(stderr(&first), "", "{shell}");
+        let script = stdout(&first);
+        assert!(script.contains("app-standards"), "{shell}");
+        assert!(script.contains("themes"), "{shell}");
+        let second = run(&["completions", shell], &cwd);
+        assert_eq!(
+            stdout(&second),
+            script,
+            "{shell}: rendering must be deterministic"
+        );
+    }
+    // The Nushell module and the other scripts must name every leaf.
+    let nushell = stdout(&run(&["completions", "nushell"], &cwd));
+    for leaf in ["list", "check", "css", "picker", "prepaint"] {
+        assert!(nushell.contains(leaf), "nushell completion names {leaf}");
+    }
+    let bash = stdout(&run(&["completions", "bash"], &cwd));
+    assert!(
+        bash.contains("prepaint"),
+        "bash completion names every leaf"
+    );
+}
+
+#[test]
+fn completions_unknown_shell_is_exit_2() {
+    let cwd = workspace_dir();
+    let output = run(&["completions", "tcsh"], &cwd);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(stdout(&output), "");
+    assert!(
+        stderr(&output).contains("unknown shell 'tcsh'"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(stderr(&output).contains("Usage:"));
+}
+
+#[test]
+fn completions_syntax_checked_with_real_shells_when_present() {
+    let cwd = workspace_dir();
+    let checks: &[(&str, &str)] = &[
+        ("bash", "bash"),
+        ("zsh", "zsh"),
+        ("fish", "fish"),
+        ("nushell", "nu"),
+    ];
+    for (shell_arg, program) in checks {
+        if !shell_available(program) {
+            continue;
+        }
+        let script = stdout(&run(&["completions", shell_arg], &cwd));
+        let path = write_completion_temp(shell_arg, &script);
+        let output = if *program == "nu" {
+            let escaped = path.to_string_lossy().replace('\'', "''");
+            Command::new(program)
+                .args(["-c", &format!("source '{escaped}'")])
+                .output()
+                .expect("nu runs")
+        } else {
+            Command::new(program)
+                .args(["-n", &path.to_string_lossy()])
+                .output()
+                .expect("shell syntax check runs")
+        };
+        assert!(
+            output.status.success(),
+            "{program} rejected generated {shell_arg} completion: {} {}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let _ = fs::remove_file(&path);
+    }
+    if let Some(program) = ["pwsh", "powershell"]
+        .into_iter()
+        .find(|candidate| shell_available(candidate))
+    {
+        let script = stdout(&run(&["completions", "powershell"], &cwd));
+        let path = write_completion_temp("powershell", &script);
+        let escaped = path.to_string_lossy().replace('\'', "''");
+        let check_script = format!(
+            "$tokens = $null; $errors = $null; \
+             [void][System.Management.Automation.Language.Parser]::ParseFile('{escaped}', [ref]$tokens, [ref]$errors); \
+             if ($errors.Count -gt 0) {{ $errors | ForEach-Object {{ Write-Error $_.Message }}; exit 1 }}"
+        );
+        let output = Command::new(program)
+            .args(["-NoProfile", "-NonInteractive", "-Command", &check_script])
+            .output()
+            .expect("powershell runs");
+        assert!(
+            output.status.success(),
+            "powershell rejected generated completion: {} {}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let _ = fs::remove_file(&path);
+    }
+}
