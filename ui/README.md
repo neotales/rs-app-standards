@@ -3,7 +3,8 @@
 First web slice of the reference app: a searchable sample workspace with
 editable files and live theme switching, built with SvelteKit as separate
 reloadable views — Workspace (`/`), Logs (`/logs`), Diagnostics
-(`/diagnostics`), Chat (`/chat`), and Appearance (`/appearance`) — linked
+(`/diagnostics`), Chat (`/chat`), Components (`/components/forms` and
+`/components/lists`), and Appearance (`/appearance`) — linked
 from one slim header (a navigation sheet on narrow screens). Editor saves
 and the theme preference stay in the browser's local storage. There is no
 sign-in: the top-right menu is a browser-local profile only.
@@ -43,7 +44,8 @@ label, and a server-mode build on a host with no backend ends terminally
 on the first 404 instead of retrying.
 
 Static hosting needs an SPA fallback so direct loads and reloads of
-`/logs`, `/diagnostics`, `/chat`, and `/appearance` reach the app (the
+`/logs`, `/diagnostics`, `/chat`, `/components/forms`, `/components/lists`,
+and `/appearance` reach the app (the
 build also prerenders each route to a `.html` file). Missing asset files
 and `/api/*` must stay plain 404s, never the HTML shell. The nginx
 equivalent of the tested rules is:
@@ -135,6 +137,28 @@ every build instead of 404ing.
   accent rule; inactive labels are `--vael-text-secondary` at full
   opacity), and the current file row carries a persistent 3px accent
   marker (space reserved on every row) on top of `aria-current`.
+- Component pages (`/components/forms`, `/components/lists`): two
+  bookmarkable working pages grouping the shared shadcn-svelte controls
+  over sample notebook data, so every seasonal theme renders real
+  controls in real states. Both present the shared appearance picker
+  bound to the shell (no separate skin controls and no page-local theme
+  state), so switching theme mid-edit restyles the page with drafts,
+  selection, and scroll intact, and later unified themes flow through
+  the same picker. **Forms** is a coherent editable notebook entry:
+  labelled title/place inputs, a category select, a textarea, a filing
+  radio group, a sharing switch, read-only and disabled reference
+  fields, inline validation (with focus moving to the first invalid
+  field), primary/secondary/destructive actions, a reset confirmation,
+  a preview, and a working save that keeps only an in-page snapshot —
+  sample input is never stored, logged, or sent, and makes no requests
+  in either build. **Lists & dialogs** is the sample notebook index:
+  real search, status tabs, a sortable and selectable table with
+  avatar fallbacks and plain status text, a per-row dropdown (view,
+  filing change, delete behind a destructive confirmation), a detail
+  sheet, an empty state with search/reset actions, and index reset.
+  The single Components header entry (icon-only between `md` and `lg`
+  so the top navigation never overflows at 768px) lands on Forms, and
+  each page links clearly to its sibling.
 - Account menu (top-right, 44px trigger with a 32px portrait): a local
   profile is not an account — there is no sign-in and nothing leaves the
   browser. **Profile** (dialog) edits the display name (applied on Save)
@@ -263,7 +287,9 @@ build time from `../app-standards-themes/src/builtins/generated.css`
 `src/app.css` are bound to the `--vael-*` tokens, and generic controls
 (tabs, select, sheet, dialog, command, input-group, buttons, inputs, tables) are
 real shadcn-svelte nova primitives from the CLI in
-`src/lib/components/ui/`. The appearance picker (`ThemePicker.svelte`) is
+`src/lib/components/ui/` — including radio groups, switches, avatars,
+dropdown menus, and alert dialogs, exercised together on the two
+component pages. The appearance picker (`ThemePicker.svelte`) is
 built on the Dialog + Command primitives; keyboard users can search,
 arrow through the list, and confirm with Enter, while Esc closes without
 changing anything.
@@ -353,6 +379,12 @@ reported as `data-vael-skin` on the shell and on `<html>`):
 | `skin-rail`                   | Navigator-foot focal panorama crop (selected skin only)      |
 | `skin-panorama`               | Appearance preview panorama (selected skin only)             |
 | `skin-hearth`                 | Companion close-up in the Appearance preview (wider screens) |
+| `component-forms`             | Forms component page (`/components/forms`)                   |
+| `component-lists`             | Lists & dialogs component page (`/components/lists`)         |
+| `component-entry-sheet`       | Entry detail sheet on the Lists page                         |
+| `component-delete-dialog`     | Destructive entry-deletion confirmation (Lists page)         |
+| `component-reset-dialog`      | Index reset confirmation (Lists page)                        |
+| `component-empty`             | Empty state for a filtered-out index (Lists page)            |
 
 ### Local avatar portraits
 

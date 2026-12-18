@@ -31,7 +31,15 @@
 	import { APP_SHELL_CONTEXT, type AppShellContext } from '#lib/shell-context.js';
 	import { WorkspaceController } from '#lib/workspace/controller.svelte.js';
 	import type { SearchHit } from '#lib/workspace/search.js';
-	import { Activity, Menu, MessageSquare, Palette, PanelLeft, ScrollText } from '@lucide/svelte';
+	import {
+		Activity,
+		Menu,
+		MessageSquare,
+		Palette,
+		PanelLeft,
+		ScrollText,
+		Shapes
+	} from '@lucide/svelte';
 	import { onMount, setContext } from 'svelte';
 	import type { Snippet } from 'svelte';
 
@@ -108,6 +116,7 @@
 	let skinEnv = $state<SkinEnvironment>({});
 
 	const isWorkspace = $derived(pathname === '/');
+	const isComponents = $derived(pathname.startsWith('/components/'));
 
 	/**
 	 * Read the environment facts that gate skin art. Unknowns (no
@@ -190,7 +199,9 @@
 							? 'chat'
 							: current === '/appearance'
 								? 'appearance'
-								: undefined;
+								: current.startsWith('/components/')
+									? 'components'
+									: undefined;
 		if (outcome !== undefined) activity.record('view.opened', outcome);
 	});
 
@@ -370,40 +381,55 @@
 				size="sm"
 				href="/logs"
 				class="h-11 min-h-11 px-2 lg:px-3"
+				aria-label="Logs"
 				aria-current={pathname === '/logs' ? 'page' : undefined}
 			>
 				<ScrollText />
-				Logs
+				<span class="hidden lg:inline">Logs</span>
 			</Button>
 			<Button
 				variant={pathname === '/diagnostics' ? 'secondary' : 'ghost'}
 				size="sm"
 				href="/diagnostics"
 				class="h-11 min-h-11 px-2 lg:px-3"
+				aria-label="Diagnostics"
 				aria-current={pathname === '/diagnostics' ? 'page' : undefined}
 			>
 				<Activity />
-				Diagnostics
+				<span class="hidden lg:inline">Diagnostics</span>
 			</Button>
 			<Button
 				variant={pathname === '/chat' ? 'secondary' : 'ghost'}
 				size="sm"
 				href="/chat"
 				class="h-11 min-h-11 px-2 lg:px-3"
+				aria-label="Chat"
 				aria-current={pathname === '/chat' ? 'page' : undefined}
 			>
 				<MessageSquare />
-				Chat
+				<span class="hidden lg:inline">Chat</span>
+			</Button>
+			<Button
+				variant={isComponents ? 'secondary' : 'ghost'}
+				size="sm"
+				href="/components/forms"
+				class="h-11 min-h-11 px-2 lg:px-3"
+				aria-label="Components"
+				aria-current={isComponents ? 'page' : undefined}
+			>
+				<Shapes />
+				<span class="hidden lg:inline">Components</span>
 			</Button>
 			<Button
 				variant={pathname === '/appearance' ? 'secondary' : 'ghost'}
 				size="sm"
 				href="/appearance"
 				class="h-11 min-h-11 px-2 lg:px-3"
+				aria-label="Appearance"
 				aria-current={pathname === '/appearance' ? 'page' : undefined}
 			>
 				<Palette />
-				Appearance
+				<span class="hidden lg:inline">Appearance</span>
 			</Button>
 		</nav>
 
@@ -478,6 +504,17 @@
 				>
 					<MessageSquare />
 					Chat
+				</Button>
+				<Button
+					variant={isComponents ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/components/forms"
+					class="h-11 min-h-11 justify-start px-3"
+					aria-current={isComponents ? 'page' : undefined}
+					onclick={() => (navSheetOpen = false)}
+				>
+					<Shapes />
+					Components
 				</Button>
 				<Button
 					variant={pathname === '/appearance' ? 'secondary' : 'ghost'}

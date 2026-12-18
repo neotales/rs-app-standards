@@ -1,0 +1,81 @@
+<script lang="ts">
+	import ThemePicker from '#lib/components/workspace/ThemePicker.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import {
+		THEME_OPTIONS,
+		applyThemePreference,
+		storeThemePreference,
+		type ThemePreference
+	} from '#lib/theme.js';
+	import { APP_SHELL_CONTEXT, type AppShellContext } from '#lib/shell-context.js';
+	import { getContext } from 'svelte';
+
+	interface Props {
+		/** Page heading. */
+		title: string;
+		/** One plain sentence describing the working page. */
+		description: string;
+		/** Which component page is showing, for the sibling links. */
+		current: 'forms' | 'lists';
+		/** Theme value/onChange overrides (tests); default to the shell. */
+		themeValue?: string;
+		onThemeChange?: (value: string) => void;
+	}
+
+	let { title, description, current, themeValue: themeValueProp, onThemeChange }: Props = $props();
+
+	const shell = getContext<AppShellContext | undefined>(APP_SHELL_CONTEXT);
+	// Fallback used only when no shell is present (standalone tests);
+	// in the app the picker is always bound to the shell above.
+	let localTheme = $state<string>('system');
+
+	const themeValue = $derived(themeValueProp ?? shell?.themeValue ?? localTheme);
+
+	function handleThemeChange(value: string): void {
+		if (onThemeChange) {
+			onThemeChange(value);
+			return;
+		}
+		if (shell) {
+			shell.onThemeChange(value);
+			return;
+		}
+		const option = THEME_OPTIONS.find((entry) => entry.value === value);
+		if (!option) return;
+		const preference = option.value as ThemePreference;
+		localTheme = preference;
+		applyThemePreference(preference, document.documentElement);
+		storeThemePreference(preference);
+	}
+</script>
+
+<div class="space-y-4">
+	<div class="flex flex-wrap items-start gap-x-4 gap-y-3">
+		<div class="min-w-0 flex-1 space-y-1">
+			<h1 class="text-xl leading-7 font-semibold">{title}</h1>
+			<p class="max-w-xl text-sm leading-6 text-muted-foreground">{description}</p>
+		</div>
+		<ThemePicker value={themeValue} onChange={handleThemeChange} />
+	</div>
+
+	<nav aria-label="Component pages" class="flex flex-wrap gap-1">
+		<Button
+			variant={current === 'forms' ? 'secondary' : 'ghost'}
+			size="sm"
+			href="/components/forms"
+			class="h-11 min-h-11 px-3"
+			aria-current={current === 'forms' ? 'page' : undefined}
+		>
+			Forms
+		</Button>
+		<Button
+			variant={current === 'lists' ? 'secondary' : 'ghost'}
+			size="sm"
+			href="/components/lists"
+			class="h-11 min-h-11 px-3"
+			aria-current={current === 'lists' ? 'page' : undefined}
+		>
+			Lists &amp; dialogs
+		</Button>
+	</nav>
+</div>

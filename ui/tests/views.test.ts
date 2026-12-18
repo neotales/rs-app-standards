@@ -314,7 +314,14 @@ describe('static-mode views', () => {
 		const hrefs = [...(sheet as HTMLElement).querySelectorAll('a')].map((link) =>
 			link.getAttribute('href')
 		);
-		expect(hrefs).toEqual(['/', '/logs', '/diagnostics', '/chat', '/appearance']);
+		expect(hrefs).toEqual([
+			'/',
+			'/logs',
+			'/diagnostics',
+			'/chat',
+			'/components/forms',
+			'/appearance'
+		]);
 	});
 
 	it('static route views have no axe violations', async () => {
