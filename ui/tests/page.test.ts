@@ -429,6 +429,7 @@ describe('sample workspace page', () => {
 			'/logs',
 			'/diagnostics',
 			'/chat',
+			'/components/forms',
 			'/appearance'
 		]);
 		expect(links.map((link) => link.textContent?.trim())).toEqual([
@@ -436,6 +437,7 @@ describe('sample workspace page', () => {
 			'Logs',
 			'Diagnostics',
 			'Chat',
+			'Components',
 			'Appearance'
 		]);
 		expect(links[0].getAttribute('aria-current')).toBe('page');

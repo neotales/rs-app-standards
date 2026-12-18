@@ -93,11 +93,47 @@ describe('local activity log', () => {
 	});
 
 	it('caps the log at 512 entries', () => {
+		// Seed 511 valid persisted entries through real storage and load the
+		// real controller, then record across the boundary. This exercises
+		// the exact 512 cap, eviction, order, and persisted reload without
+		// 600 full-log rewrites (each record re-serializes the whole log).
+		const seqRange = (first: number, count: number) =>
+			Array.from({ length: count }, (_, index) => first + index);
+		const seeded = seqRange(1, 511).map((seq) => ({
+			seq,
+			tsMs: 1_700_000_000_000 + seq * 1000,
+			kind: 'workspace.file_opened'
+		}));
+		localStorage.setItem(ACTIVITY_KEY, JSON.stringify(seeded));
+
 		const activity = new ActivityController();
-		for (let index = 0; index < 600; index += 1) {
-			activity.record('workspace.file_opened');
-		}
-		expect(activity.entries.length).toBe(512);
+		activity.load();
+		expect(activity.storageError).toBeNull();
+		expect(activity.entries.map((entry) => entry.seq)).toEqual(seqRange(1, 511));
+
+		// Reaching exactly 512 retained entries evicts nothing yet.
+		activity.record('workspace.file_opened');
+		expect(activity.entries.map((entry) => entry.seq)).toEqual(seqRange(1, 512));
+
+		// The 513th entry evicts the oldest (seq 1) and is retained newest,
+		// with the surviving entries in their original order at the cap.
+		activity.record('workspace.file_opened');
+		const expected = seqRange(2, 512);
+		expect(activity.entries).toHaveLength(512);
+		expect(activity.entries.map((entry) => entry.seq)).toEqual(expected);
+		expect(activity.storageError).toBeNull();
+
+		// The capped sequence is what was persisted, and a fresh controller
+		// reloads exactly it.
+		const stored = JSON.parse(localStorage.getItem(ACTIVITY_KEY) ?? '[]') as Array<{
+			seq: number;
+		}>;
+		expect(stored.map((entry) => entry.seq)).toEqual(expected);
+		const reloaded = new ActivityController();
+		reloaded.load();
+		expect(reloaded.storageError).toBeNull();
+		expect(reloaded.entries).toHaveLength(512);
+		expect(reloaded.entries.map((entry) => entry.seq)).toEqual(expected);
 	});
 
 	it('clear removes the stored log', () => {
@@ -278,7 +314,14 @@ describe('static-mode views', () => {
 		const hrefs = [...(sheet as HTMLElement).querySelectorAll('a')].map((link) =>
 			link.getAttribute('href')
 		);
-		expect(hrefs).toEqual(['/', '/logs', '/diagnostics', '/chat', '/appearance']);
+		expect(hrefs).toEqual([
+			'/',
+			'/logs',
+			'/diagnostics',
+			'/chat',
+			'/components/forms',
+			'/appearance'
+		]);
 	});
 
 	it('static route views have no axe violations', async () => {

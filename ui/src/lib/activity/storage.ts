@@ -43,6 +43,7 @@ const OUTCOME_SET = new Set<string>([
 	'logs',
 	'diagnostics',
 	'appearance',
+	'components',
 	'display_name',
 	'avatar',
 	'density',
