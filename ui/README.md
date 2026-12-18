@@ -88,6 +88,17 @@ every build instead of 404ing.
   engines keeps the document, caret, and focus; undo history does not
   transfer. Theme switches restyle either editor from the same
   `--vael-*` tokens (syntax colours included) without remounting.
+  One shared path mapping (`src/lib/editor/languages.ts`) tokenizes the
+  same files the same way in both engines: JSON/YAML plus the JavaScript
+  family (`js`/`jsx`/`mjs`/`cjs` and `ts`/`tsx`/`mts`/`cts`), coloured by
+  the same palette roles in Follow-application and preset palettes —
+  TypeScript files are syntax-coloured, not plain text. Monaco registers
+  its real TypeScript/JavaScript languages and serves them from the
+  bundled local TypeScript worker (same-origin build output, never a
+  CDN). The worker keeps syntax validation only: semantic/project
+  diagnostics are off, because the sample files are standalone and their
+  sibling imports would otherwise surface as false errors. Switching
+  engines or palettes still preserves drafts, caret, and selection.
   Independent editor palettes (Personal settings → Editor palette,
   beside Appearance) restyle syntax, gutter, active line, selection,
   caret, and find-match in both engines the same way — see
