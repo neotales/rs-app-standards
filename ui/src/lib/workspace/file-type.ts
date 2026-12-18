@@ -156,3 +156,93 @@ export function fileTypeIcon(path: string): FileIconKind {
 	if (CODE_EXTENSIONS.has(extension)) return 'code';
 	return 'file';
 }
+
+/**
+ * Bundled language icons shipped as same-origin static SVGs under
+ * `/file-icons/` (see `ui/static/THIRD_PARTY_NOTICES.md` for the
+ * Material Icon Theme subset, its pin, and its licence texts). Only
+ * types whose upstream artwork is clearly licensed and legible at
+ * 16px are bundled; everything else falls back to the Lucide glyph
+ * for its {@link FileIconKind}.
+ */
+export type BundledFileIconId =
+	| 'typescript'
+	| 'typescript-def'
+	| 'javascript'
+	| 'react-ts'
+	| 'react'
+	| 'json'
+	| 'yaml'
+	| 'markdown'
+	| 'css'
+	| 'html'
+	| 'svelte'
+	| 'vue'
+	| 'rust';
+
+/** Extension (without dot) to bundled icon, for the simple one-to-one cases. */
+const BUNDLED_BY_EXTENSION = new Map<string, BundledFileIconId>([
+	['ts', 'typescript'],
+	['cts', 'typescript'],
+	['mts', 'typescript'],
+	['tsx', 'react-ts'],
+	['js', 'javascript'],
+	['mjs', 'javascript'],
+	['cjs', 'javascript'],
+	['jsx', 'react'],
+	['json', 'json'],
+	['jsonc', 'json'],
+	['json5', 'json'],
+	['yaml', 'yaml'],
+	['yml', 'yaml'],
+	['md', 'markdown'],
+	['markdown', 'markdown'],
+	['mdx', 'markdown'],
+	['css', 'css'],
+	['html', 'html'],
+	['htm', 'html'],
+	['svelte', 'svelte'],
+	['vue', 'vue'],
+	['rs', 'rust']
+]);
+
+/**
+ * Map a workspace-relative `path` to a bundled static icon id, or
+ * `null` when the caller should use the Lucide glyph for
+ * {@link fileTypeIcon}.
+ *
+ * This is a purely visual lookup layered over `fileTypeIcon`, whose
+ * classifications are unchanged: a `.yaml` file still classifies as
+ * `config` while showing the YAML artwork, and lockfiles and named
+ * config files (`package.json`, `tsconfig*.json`) keep their Lucide
+ * lock/config glyphs instead of the language artwork. Matching is
+ * case-insensitive and declaration files (`*.d.ts` and siblings) win
+ * over the plain TypeScript extension.
+ */
+export function bundledFileIconId(path: string): BundledFileIconId | null {
+	if (path === '' || path.endsWith('/')) return null;
+
+	const basename = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
+	const dot = basename.lastIndexOf('.');
+	const extension = dot > 0 ? basename.slice(dot + 1) : '';
+
+	if (LOCK_BASENAMES.has(basename) || LOCK_EXTENSIONS.has(extension)) return null;
+	if (
+		CONFIG_BASENAMES.has(basename) ||
+		CONFIG_PREFIXES.some((prefix) => basename.startsWith(prefix))
+	)
+		return null;
+	if (basename.endsWith('.d.ts') || basename.endsWith('.d.cts') || basename.endsWith('.d.mts'))
+		return 'typescript-def';
+	return BUNDLED_BY_EXTENSION.get(extension) ?? null;
+}
+
+/**
+ * Same-origin URL of a bundled icon's static SVG, for example
+ * `/file-icons/typescript.svg`. The app is served from the root (like
+ * `/skins/`), and the files are copied from `ui/static/file-icons/`
+ * at build time, so no network request leaves the origin.
+ */
+export function bundledFileIconSrc(id: BundledFileIconId): string {
+	return `/file-icons/${id}.svg`;
+}
