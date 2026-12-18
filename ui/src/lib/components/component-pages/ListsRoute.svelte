@@ -275,6 +275,7 @@
 			</Table.Root>
 			<div
 				aria-hidden="true"
+				data-vael-part="lists-scroll-fade"
 				class="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-background to-transparent sm:hidden"
 			></div>
 		</div>

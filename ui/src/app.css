@@ -915,7 +915,7 @@ html[data-vael-theme='winter-yuletide']
 }
 html[data-vael-theme='winter-yuletide']
 	[data-vael-part='component-lists']
-	:is(input, button):focus-visible {
+	:is(input, table button, table a):focus-visible {
 	outline: 2px solid color-mix(in srgb, var(--vael-accent-solid) 78%, black);
 	outline-offset: 1px;
 }
@@ -955,6 +955,22 @@ html[data-vael-theme='winter-yuletide']
 		border-left: 2px solid rgb(122 63 34);
 		border-radius: 0 0 12px 12px;
 	}
+}
+/* Paper-table ink: secondary text, sort glyphs, and placeholder stay dark. */
+html[data-vael-theme='winter-yuletide']
+	[data-vael-part='component-lists']
+	table
+	.text-muted-foreground {
+	color: color-mix(in srgb, var(--vael-bg-sunken) 72%, transparent);
+}
+html[data-vael-theme='winter-yuletide'] [data-vael-part='component-lists'] thead svg {
+	color: var(--vael-bg-sunken);
+}
+html[data-vael-theme='winter-yuletide'] [data-vael-part='component-lists'] input::placeholder {
+	color: color-mix(in srgb, var(--vael-bg-sunken) 62%, transparent);
+}
+html[data-vael-theme='winter-yuletide'] [data-vael-part='lists-scroll-fade'] {
+	display: none;
 }
 /* Short screens: shrink the masthead before touching the ribbon or editor. */
 @media (min-width: 768px) and (max-height: 760px) {
@@ -1197,18 +1213,21 @@ html[data-vael-theme='halloween'] [data-vael-part='content-backdrop'] {
 	display: block;
 	position: absolute;
 	inset: 0;
+	bottom: auto;
+	height: 158px;
 	z-index: 0;
 }
 html[data-vael-theme='halloween'] [data-vael-part='content-backdrop'] img {
 	object-fit: cover;
-	object-position: 50% 32%;
-	opacity: 0.5;
+	object-position: 50% 18%;
+	opacity: 0.85;
 }
 html[data-vael-theme='halloween']
 	[data-vael-part='content']
 	> div:not([data-vael-part='content-backdrop']) {
 	position: relative;
 	z-index: 1;
+	margin-top: 146px;
 }
 html[data-vael-theme='halloween']
 	:is(
@@ -1218,10 +1237,10 @@ html[data-vael-theme='halloween']
 	) {
 	border: 2px solid var(--vael-border-strong);
 	border-radius: 24px 24px 8px 8px;
-	background: color-mix(in srgb, var(--vael-bg-surface) 88%, transparent);
+	background: var(--vael-bg-surface);
 }
 html[data-vael-theme='halloween'] [data-vael-part='navigator-panel'] {
-	background: color-mix(in srgb, var(--vael-bg-sunken) 88%, transparent);
+	background: var(--vael-bg-sunken);
 }
 html[data-vael-theme='halloween'] :is(h1, h2) {
 	font-family: 'Creepster', Georgia, serif;
@@ -1298,6 +1317,14 @@ html[data-vael-theme='halloween']
 	}
 	html[data-vael-theme='halloween'] [data-vael-part='masthead'] > nav {
 		display: none;
+	}
+	html[data-vael-theme='halloween'] [data-vael-part='content-backdrop'] {
+		height: 96px;
+	}
+	html[data-vael-theme='halloween']
+		[data-vael-part='content']
+		> div:not([data-vael-part='content-backdrop']) {
+		margin-top: 84px;
 	}
 }
 
@@ -1508,7 +1535,7 @@ html[data-vael-theme='st-patricks']
 }
 @media (max-width: 767px) {
 	html[data-vael-theme='st-patricks'] [data-vael-part='app-header'] {
-		padding-inline: 0.75rem;
+		padding-inline: 0.5rem;
 	}
 	html[data-vael-theme='st-patricks'] [data-vael-part='theme-backdrop'] {
 		height: 4.5rem;
@@ -1517,7 +1544,7 @@ html[data-vael-theme='st-patricks']
 		grid-template-columns: auto auto 1fr auto;
 		grid-template-rows: 4.5rem;
 		grid-template-areas: 'menu files sign controls';
-		column-gap: 0.5rem;
+		column-gap: 0.35rem;
 	}
 	html[data-vael-theme='st-patricks']
 		[data-vael-part='masthead']
@@ -1664,7 +1691,8 @@ html[data-vael-theme='spring-easter']
 html[data-vael-theme='spring-easter'] [data-vael-part='theme-companion'] {
 	grid-area: companion;
 	display: block;
-	height: 172px;
+	height: 100%;
+	min-height: 132px;
 	margin: 0 2px;
 	border: 2px solid var(--vael-accent-text);
 	border-radius: 16px;
@@ -1680,6 +1708,7 @@ html[data-vael-theme='spring-easter'] [data-vael-part='content'] {
 }
 html[data-vael-theme='spring-easter'] [data-vael-part='status'] {
 	grid-area: status;
+	align-self: end;
 	border-top: 1px dashed var(--vael-accent-text);
 	color: var(--vael-text-secondary);
 	background: transparent;
@@ -1823,6 +1852,9 @@ html[data-vael-theme='spring-easter']
 		left: 0;
 	}
 	html[data-vael-theme='spring-easter'] [data-vael-part='theme-companion'] {
+		display: none;
+	}
+	html[data-vael-theme='spring-easter'] [data-vael-part='masthead'] > nav {
 		display: none;
 	}
 	html[data-vael-theme='spring-easter'] [data-vael-part='brand-sign'] {
@@ -2078,10 +2110,8 @@ html[data-vael-theme='storybook']
 		margin: 48px 0 0 0;
 		justify-self: end;
 	}
-	html[data-vael-theme='storybook'] [data-vael-part='brand-sign'] {
-		font-size: 1.3rem;
-	}
 	html[data-vael-theme='storybook'] [data-vael-part='masthead'] > nav {
+		display: none;
 		justify-content: flex-start;
 		overflow-x: auto;
 	}
