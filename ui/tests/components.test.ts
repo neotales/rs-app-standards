@@ -331,9 +331,15 @@ describe('component page sibling navigation', () => {
 	});
 
 	const siblings: Array<{ name: string; href: string }> = [
+		{ name: 'Index', href: '/components' },
 		{ name: 'Forms', href: '/components/forms' },
 		{ name: 'Lists & dialogs', href: '/components/lists' },
-		{ name: 'AI elements', href: '/components/ai' }
+		{ name: 'AI elements', href: '/components/ai' },
+		{ name: 'Inputs', href: '/components/inputs' },
+		{ name: 'Validation', href: '/components/validation' },
+		{ name: 'Feedback', href: '/components/feedback' },
+		{ name: 'Navigation', href: '/components/navigation' },
+		{ name: 'Charts', href: '/components/charts' }
 	];
 
 	function expectSiblingNav(currentName: string): void {

@@ -16,7 +16,16 @@
 		/** One plain sentence describing the working page. */
 		description: string;
 		/** Which component page is showing, for the sibling links. */
-		current: 'forms' | 'lists' | 'ai';
+		current:
+			| 'index'
+			| 'forms'
+			| 'lists'
+			| 'ai'
+			| 'inputs'
+			| 'validation'
+			| 'feedback'
+			| 'navigation'
+			| 'charts';
 		/** Extra page actions shown beside the title (AI page badge/clear). */
 		actions?: Snippet;
 		/** Theme value/onChange overrides (standalone tests, no shell). */
@@ -75,6 +84,15 @@
 
 	<nav aria-label="Component pages" class="flex flex-wrap gap-1">
 		<Button
+			variant={current === 'index' ? 'secondary' : 'ghost'}
+			size="sm"
+			href="/components"
+			class="h-11 min-h-11 px-3"
+			aria-current={current === 'index' ? 'page' : undefined}
+		>
+			Index
+		</Button>
+		<Button
 			variant={current === 'forms' ? 'secondary' : 'ghost'}
 			size="sm"
 			href="/components/forms"
@@ -100,6 +118,51 @@
 			aria-current={current === 'ai' ? 'page' : undefined}
 		>
 			AI elements
+		</Button>
+		<Button
+			variant={current === 'inputs' ? 'secondary' : 'ghost'}
+			size="sm"
+			href="/components/inputs"
+			class="h-11 min-h-11 px-3"
+			aria-current={current === 'inputs' ? 'page' : undefined}
+		>
+			Inputs
+		</Button>
+		<Button
+			variant={current === 'validation' ? 'secondary' : 'ghost'}
+			size="sm"
+			href="/components/validation"
+			class="h-11 min-h-11 px-3"
+			aria-current={current === 'validation' ? 'page' : undefined}
+		>
+			Validation
+		</Button>
+		<Button
+			variant={current === 'feedback' ? 'secondary' : 'ghost'}
+			size="sm"
+			href="/components/feedback"
+			class="h-11 min-h-11 px-3"
+			aria-current={current === 'feedback' ? 'page' : undefined}
+		>
+			Feedback
+		</Button>
+		<Button
+			variant={current === 'navigation' ? 'secondary' : 'ghost'}
+			size="sm"
+			href="/components/navigation"
+			class="h-11 min-h-11 px-3"
+			aria-current={current === 'navigation' ? 'page' : undefined}
+		>
+			Navigation
+		</Button>
+		<Button
+			variant={current === 'charts' ? 'secondary' : 'ghost'}
+			size="sm"
+			href="/components/charts"
+			class="h-11 min-h-11 px-3"
+			aria-current={current === 'charts' ? 'page' : undefined}
+		>
+			Charts
 		</Button>
 	</nav>
 </div>

@@ -248,6 +248,20 @@
 	}
 }
 
+/*
+ * Placeholder ink: muted text nudged toward primary text. It stays at or
+ * above the text-muted contrast on every surface in every theme (the
+ * mix only moves luminance away from the surface), while looking
+ * clearly softer than entered text — never a substitute for a label.
+ */
+:root {
+	--vael-placeholder-ink: color-mix(
+		in srgb,
+		var(--vael-text-muted) 72%,
+		var(--vael-text-primary) 28%
+	);
+}
+
 /* Collapse the rail art slot on short viewports before it displaces file rows. */
 @media (max-height: 560px) {
 	[data-vael-part='theme-rail'] {

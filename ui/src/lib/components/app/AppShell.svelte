@@ -160,7 +160,7 @@
 	let themeArtEnv = $state<ThemeArtEnvironment>({});
 
 	const isWorkspace = $derived(pathname === '/');
-	const isComponents = $derived(pathname.startsWith('/components/'));
+	const isComponents = $derived(pathname === '/components' || pathname.startsWith('/components/'));
 	const isLayouts = $derived(pathname.startsWith('/layouts'));
 
 	/**
@@ -251,7 +251,7 @@
 							? 'chat'
 							: current === '/appearance'
 								? 'appearance'
-								: current.startsWith('/components/')
+								: current.startsWith('/components')
 									? 'components'
 									: current.startsWith('/layouts')
 										? 'layouts'
@@ -529,7 +529,7 @@
 				<Button
 					variant={isComponents ? 'secondary' : 'ghost'}
 					size="sm"
-					href="/components/forms"
+					href="/components"
 					class="h-11 min-h-11 px-2 lg:px-3"
 					aria-label="Components"
 					aria-current={isComponents ? 'page' : undefined}
@@ -638,7 +638,7 @@
 				<Button
 					variant={isComponents ? 'secondary' : 'ghost'}
 					size="sm"
-					href="/components/forms"
+					href="/components"
 					class="h-11 min-h-11 justify-start px-3"
 					aria-current={isComponents ? 'page' : undefined}
 					onclick={() => (navSheetOpen = false)}

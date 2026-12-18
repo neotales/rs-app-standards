@@ -1016,7 +1016,7 @@ describe('sample workspace page', () => {
 			'/logs',
 			'/diagnostics',
 			'/chat',
-			'/components/forms',
+			'/components',
 			'/layouts/overview',
 			'/appearance'
 		]);
@@ -1039,7 +1039,7 @@ describe('sample workspace page', () => {
 	it('marks Components current on the AI elements page', () => {
 		const { container } = renderShell({ pathname: '/components/ai' });
 		const components = [...container.querySelectorAll('nav[aria-label="Primary"] a')].find(
-			(link) => link.getAttribute('href') === '/components/forms'
+			(link) => link.getAttribute('href') === '/components'
 		);
 		expect(components?.textContent?.trim()).toBe('Components');
 		expect(components?.getAttribute('aria-current')).toBe('page');
