@@ -21,8 +21,16 @@
  *   oldest (least recently updated) dropped first;
  * - {@link CHAT_HISTORY_LIMITS.maxMessagesPerConversation} messages per
  *   conversation, oldest user+assistant pairs dropped first;
- * - {@link CHAT_HISTORY_LIMITS.maxMessageChars} characters per message;
+ * - {@link CHAT_HISTORY_LIMITS.maxMessageChars} characters per message
+ *   (code points; a truncated message is marked `truncated`);
  * - {@link CHAT_HISTORY_LIMITS.maxStoredBytes} serialized bytes per mode.
+ *
+ * Deletions are tombstones (`deletedIds` in the envelope, capped at
+ * {@link CHAT_HISTORY_LIMITS.maxDeletedIds}): a stale tab merging before
+ * its next write drops tombstoned records instead of resurrecting them.
+ * Loading rejects oversized raw values before parsing, validates the
+ * envelope mode, and bounds collection traversal — persisted JSON is a
+ * trust boundary, so a same-origin hostile value gets bounded work.
  */
 
 /** Backend mode a history belongs to. Histories never cross modes. */
@@ -40,6 +48,8 @@ export interface StoredChatMessage {
 	status: StoredMessageStatus;
 	/** Safe failure text for `error` messages; never echoes internals. */
 	errorText?: string;
+	/** True when the saved text was cut at the per-message character cap. */
+	truncated?: boolean;
 	/** Epoch milliseconds when the message was appended. */
 	createdAt: number;
 }
@@ -72,8 +82,16 @@ export const CHAT_HISTORY_LIMITS = {
 	maxMessagesPerConversation: 100,
 	maxMessageChars: 8000,
 	maxStoredBytes: 512 * 1024,
-	maxTitleChars: 80
+	maxTitleChars: 80,
+	maxDeletedIds: 200
 } as const;
+
+/** Raw stored values longer than this are rejected before parsing. */
+export const CHAT_HISTORY_MAX_RAW_CHARS = CHAT_HISTORY_LIMITS.maxStoredBytes;
+/** Collection traversal bounds when reading untrusted stored values. */
+const MAX_RAW_CONVERSATIONS = 100;
+const MAX_RAW_MESSAGES = 400;
+const MAX_RAW_DELETED_IDS = 400;
 
 /** Envelope version written to storage. Unknown versions are refused. */
 export const CHAT_HISTORY_VERSION = 1;
@@ -89,7 +107,9 @@ function historyKey(mode: ChatHistoryMode): string {
 	return `${CHAT_HISTORY_STORAGE_KEY_PREFIX}${mode}:v${CHAT_HISTORY_VERSION}`;
 }
 
-const CHOICE_KEY = 'app-standards:sample-workspace:chat-history-choice:v1';
+/** Storage key holding the per-mode save/private choice (synced across tabs). */
+export const CHAT_HISTORY_CHOICE_KEY = 'app-standards:sample-workspace:chat-history-choice:v1';
+const CHOICE_KEY = CHAT_HISTORY_CHOICE_KEY;
 
 /** The storage surface history needs (real `localStorage` or a test double). */
 export type ChatHistoryStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -143,12 +163,17 @@ function sanitizeMessage(value: unknown): StoredChatMessage | null {
 	if (record.role !== 'user' && record.role !== 'assistant') return null;
 	if (typeof record.text !== 'string') return null;
 	if (typeof record.status !== 'string' || !MESSAGE_STATUSES.has(record.status)) return null;
+	// Slice by code point so a multi-unit character is never split in half.
+	const codePoints = Array.from(record.text);
+	const wasTruncated =
+		codePoints.length > CHAT_HISTORY_LIMITS.maxMessageChars || record.truncated === true;
 	const message: StoredChatMessage = {
 		id: record.id,
 		role: record.role,
 		// A stream still in flight when the page went away reloads as interrupted.
 		status: record.status === 'streaming' ? 'interrupted' : (record.status as StoredMessageStatus),
-		text: record.text.slice(0, CHAT_HISTORY_LIMITS.maxMessageChars),
+		text: codePoints.slice(0, CHAT_HISTORY_LIMITS.maxMessageChars).join(''),
+		...(wasTruncated ? { truncated: true } : {}),
 		createdAt:
 			typeof record.createdAt === 'number' &&
 			Number.isFinite(record.createdAt) &&
@@ -173,6 +198,7 @@ function sanitizeConversation(value: unknown, mode: ChatHistoryMode): StoredConv
 	if (!Array.isArray(record.messages)) return null;
 	const messages = trimMessages(
 		record.messages
+			.slice(0, MAX_RAW_MESSAGES)
 			.map((item) => sanitizeMessage(item))
 			.filter((item): item is StoredChatMessage => item !== null)
 	);
@@ -206,7 +232,17 @@ function sanitizeConversation(value: unknown, mode: ChatHistoryMode): StoredConv
 
 export interface LoadHistoryResult {
 	conversations: StoredConversation[];
+	/** Tombstoned conversation ids (deleted in some tab; never resurrect). */
+	deletedIds: string[];
 	error: string | null;
+}
+
+function sanitizeDeletedIds(value: unknown): string[] {
+	if (!Array.isArray(value)) return [];
+	return value
+		.slice(0, MAX_RAW_DELETED_IDS)
+		.filter((item): item is string => typeof item === 'string' && item !== '' && item.length <= 128)
+		.slice(-CHAT_HISTORY_LIMITS.maxDeletedIds);
 }
 
 /** Read one mode's history. Never throws; corrupt data yields an error. */
@@ -214,31 +250,45 @@ export function loadHistory(
 	mode: ChatHistoryMode,
 	storage: ChatHistoryStorage | null = defaultStorage()
 ): LoadHistoryResult {
-	if (storage === null) return { conversations: [], error: CHAT_HISTORY_STORAGE_ERROR };
+	const emptyError: LoadHistoryResult = {
+		conversations: [],
+		deletedIds: [],
+		error: CHAT_HISTORY_STORAGE_ERROR
+	};
+	if (storage === null) return emptyError;
 	try {
 		const raw = storage.getItem(historyKey(mode));
-		if (raw === null) return { conversations: [], error: null };
+		if (raw === null) return { conversations: [], deletedIds: [], error: null };
+		// Reject oversized values before parsing (bounded work on untrusted data).
+		if (raw.length > CHAT_HISTORY_MAX_RAW_CHARS) return emptyError;
 		let parsed: unknown;
 		try {
 			parsed = JSON.parse(raw);
 		} catch {
-			return { conversations: [], error: CHAT_HISTORY_STORAGE_ERROR };
+			return emptyError;
 		}
 		if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-			return { conversations: [], error: CHAT_HISTORY_STORAGE_ERROR };
+			return emptyError;
 		}
 		const envelope = parsed as Record<string, unknown>;
-		if (envelope.version !== CHAT_HISTORY_VERSION || !Array.isArray(envelope.conversations)) {
-			return { conversations: [], error: CHAT_HISTORY_STORAGE_ERROR };
+		if (
+			envelope.version !== CHAT_HISTORY_VERSION ||
+			envelope.mode !== mode ||
+			!Array.isArray(envelope.conversations)
+		) {
+			return emptyError;
 		}
+		const deletedIds = sanitizeDeletedIds(envelope.deletedIds);
+		const tombstoned = new Set(deletedIds);
 		const conversations = envelope.conversations
+			.slice(0, MAX_RAW_CONVERSATIONS)
 			.map((item) => sanitizeConversation(item, mode))
-			.filter((item): item is StoredConversation => item !== null)
+			.filter((item): item is StoredConversation => item !== null && !tombstoned.has(item.id))
 			.sort((a, b) => b.updatedAt - a.updatedAt)
 			.slice(0, CHAT_HISTORY_LIMITS.maxConversations);
-		return { conversations, error: null };
+		return { conversations, deletedIds, error: null };
 	} catch {
-		return { conversations: [], error: CHAT_HISTORY_STORAGE_ERROR };
+		return emptyError;
 	}
 }
 
@@ -258,17 +308,24 @@ function serializedBytes(json: string): number {
 export function saveHistory(
 	mode: ChatHistoryMode,
 	conversations: readonly StoredConversation[],
-	storage: ChatHistoryStorage | null = defaultStorage()
+	storage: ChatHistoryStorage | null = defaultStorage(),
+	deletedIds: readonly string[] = []
 ): string | null {
 	if (storage === null) return CHAT_HISTORY_STORAGE_ERROR;
 	try {
+		const tombstones = sanitizeDeletedIds([...deletedIds]);
 		let kept = conversations
 			.map((item) => sanitizeConversation(item, mode))
 			.filter((item): item is StoredConversation => item !== null)
 			.sort((a, b) => b.updatedAt - a.updatedAt)
 			.slice(0, CHAT_HISTORY_LIMITS.maxConversations);
 		const render = () =>
-			JSON.stringify({ version: CHAT_HISTORY_VERSION, mode, conversations: kept });
+			JSON.stringify({
+				version: CHAT_HISTORY_VERSION,
+				mode,
+				conversations: kept,
+				deletedIds: tombstones
+			});
 		let json = render();
 		while (serializedBytes(json) > CHAT_HISTORY_LIMITS.maxStoredBytes && kept.length > 1) {
 			kept = kept.slice(0, -1);
@@ -288,14 +345,32 @@ export function saveHistory(
 	}
 }
 
-/** Remove one mode's stored history entirely. Never throws. */
+/**
+ * Remove one mode's stored conversations, leaving tombstones behind so a
+ * stale tab's next merged write cannot resurrect them. Never throws.
+ */
 export function clearHistory(
 	mode: ChatHistoryMode,
-	storage: ChatHistoryStorage | null = defaultStorage()
+	storage: ChatHistoryStorage | null = defaultStorage(),
+	deletedIds: readonly string[] = []
 ): string | null {
 	if (storage === null) return CHAT_HISTORY_STORAGE_ERROR;
 	try {
-		storage.removeItem(historyKey(mode));
+		const existing = loadHistory(mode, storage);
+		const tombstones = sanitizeDeletedIds([
+			...existing.deletedIds,
+			...existing.conversations.map((c) => c.id),
+			...deletedIds
+		]);
+		storage.setItem(
+			historyKey(mode),
+			JSON.stringify({
+				version: CHAT_HISTORY_VERSION,
+				mode,
+				conversations: [],
+				deletedIds: tombstones
+			})
+		);
 		return null;
 	} catch {
 		return CHAT_HISTORY_STORAGE_ERROR;

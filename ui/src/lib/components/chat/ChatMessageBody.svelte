@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ChatMessage } from '#lib/chat/controller.svelte.js';
+	import { CHAT_HISTORY_LIMITS } from '#lib/chat/history.js';
 	import { splitMessageSegments } from '#lib/chat/render.js';
 	import ChatCodeBlock from '#lib/components/chat/ChatCodeBlock.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -13,11 +14,13 @@
 		isLastAssistant: boolean;
 		/** True while any turn is streaming (retry offered off). */
 		busy: boolean;
+		/** True only when this message is its conversation's retry target. */
+		retryable?: boolean;
 		/** Re-run this message's turn; only from an explicit user action. */
 		onRetry?: () => void;
 	}
 
-	let { message, isLastAssistant, busy, onRetry }: Props = $props();
+	let { message, isLastAssistant, busy, retryable = false, onRetry }: Props = $props();
 
 	let copied = $state(false);
 	let copyFailed = $state(false);
@@ -50,11 +53,16 @@
 	const showRetry = $derived(
 		message.role === 'assistant' &&
 			isLastAssistant &&
+			retryable &&
 			!busy &&
 			onRetry !== undefined &&
 			(message.status === 'error' ||
 				message.status === 'cancelled' ||
 				message.status === 'interrupted')
+	);
+	/** Live text over the save cap, or a saved copy already cut to it. */
+	const overSaveCap = $derived(
+		Array.from(message.text).length > CHAT_HISTORY_LIMITS.maxMessageChars
 	);
 </script>
 
@@ -92,6 +100,17 @@
 		</p>
 	{:else if message.status === 'streaming' && message.text !== ''}
 		<p class="mt-1 text-xs text-muted-foreground" aria-live="polite">Replying…</p>
+	{/if}
+
+	{#if overSaveCap}
+		<p class="mt-1 text-xs text-muted-foreground">
+			Long message — only the first {CHAT_HISTORY_LIMITS.maxMessageChars.toLocaleString()} characters
+			are saved; the rest is shown until reload.
+		</p>
+	{:else if message.truncated}
+		<p class="mt-1 text-xs text-muted-foreground">
+			Saved copy truncated at {CHAT_HISTORY_LIMITS.maxMessageChars.toLocaleString()} characters.
+		</p>
 	{/if}
 
 	{#if message.role === 'assistant' && message.status !== 'streaming'}

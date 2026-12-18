@@ -94,8 +94,10 @@ every build instead of 404ing.
   Shift+Tab is left to native reverse focus traversal and never rewrites
   the selection. The editor lives in the persistent shell layout, hidden
   (not unmounted) on other views, so navigating away and back preserves
-  the draft, caret, scroll, and undo history as well as the chat
-  conversation; a hard reload starts fresh, as before.
+  the draft, caret, scroll, and undo history as well as chat drafts per
+  conversation; a hard reload starts those drafts fresh, while saved
+  chat conversations (only when the user chose to save them — see the
+  Chat view below) are restored from browser storage.
 - Two editor engines behind a labelled picker in the editor toolbar:
   CodeMirror 6 by default (lazy-loaded), Monaco only on explicit choice
   with a fine pointer — never on touch, where the option is disabled —
@@ -512,23 +514,33 @@ every build instead of 404ing.
   requests at all.
   - **History and privacy.** Before anything is written, the view asks
     whether to save history in this browser or keep the session private
-    (per mode); until a choice is made, nothing is stored. Saving uses
-    one versioned localStorage key per mode (`server` and `local`
-    histories never mix), bounded at 20 conversations, 100 messages per
-    conversation (oldest pairs dropped), 8000 characters per message, and
-    512 KiB serialized per mode. Only local conversation/message ids,
-    timestamps, titles, and message text/status are stored — never server
-    conversation ids, turn ids, provider data, or credentials. A reply
-    still streaming when the page reloads comes back marked
-    **Interrupted** with its partial text kept. If storage is full or
-    denied, the view says so and the conversation continues in memory.
-    Deleting or clearing removes the stored copy too. A saved _server_
-    transcript is not a live session: the server id is never persisted,
-    so after a reload sending in it starts a new server conversation (in
-    a new local conversation; the saved copy stays as-is) rather than
-    resuming — and a local-demo conversation is never sent to the server.
-    Another tab’s saved changes are picked up when the view is idle;
-    while a turn streams, the last writer wins.
+    (per mode, synced across tabs); until a choice is made, nothing is
+    stored. Saving uses one versioned localStorage key per mode
+    (`server` and `local` histories never mix), bounded at 20
+    conversations, 100 messages per conversation (oldest pairs dropped),
+    8000 characters per message (longer messages are saved truncated and
+    marked as such), and 512 KiB serialized per mode. Only local
+    conversation/message ids, timestamps, titles, and message
+    text/status are stored — never server conversation ids, turn ids,
+    provider data, or credentials. A reply still streaming when the page
+    reloads comes back marked **Interrupted** with its partial text
+    kept. If storage is full or denied, the view says so and the
+    conversation continues in memory. Choosing private stops new saves
+    but does not erase previously saved conversations: the sidebar
+    lists them as **Previously saved**, keeps them on disk until you
+    delete them (including a **Delete saved history** action that works
+    while private), and labels session-only conversations **This session
+    only** — those are never backfilled when saving is re-enabled unless
+    you explicitly save that conversation. Deleting or clearing a saved
+    conversation removes its stored copy in every tab: writes merge with
+    current storage and honour deletion tombstones, so a stale tab
+    cannot resurrect cleared text, and deleting the conversation another
+    tab is streaming stops and discards that reply with a visible
+    conflict notice. A saved _server_ transcript is not a live session:
+    the server id is never persisted, so after a reload sending in it
+    starts a new server conversation (in a new local conversation; the
+    saved copy stays as-is) rather than resuming — and a local-demo
+    conversation is never sent to the server.
 
 ### Sign-in demo (local fictional demo only)
 

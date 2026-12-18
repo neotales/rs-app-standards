@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ChatRoute from '#lib/components/chat/ChatRoute.svelte';
 import { ChatController } from '#lib/chat/controller.svelte.js';
 import {
+	CHAT_HISTORY_CHOICE_KEY,
 	CHAT_HISTORY_LIMITS,
 	deriveConversationTitle,
 	loadHistory,
@@ -543,7 +544,7 @@ describe('chat pane history flows', () => {
 		const chat = new ChatController({ engine: 'local', localIntervalMs: 1, localWordsPerTick: 50 });
 		renderStatic(chat);
 		await fireEvent.click(screen.getByRole('button', { name: 'Keep private — don’t save' }));
-		expect(screen.getByText(/Private session: conversations live in memory only/)).toBeTruthy();
+		expect(screen.getByText(/Private session: new conversations live in memory only/)).toBeTruthy();
 
 		const composer = screen.getByLabelText('Chat message') as HTMLTextAreaElement;
 		await fireEvent.input(composer, { target: { value: 'hello' } });
@@ -582,7 +583,9 @@ describe('chat pane history flows', () => {
 			within(clearDialog).getByRole('button', { name: 'Clear all conversations' })
 		);
 		await vi.waitFor(() => expect(chat.messages).toEqual([]));
-		expect(localStorage.getItem(LOCAL_KEY)).toBeNull();
+		// Cleared on disk: only deletion tombstones remain in the envelope.
+		expect(loadHistory('local').conversations).toEqual([]);
+		expect(loadHistory('local').deletedIds.length).toBeGreaterThan(0);
 	});
 
 	it('preserves the composer draft across unmount and remount (route change)', async () => {
@@ -627,5 +630,462 @@ describe('chat pane history flows', () => {
 		expect(await screen.findByText('after retry')).toBeTruthy();
 		expect(calls).toBe(2);
 		expect(chat.messages.filter((m) => m.role === 'user')).toHaveLength(1);
+	});
+
+	it('Escape does not close chat and dialog focus returns to the opener', async () => {
+		const chat = new ChatController({ engine: 'local', localIntervalMs: 1, localWordsPerTick: 50 });
+		chat.configure('static');
+		chat.setHistoryChoice('save');
+		await chat.send('escape topic');
+		renderStatic(chat);
+		const composer = screen.getByLabelText('Chat message') as HTMLTextAreaElement;
+		await fireEvent.keyDown(composer, { key: 'Escape' });
+		expect(screen.getByLabelText('Chat message')).toBeTruthy();
+
+		const deleteButton = screen.getByRole('button', {
+			name: 'Delete conversation escape topic'
+		}) as HTMLButtonElement;
+		deleteButton.focus();
+		await fireEvent.click(deleteButton);
+		const dialog = await screen.findByRole('alertdialog');
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Keep conversation' }));
+		await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		expect(document.activeElement).toBe(deleteButton);
+	});
+});
+
+describe('chat history load bounds and truncation marks', () => {
+	it('rejects oversized raw envelopes and mismatched modes before trusting them', () => {
+		localStorage.setItem(SERVER_KEY, JSON.stringify('x'.repeat(600_000)));
+		expect(loadHistory('server').conversations).toEqual([]);
+		expect(loadHistory('server').error).toBeTruthy();
+
+		localStorage.setItem(
+			SERVER_KEY,
+			JSON.stringify({ version: 1, mode: 'local', conversations: [conversation('c1', 100)] })
+		);
+		const mismatched = loadHistory('server');
+		expect(mismatched.conversations).toEqual([]);
+		expect(mismatched.error).toBeTruthy();
+	});
+
+	it('bounds traversal of hostile collections', () => {
+		const many = Array.from({ length: 500 }, (_, i) => conversation(`c${i}`, 1000 + i));
+		localStorage.setItem(
+			SERVER_KEY,
+			JSON.stringify({ version: 1, mode: 'server', conversations: many, deletedIds: [] })
+		);
+		const loaded = loadHistory('server');
+		expect(loaded.error).toBeNull();
+		expect(loaded.conversations.length).toBeLessThanOrEqual(CHAT_HISTORY_LIMITS.maxConversations);
+	});
+
+	it('round-trips tombstones and filters deleted conversations on load', () => {
+		expect(
+			saveHistory('server', [conversation('gone', 100), conversation('kept', 200)], undefined, [
+				'gone'
+			])
+		).toBeNull();
+		const loaded = loadHistory('server');
+		expect(loaded.conversations.map((c) => c.id)).toEqual(['kept']);
+		expect(loaded.deletedIds).toContain('gone');
+	});
+
+	it('truncates by code point and marks the message, preserving a boundary emoji', () => {
+		const text = `${'a'.repeat(7999)}😀${'b'.repeat(10)}`;
+		const conv: StoredConversation = {
+			...conversation('c-unicode', 1000),
+			messages: [
+				{ id: 'm1', role: 'user', text, status: 'done', createdAt: 1 },
+				{ id: 'm2', role: 'assistant', text: 'ok', status: 'done', createdAt: 2 }
+			]
+		};
+		expect(saveHistory('server', [conv])).toBeNull();
+		const loaded = loadHistory('server').conversations[0];
+		const first = loaded?.messages[0];
+		expect(Array.from(first?.text ?? '')).toHaveLength(CHAT_HISTORY_LIMITS.maxMessageChars);
+		expect(first?.text.endsWith('😀')).toBe(true);
+		expect(first?.truncated).toBe(true);
+	});
+});
+
+describe('chat history provenance: private never backfills, saved retained explicitly', () => {
+	function fastLocal(): ChatController {
+		return new ChatController({
+			engine: 'local',
+			localIntervalMs: 1,
+			localWordsPerTick: 50
+		});
+	}
+
+	it('re-enabling save preserves saved records and does not backfill private ones', async () => {
+		const chat = fastLocal();
+		chat.configure('static');
+		chat.setHistoryChoice('save');
+		await chat.send('alpha saved topic');
+		const savedId = chat.activeId;
+
+		chat.setHistoryChoice('ephemeral');
+		await chat.send('beta private topic'); // forks away from the saved record
+		expect(chat.activeId).not.toBe(savedId);
+		expect(chat.activeConversation?.origin).toBe('private');
+		let raw = localStorage.getItem(LOCAL_KEY) ?? '';
+		expect(raw).toContain('alpha saved topic');
+		expect(raw).not.toContain('beta private topic');
+
+		chat.setHistoryChoice('save'); // re-enable: merge, no backfill
+		raw = localStorage.getItem(LOCAL_KEY) ?? '';
+		expect(raw).toContain('alpha saved topic');
+		expect(raw).not.toContain('beta private topic');
+		expect(chat.diskSavedCount).toBe(1);
+
+		// Explicit per-conversation consent promotes only that record.
+		const privateId = chat.activeId ?? '';
+		expect(chat.promoteConversation(privateId)).toBe(true);
+		raw = localStorage.getItem(LOCAL_KEY) ?? '';
+		expect(raw).toContain('beta private topic');
+		expect(chat.diskSavedCount).toBe(2);
+		chat.dispose();
+	});
+
+	it('hidden saved records survive private reloads and can be deleted while private', async () => {
+		const seed = fastLocal();
+		seed.configure('static');
+		seed.setHistoryChoice('save');
+		await seed.send('hidden alpha topic');
+		seed.setHistoryChoice('ephemeral');
+		seed.dispose();
+
+		const chat = fastLocal();
+		chat.configure('static');
+		expect(chat.historyChoice).toBe('ephemeral');
+		expect(chat.messages).toEqual([]);
+		expect(chat.diskSavedCount).toBe(1);
+		expect(localStorage.getItem(LOCAL_KEY)).toContain('hidden alpha topic');
+
+		expect(chat.deleteSavedHistory()).toBe(true);
+		expect(chat.diskSavedCount).toBe(0);
+		expect(loadHistory('local').conversations).toEqual([]);
+		expect(loadHistory('local').deletedIds.length).toBeGreaterThan(0);
+
+		chat.setHistoryChoice('save');
+		await chat.send('gamma after deletion');
+		expect(localStorage.getItem(LOCAL_KEY)).not.toContain('hidden alpha topic');
+		chat.dispose();
+	});
+
+	it('deleting a loaded saved conversation while private removes its disk copy', async () => {
+		const chat = fastLocal();
+		chat.configure('static');
+		chat.setHistoryChoice('save');
+		await chat.send('delete me from disk');
+		const id = chat.activeId ?? '';
+		chat.setHistoryChoice('ephemeral');
+		expect(chat.deleteConversation(id)).toBe(true);
+		expect(loadHistory('local').conversations).toEqual([]);
+		expect(loadHistory('local').deletedIds).toContain(id);
+		chat.dispose();
+	});
+
+	it('first-ever save promotes only after that explicit choice', async () => {
+		const chat = fastLocal();
+		chat.configure('static');
+		await chat.send('before choice topic');
+		expect(localStorage.getItem(LOCAL_KEY)).toBeNull();
+		chat.setHistoryChoice('save');
+		expect(localStorage.getItem(LOCAL_KEY)).toContain('before choice topic');
+		chat.dispose();
+	});
+
+	it('surfaces failed writes without losing the conversation, then recovers', async () => {
+		const backing = new Map<string, string>();
+		let fail = false;
+		const storage = {
+			getItem: (k: string) => backing.get(k) ?? null,
+			setItem: (k: string, v: string) => {
+				if (fail) throw new Error('denied');
+				backing.set(k, v);
+			},
+			removeItem: (k: string) => void backing.delete(k)
+		};
+		const chat = new ChatController({
+			engine: 'local',
+			storage,
+			localIntervalMs: 1,
+			localWordsPerTick: 50
+		});
+		chat.configure('static');
+		chat.setHistoryChoice('save');
+		fail = true;
+		await chat.send('kept despite failure');
+		expect(chat.storageError).toBeTruthy();
+		expect(chat.messages.map((m) => m.text)).toContain('kept despite failure');
+		fail = false;
+		await chat.send('second persists now');
+		expect(chat.storageError).toBeNull();
+		const persisted = loadHistory('local', storage).conversations[0];
+		expect(persisted?.messages.map((m) => m.text)).toContain('kept despite failure');
+		expect(persisted?.messages.map((m) => m.text)).toContain('second persists now');
+		chat.dispose();
+	});
+});
+
+describe('cross-tab reconciliation during streaming', () => {
+	function dispatchStorage(key: string): void {
+		const event = new Event('storage');
+		Object.assign(event, { key });
+		window.dispatchEvent(event);
+	}
+
+	async function streamingSetup(): Promise<{
+		tab1: ChatController;
+		tab2: ChatController;
+		sending: Promise<boolean>;
+	}> {
+		const tab1 = new ChatController({ engine: 'local', localIntervalMs: 20, localWordsPerTick: 1 });
+		tab1.configure('static');
+		tab1.setHistoryChoice('save');
+		const sending = tab1.send('How does literal search work in this notebook?');
+		await vi.waitFor(() => expect(tab1.busy).toBe(true));
+		await vi.waitFor(() => expect(tab1.messages[1]?.text.length ?? 0).toBeGreaterThan(0));
+		const tab2 = new ChatController({ engine: 'local', localIntervalMs: 1, localWordsPerTick: 50 });
+		tab2.configure('static');
+		return { tab1, tab2, sending };
+	}
+
+	it('delete in another tab stops and discards the active stream without resurrection', async () => {
+		const { tab1, tab2, sending } = await streamingSetup();
+		const victimId = tab1.activeId ?? '';
+		expect(tab2.conversations.some((c) => c.id === victimId)).toBe(true);
+		expect(tab2.deleteConversation(victimId)).toBe(true);
+		await sending;
+		await vi.waitFor(() => expect(tab1.busy).toBe(false));
+		expect(tab1.storageConflict).toContain('deleted in another tab');
+		expect(tab1.conversations.some((c) => c.id === victimId)).toBe(false);
+		expect(loadHistory('local').conversations).toEqual([]);
+		expect(localStorage.getItem(LOCAL_KEY) ?? '').not.toContain('literal search work');
+		tab1.dispose();
+		tab2.dispose();
+	});
+
+	it('clear in another tab during streaming is honoured the same way', async () => {
+		const { tab1, tab2, sending } = await streamingSetup();
+		expect(tab2.clearConversations()).toBe(true);
+		await sending;
+		await vi.waitFor(() => expect(tab1.busy).toBe(false));
+		expect(tab1.storageConflict).toContain('deleted in another tab');
+		expect(loadHistory('local').conversations).toEqual([]);
+		expect(localStorage.getItem(LOCAL_KEY) ?? '').not.toContain('literal search work');
+		tab1.dispose();
+		tab2.dispose();
+	});
+
+	it('deleting a different conversation mid-stream does not disturb or resurrect', async () => {
+		const tab1 = new ChatController({ engine: 'local', localIntervalMs: 15, localWordsPerTick: 1 });
+		tab1.configure('static');
+		tab1.setHistoryChoice('save');
+		await tab1.send('first topic here');
+		const firstId = tab1.activeId ?? '';
+		tab1.newConversation();
+		const sending = tab1.send('How does literal search work in this notebook?');
+		await vi.waitFor(() => expect(tab1.messages[1]?.text.length ?? 0).toBeGreaterThan(0));
+
+		const tab2 = new ChatController({ engine: 'local', localIntervalMs: 1, localWordsPerTick: 50 });
+		tab2.configure('static');
+		expect(tab2.deleteConversation(firstId)).toBe(true);
+
+		await sending;
+		await vi.waitFor(() => expect(tab1.busy).toBe(false));
+		expect(tab1.messages[1]).toMatchObject({ status: 'done' });
+		const stored = loadHistory('local');
+		expect(stored.conversations.map((c) => c.id)).not.toContain(firstId);
+		expect(stored.conversations).toHaveLength(1);
+		expect(tab1.storageConflict).toBeNull();
+		tab1.dispose();
+		tab2.dispose();
+	});
+
+	it('syncs the save/private choice across tabs and stops writes immediately', async () => {
+		const tab1 = new ChatController({ engine: 'local', localIntervalMs: 1, localWordsPerTick: 50 });
+		tab1.configure('static');
+		tab1.setHistoryChoice('save');
+		await tab1.send('alpha synced topic');
+
+		const tab2 = new ChatController({ engine: 'local', localIntervalMs: 1, localWordsPerTick: 50 });
+		tab2.configure('static');
+		tab2.setHistoryChoice('ephemeral');
+		dispatchStorage(CHAT_HISTORY_CHOICE_KEY);
+		expect(tab1.historyChoice).toBe('ephemeral');
+
+		await tab1.send('gamma must stay private');
+		expect(localStorage.getItem(LOCAL_KEY) ?? '').not.toContain('gamma must stay private');
+
+		tab2.setHistoryChoice('save');
+		dispatchStorage(CHAT_HISTORY_CHOICE_KEY);
+		expect(tab1.historyChoice).toBe('save');
+		// Re-enable in tab1 does not backfill its private conversation.
+		expect(localStorage.getItem(LOCAL_KEY) ?? '').not.toContain('gamma must stay private');
+		tab1.dispose();
+		tab2.dispose();
+	});
+
+	it('applies another tab deletion via the controller listener with no pane mounted', async () => {
+		const tab1 = new ChatController({ engine: 'local', localIntervalMs: 1, localWordsPerTick: 50 });
+		tab1.configure('static');
+		tab1.setHistoryChoice('save');
+		await tab1.send('away topic alpha');
+		const id = tab1.activeId ?? '';
+
+		const tab2 = new ChatController({ engine: 'local', localIntervalMs: 1, localWordsPerTick: 50 });
+		tab2.configure('static');
+		tab2.deleteConversation(id);
+		dispatchStorage(LOCAL_KEY);
+		expect(tab1.conversations.some((c) => c.id === id)).toBe(false);
+		expect(tab1.diskSavedCount).toBe(0);
+		tab1.dispose();
+		tab2.dispose();
+	});
+});
+
+describe('retry state is scoped per conversation', () => {
+	it('A/B selection retries each conversation with its own prompt exactly once', async () => {
+		const bodies: Record<string, string>[] = [];
+		const seen = new Map<string, number>();
+		const fetchFn = vi.fn(async (_url: unknown, init?: RequestInit) => {
+			const body = JSON.parse(String(init?.body)) as Record<string, string>;
+			bodies.push(body);
+			const text = body.text ?? '';
+			const attempt = (seen.get(text) ?? 0) + 1;
+			seen.set(text, attempt);
+			if (text === 'prompt A' && attempt === 1) {
+				return errorResponse(409, 'busy', 'A reply is already in progress.');
+			}
+			if (text === 'prompt B' && attempt === 1) {
+				return fakeResponse([
+					sseEvent('delta', 1, { text: 'partial B' }),
+					sseEvent('error', 2, { code: 'timeout', message: 'The request timed out.' })
+				]);
+			}
+			return fakeResponse([
+				sseEvent('delta', 1, { text: `recovered ${text}` }),
+				sseEvent('done', 2)
+			]);
+		});
+		const chat = new ChatController({ fetchFn: fetchFn as unknown as typeof fetch });
+		chat.configure('server');
+
+		await chat.send('prompt A');
+		const aId = chat.activeId ?? '';
+		expect(chat.errorMessage).toContain('already in progress');
+
+		chat.newConversation();
+		await chat.send('prompt B');
+		const bId = chat.activeId ?? '';
+		expect(chat.messages[1]).toMatchObject({ status: 'error', text: 'partial B' });
+		expect(chat.retryAssistantId).toBe(chat.messages[1]?.id);
+
+		// Back in A: A's banner and A's retry (pre-stream, no placeholder).
+		expect(chat.selectConversation(aId)).toBe(true);
+		expect(chat.errorMessage).toContain('already in progress');
+		expect(chat.retryAssistantId).toBeNull();
+		expect(chat.retryLast()).toBe(true);
+		await vi.waitFor(() => expect(chat.busy).toBe(false));
+		expect(chat.messages.map((m) => [m.role, m.text])).toEqual([
+			['user', 'prompt A'],
+			['assistant', 'recovered prompt A']
+		]);
+		const bConv = chat.conversations.find((c) => c.id === bId);
+		expect(bConv?.messages[1]).toMatchObject({ status: 'error', text: 'partial B' });
+
+		// Back in B: B's own retry sends B's prompt, not A's.
+		expect(chat.selectConversation(bId)).toBe(true);
+		expect(chat.errorMessage).toBeNull();
+		expect(chat.retryLast()).toBe(true);
+		await vi.waitFor(() => expect(chat.busy).toBe(false));
+		expect(chat.messages.map((m) => [m.role, m.text])).toEqual([
+			['user', 'prompt B'],
+			['assistant', 'recovered prompt B']
+		]);
+		expect(bodies.map((b) => b.text)).toEqual(['prompt A', 'prompt B', 'prompt A', 'prompt B']);
+		expect(fetchFn).toHaveBeenCalledTimes(4);
+		chat.dispose();
+	});
+
+	it('seeds retry for a restored interrupted conversation when selected, not only at load', async () => {
+		const bConv: StoredConversation = {
+			id: 'c-b-interrupted',
+			title: 'B interrupted',
+			mode: 'local',
+			createdAt: 1000,
+			updatedAt: 2000,
+			messages: [
+				{
+					id: 'b-u1',
+					role: 'user',
+					text: 'How does literal search work in this notebook?',
+					status: 'done',
+					createdAt: 1000
+				},
+				{
+					id: 'b-a1',
+					role: 'assistant',
+					text: 'Search is literal: partial',
+					status: 'interrupted',
+					createdAt: 1100
+				}
+			]
+		};
+		const aConv: StoredConversation = {
+			...conversation('c-a-done', 3000),
+			mode: 'local',
+			title: 'A done',
+			messages: [
+				{ id: 'a-u1', role: 'user', text: 'done topic', status: 'done', createdAt: 2900 },
+				{ id: 'a-a1', role: 'assistant', text: 'all done', status: 'done', createdAt: 2950 }
+			]
+		};
+		expect(saveHistory('local', [bConv, aConv])).toBeNull();
+		expect(saveHistoryChoice('local', 'save')).toBeNull();
+
+		const chat = new ChatController({
+			engine: 'local',
+			localIntervalMs: 1,
+			localWordsPerTick: 50
+		});
+		chat.configure('static');
+		expect(chat.activeId).toBe('c-a-done'); // most recently updated first
+		expect(chat.canRetry).toBe(false);
+
+		expect(chat.selectConversation('c-b-interrupted')).toBe(true);
+		expect(chat.canRetry).toBe(true);
+		expect(chat.retryAssistantId).toBe('b-a1');
+		expect(chat.retryLast()).toBe(true);
+		await vi.waitFor(() => expect(chat.busy).toBe(false));
+		expect(chat.messages[1]).toMatchObject({ status: 'done' });
+		expect(chat.messages[1]?.text).toContain('Search is literal');
+		expect(chat.messages.filter((m) => m.role === 'user')).toHaveLength(1);
+		const aAfter = chat.conversations.find((c) => c.id === 'c-a-done');
+		expect(aAfter?.messages[1]?.text).toBe('all done');
+		chat.dispose();
+	});
+
+	it('marks a truncated server reply on reload while keeping the live text whole', async () => {
+		const long = 'x'.repeat(9000);
+		const fetchFn = async () =>
+			fakeResponse([sseEvent('delta', 1, { text: long }), sseEvent('done', 2)]);
+		const chat = new ChatController({ fetchFn: fetchFn as unknown as typeof fetch });
+		chat.configure('server');
+		chat.setHistoryChoice('save');
+		await chat.send('long reply please');
+		expect(chat.messages[1]?.text).toHaveLength(9000);
+
+		const reloaded = new ChatController({ fetchFn: fetchFn as unknown as typeof fetch });
+		reloaded.configure('server');
+		expect(Array.from(reloaded.messages[1]?.text ?? '')).toHaveLength(
+			CHAT_HISTORY_LIMITS.maxMessageChars
+		);
+		expect(reloaded.messages[1]?.truncated).toBe(true);
+		chat.dispose();
+		reloaded.dispose();
 	});
 });

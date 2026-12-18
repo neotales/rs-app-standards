@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { ChatController } from '#lib/chat/controller.svelte.js';
-	import { CHAT_HISTORY_STORAGE_KEY_PREFIX } from '#lib/chat/history.js';
 	import ChatMessageBody from '#lib/components/chat/ChatMessageBody.svelte';
 	import ChatSidebar from '#lib/components/chat/ChatSidebar.svelte';
 	import { EXAMPLE_PROMPTS, MAX_PROMPT_CHARS } from '#lib/components/ai-elements/engine.js';
@@ -8,7 +7,7 @@
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { PanelLeft, SendHorizontal, Square, X } from '@lucide/svelte';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 
 	interface Props {
 		controller: ChatController;
@@ -22,17 +21,10 @@
 	let stickToBottom = $state(true);
 	let sidebarOpen = $state(false);
 
+	// Cross-tab storage sync lives on the controller (shell-owned), not
+	// here, so it keeps reconciling after navigating away from /chat.
 	onMount(() => {
 		composerElement?.focus();
-		// Another tab saved history: refresh the list when idle (see the
-		// controller doc; while busy the last writer wins on next save).
-		function onStorage(event: StorageEvent): void {
-			if (event.key === null || event.key.startsWith(CHAT_HISTORY_STORAGE_KEY_PREFIX)) {
-				controller.syncFromStorage();
-			}
-		}
-		window.addEventListener('storage', onStorage);
-		return () => window.removeEventListener('storage', onStorage);
 	});
 
 	// Follow the stream only while the reader is already at the bottom;
@@ -92,6 +84,17 @@
 			submit();
 		}
 	}
+// No window-level Escape handler: Escape dismisses only the top
+	// dialog/drawer (bits-ui), never the whole chat view. Focus returns
+	// to the triggering control when a dialog/sheet closes.
+	function handleSheetOpenChange(next: boolean): void {
+		sidebarOpen = next;
+		if (!next) {
+			void tick().then(() => {
+				document.getElementById('chat-conversations-trigger')?.focus();
+			});
+		}
+	}
 </script>
 
 <svelte:window onresize={handleResize} />
@@ -101,24 +104,26 @@
 		<div class="flex min-w-0 flex-1 flex-col">
 			<header class="hairline-b flex min-h-12 shrink-0 items-center gap-2 px-3 py-1">
 				<Button
+					id="chat-conversations-trigger"
 					variant="ghost"
 					size="sm"
-					class="h-11 min-h-11 shrink-0 px-2 lg:hidden"
+					class="h-11 min-h-11 w-11 shrink-0 px-2 min-[480px]:w-auto lg:hidden"
 					aria-label="Open conversations"
 					onclick={() => (sidebarOpen = true)}
 				>
 					<PanelLeft />
-					Conversations
+					<span class="hidden min-[480px]:inline">Conversations</span>
 				</Button>
-				<h2 class="text-sm font-semibold">Chat</h2>
+				<h2 class="shrink-0 text-sm font-semibold">Chat</h2>
 				{#if isLocal}
 					<span
-						class="shrink-0 rounded-full border border-[var(--vael-border-default)] px-2.5 py-1 text-xs font-medium"
+						class="min-w-0 truncate rounded-full border border-[var(--vael-border-default)] px-2.5 py-1 text-xs font-medium"
+						title="Local demo · no model connected"
 					>
 						Local demo · no model connected
 					</span>
 				{:else}
-					<span class="shrink-0 text-xs text-muted-foreground">Local server</span>
+					<span class="min-w-0 truncate text-xs text-muted-foreground">Local server</span>
 				{/if}
 				<div class="ml-auto flex items-center gap-1">
 					<Button
@@ -142,12 +147,14 @@
 						{#if isLocal}
 							Answers here are made locally from the bundled sample files — nothing is sent to a
 							server. You can also save this conversation history in this browser (up to 20
-							conversations) so it survives a reload. Nothing is stored until you choose.
+							conversations; messages over 8000 characters are saved truncated and marked) so it
+							survives a reload. Nothing is stored until you choose.
 						{:else}
 							Only the text you type is sent to the local server; workspace files are never shared
 							automatically. You can also save the transcript in this browser (up to 20
-							conversations) so it survives a reload — the server conversation itself is never
-							stored. Nothing is stored until you choose.
+							conversations; messages over 8000 characters are saved truncated and marked) so it
+							survives a reload — the server conversation itself is never stored. Nothing is stored
+							until you choose.
 						{/if}
 					</p>
 					<div class="flex flex-wrap gap-2">
@@ -183,6 +190,34 @@
 						starts a new server conversation here.
 					{/if}
 				</p>
+			{/if}
+
+			{#if controller.historyChoice === 'ephemeral' && controller.activeConversation?.origin !== 'private' && controller.messages.length > 0}
+				<p
+					role="status"
+					class="hairline-b shrink-0 bg-[var(--vael-bg-sunken)] px-3 py-2 text-xs leading-5 text-muted-foreground"
+				>
+					Previously saved conversation — sending while private starts a new private conversation.
+					This saved copy stays in this browser until you delete it.
+				</p>
+			{/if}
+
+			{#if controller.storageConflict !== null}
+				<div
+					role="alert"
+					data-vael-part="status-alert"
+					class="hairline-b flex shrink-0 items-center gap-2 bg-[var(--vael-status-danger-tint)] px-3 py-2 text-sm text-[var(--vael-status-danger)]"
+				>
+					<p class="min-w-0 flex-1">{controller.storageConflict}</p>
+					<Button
+						variant="ghost"
+						size="sm"
+						class="h-11 min-h-11 shrink-0 px-2"
+						onclick={() => controller.dismissStorageConflict()}
+					>
+						Dismiss
+					</Button>
+				</div>
 			{/if}
 
 			{#if controller.storageError !== null}
@@ -263,6 +298,7 @@
 							<ChatMessageBody
 								{message}
 								isLastAssistant={message.id === lastAssistantId}
+								retryable={controller.retryAssistantId === message.id}
 								busy={controller.busy}
 								onRetry={() => controller.retryLast()}
 							/>
@@ -335,7 +371,7 @@
 		</aside>
 	</div>
 
-	<Sheet.Root bind:open={sidebarOpen}>
+	<Sheet.Root open={sidebarOpen} onOpenChange={handleSheetOpenChange}>
 		<Sheet.Content side="left" class="w-[85vw] max-w-[320px] gap-0 p-0">
 			<Sheet.Header class="hairline-b px-4 py-3">
 				<Sheet.Title>Conversations</Sheet.Title>
