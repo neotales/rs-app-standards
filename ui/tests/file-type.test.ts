@@ -271,8 +271,12 @@ describe('navigator file icons', () => {
 			expect(img?.getAttribute('width')).toBe('16');
 			expect(img?.getAttribute('height')).toBe('16');
 			expect(img?.className).toContain('size-4');
-			// Filename stays explicit and truncates inside the row.
-			expect(button.textContent).toContain(name.split(',')[0]);
+			// Visible text is the basename only (the folder is a real
+			// parent row, not a slash prefix on the file row); the full
+			// path stays in the accessible name above.
+			const basename = name.split(',')[0].split('/').pop();
+			expect(button.textContent).toContain(basename);
+			expect(button.querySelector('.truncate')?.textContent).toBe(basename);
 			expect(button.querySelector('.truncate')).not.toBeNull();
 		}
 	});

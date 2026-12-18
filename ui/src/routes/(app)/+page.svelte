@@ -6,7 +6,7 @@
 </script>
 
 <svelte:head>
-	<title>Workspace — Fieldnotes</title>
+	<title>Editor — Fieldnotes</title>
 </svelte:head>
 
-<h1 class="sr-only">Workspace</h1>
+<h1 class="sr-only">Editor</h1>

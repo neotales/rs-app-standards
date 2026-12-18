@@ -531,7 +531,7 @@
 					class="h-11 min-h-11 px-2 lg:px-3"
 					aria-current={pathname === '/' ? 'page' : undefined}
 				>
-					Workspace
+					Editor
 				</Button>
 				<Button
 					variant={pathname === '/logs' ? 'secondary' : 'ghost'}
@@ -667,7 +667,7 @@
 					aria-current={pathname === '/' ? 'page' : undefined}
 					onclick={() => (navSheetOpen = false)}
 				>
-					Workspace
+					Editor
 				</Button>
 				<Button
 					variant={pathname === '/logs' ? 'secondary' : 'ghost'}
@@ -860,6 +860,7 @@
 			</Sheet.Root>
 
 			<main
+				aria-label="Editor"
 				data-vael-part="work-panel"
 				class={effectiveStructureId === null
 					? 'flex min-w-0 flex-1 flex-col'

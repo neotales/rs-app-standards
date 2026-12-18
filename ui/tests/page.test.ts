@@ -1021,7 +1021,7 @@ describe('sample workspace page', () => {
 			'/appearance'
 		]);
 		expect(links.map((link) => link.textContent?.trim())).toEqual([
-			'Workspace',
+			'Editor',
 			'Logs',
 			'Diagnostics',
 			'Chat',

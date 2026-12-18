@@ -35,16 +35,93 @@ describe('layouts examples', () => {
 		expect(screen.getByText(/No sample files match/)).toBeTruthy();
 	});
 
-	it('explorer selects an entry, shows details, and dismisses them', async () => {
-		render(ExplorerView, { props: { entries } });
+	it('explorer shows only immediate files for the selected directory and opens in Editor', async () => {
+		const onOpenFile = vi.fn();
+		render(ExplorerView, {
+			props: { entries: all, activePath: 'src/main.ts', onOpenFile }
+		});
 		expect(screen.getByText('Explorer')).toBeTruthy();
-		// First entry selected by default: its metadata is visible.
-		expect(screen.getAllByText('README.md').length).toBeGreaterThan(0);
-		const target = entries[1];
-		await fireEvent.click(screen.getByRole('button', { name: new RegExp(target.title) }));
-		expect(screen.getByText(new RegExp(`${target.lines}`))).toBeTruthy();
-		await fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
-		expect(screen.getByText('Select a file to see its details.')).toBeTruthy();
+		// Starts in the active file's directory (src): main.ts is
+		// immediate there, the src/lib files are not.
+		expect(screen.getByRole('button', { name: /^src\/main\.ts$/ })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: /^src\/lib\/search\.ts$/ })).toBeNull();
+		expect(screen.queryByRole('button', { name: /^README\.md$/ })).toBeNull();
+
+		await fireEvent.click(screen.getByRole('button', { name: /src\/lib/ }));
+		expect(screen.getByRole('button', { name: /^src\/lib\/search\.ts$/ })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: /^src\/main\.ts$/ })).toBeNull();
+
+		// Selecting a file row shows its real metadata inline.
+		await fireEvent.click(screen.getByRole('button', { name: /^src\/lib\/search\.ts$/ }));
+		expect(screen.getByText(/lines/)).toBeTruthy();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Open src/lib/search.ts in Editor' }));
+		expect(onOpenFile).toHaveBeenCalledWith('src/lib/search.ts');
+	});
+
+	it('explorer root, dirty state, filter, and empty-folder states', async () => {
+		render(ExplorerView, { props: { entries: all } });
+		// Root starts selected: only README.md is immediate there.
+		expect(screen.getByRole('button', { name: /README\.md, unsaved changes/ })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: /^config\/notes\.json$/ })).toBeNull();
+		expect(
+			screen.getByRole('link', { name: 'Open README.md in Editor, unsaved changes' })
+		).toBeTruthy();
+
+		await fireEvent.click(screen.getByRole('button', { name: /config/ }));
+		await fireEvent.input(screen.getByLabelText('Filter files in this folder'), {
+			target: { value: 'workspace' }
+		});
+		expect(screen.getByRole('button', { name: /^config\/workspace\.json$/ })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: /^config\/notes\.json$/ })).toBeNull();
+
+		await fireEvent.input(screen.getByLabelText('Filter files in this folder'), {
+			target: { value: 'zzz-no-match' }
+		});
+		expect(screen.getByText(/No files in config match/)).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear file filter' }));
+		expect(screen.getByRole('button', { name: /^config\/notes\.json$/ })).toBeTruthy();
+	});
+
+	it('explorer names folders with no immediate files and links into them', async () => {
+		const nested = all.filter((entry) => entry.path === 'src/lib/search.ts');
+		render(ExplorerView, { props: { entries: nested } });
+		expect(screen.getByText(/No files directly in Workspace root\./)).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: /^src \d/ }));
+		expect(screen.getByText(/No files directly in src\./)).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: /^src\/lib \d/ }));
+		expect(screen.getByRole('button', { name: /^src\/lib\/search\.ts$/ })).toBeTruthy();
+	});
+
+	it('explorer falls back to a plain Editor link without a shell handler', async () => {
+		render(ExplorerView, { props: { entries } });
+		const open = screen.getByRole('link', { name: 'Open README.md in Editor, unsaved changes' });
+		expect(open.getAttribute('href')).toBe('/');
+	});
+
+	it('explorer wide layout exposes a named keyboard separator', async () => {
+		const original = window.matchMedia;
+		window.matchMedia = ((query: string) =>
+			({
+				matches: query.includes('min-width: 768px'),
+				media: query,
+				onchange: null,
+				addEventListener: () => undefined,
+				removeEventListener: () => undefined,
+				addListener: () => undefined,
+				removeListener: () => undefined,
+				dispatchEvent: () => false
+			}) as MediaQueryList) as typeof window.matchMedia;
+		try {
+			render(ExplorerView, { props: { entries: all } });
+			const separator = await screen.findByRole('separator', {
+				name: 'Resize folder and files panes'
+			});
+			expect(separator).toBeTruthy();
+			expect(separator.getAttribute('tabindex')).toBe('0');
+		} finally {
+			window.matchMedia = original;
+		}
 	});
 
 	it('workbench shows outline and metadata for the selected file', async () => {

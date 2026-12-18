@@ -1,5 +1,6 @@
 <script lang="ts">
 	import FileTypeIcon from '#lib/components/workspace/FileTypeIcon.svelte';
+	import WorkspaceFileTree from '#lib/components/workspace/WorkspaceFileTree.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
@@ -12,7 +13,7 @@
 	}
 
 	interface Props {
-		/** Workspace files in display order, with unsaved state. */
+		/** Workspace files in canonical path order, with unsaved state. */
 		files: FileEntry[];
 		activePath: string;
 		query: string;
@@ -48,13 +49,6 @@
 			after: hit.text.slice(at + query.trim().length)
 		};
 	}
-
-	function splitPath(path: string): { dir: string; base: string } {
-		const slash = path.lastIndexOf('/');
-		return slash === -1
-			? { dir: '', base: path }
-			: { dir: path.slice(0, slash + 1), base: path.slice(slash + 1) };
-	}
 </script>
 
 <Tabs.Root data-vael-part="navigator" bind:value={tab} class="flex min-h-0 flex-1 flex-col gap-0">
@@ -66,46 +60,14 @@
 	</div>
 
 	<Tabs.Content value="files" class="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-		<ul aria-label="Workspace files" class="flex flex-col gap-0.5">
-			{#each files as file (file.path)}
-				{@const parts = splitPath(file.path)}
-				{@const depth = parts.dir.split('/').filter(Boolean).length}
-				<li>
-					<Button
-						variant="ghost"
-						aria-current={file.path === activePath ? 'true' : undefined}
-						aria-label={file.dirty ? `${file.path}, unsaved changes` : file.path}
-						class="h-auto w-full justify-start gap-2 rounded-md px-2 py-1.5 text-left font-mono text-[13px] leading-5 font-normal outline-none hover:bg-[var(--vael-bg-surface)] focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11 {file.path ===
-						activePath
-							? 'bg-accent text-accent-foreground'
-							: 'text-foreground'}"
-						style="padding-left: {0.5 + depth * 0.75}rem"
-						onclick={() => onOpenFile(file.path)}
-					>
-						<span
-							aria-hidden="true"
-							data-vael-current-marker={file.path === activePath ? 'true' : undefined}
-							class="my-0.5 w-[3px] shrink-0 self-stretch rounded-full {file.path === activePath
-								? 'bg-[var(--vael-accent-text)]'
-								: 'bg-transparent'}"
-						></span>
-						<FileTypeIcon
-							path={file.path}
-							class={file.path === activePath ? 'text-accent-foreground' : 'text-muted-foreground'}
-						/>
-						<span class="min-w-0 truncate">
-							{#if parts.dir}<span class="text-muted-foreground">{parts.dir}</span>{/if}<span>
-								{parts.base}
-							</span>
-						</span>
-						{#if file.dirty}
-							<span aria-hidden="true" class="ml-auto size-1.5 shrink-0 rounded-full bg-primary"
-							></span>
-						{/if}
-					</Button>
-				</li>
-			{/each}
-		</ul>
+		<WorkspaceFileTree
+			{files}
+			{activePath}
+			selectedPath={activePath}
+			{idPrefix}
+			ariaLabel="Workspace files"
+			onActivateFile={onOpenFile}
+		/>
 	</Tabs.Content>
 
 	<Tabs.Content value="search" class="flex min-h-0 flex-1 flex-col px-3 py-3">

@@ -201,7 +201,41 @@ describe('ai elements page', () => {
 		for (const prompt of EXAMPLE_PROMPTS) {
 			expect(screen.getByRole('button', { name: prompt })).toBeTruthy();
 		}
+		// The bundled files are a real folder tree over the sample paths.
+		expect(screen.getByRole('button', { name: 'src folder' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'src/lib/search.ts' })).toBeTruthy();
+	});
+
+	it('file tree previews a bundled file, inserts its path locally, and toggles folders', async () => {
+		const fetchFn = vi.fn(async () => new Response(''));
+		vi.stubGlobal('fetch', fetchFn);
+		const { buildAnswer, controller } = renderAi();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'src/lib/search.ts' }));
+		const preview = screen.getByText('src/lib/search.ts', { selector: 'h3' });
+		expect(preview).toBeTruthy();
+		expect(screen.getByText(/Literal search: the query is plain text/)).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'Summarize src/lib/search.ts' })).toBeTruthy();
+
+		// Insert path only edits the local draft; nothing is sent.
+		await fireEvent.click(
+			screen.getByRole('button', { name: 'Insert src/lib/search.ts into question' })
+		);
+		const composer = screen.getByLabelText(
+			'Question for the notebook assistant'
+		) as HTMLTextAreaElement;
+		expect(composer.value).toContain('src/lib/search.ts');
+		expect(buildAnswer).not.toHaveBeenCalled();
+		expect(controller.messages).toHaveLength(0);
+		expect(fetchFn).not.toHaveBeenCalled();
+
+		// Folder rows toggle their contents.
+		const srcFolder = screen.getByRole('button', { name: 'src folder' });
+		expect(srcFolder.getAttribute('aria-expanded')).toBe('true');
+		await fireEvent.click(srcFolder);
+		expect(screen.queryByRole('button', { name: 'src/lib/search.ts' })).toBeNull();
+		await fireEvent.click(srcFolder);
+		expect(screen.getByRole('button', { name: 'src/lib/search.ts' })).toBeTruthy();
 	});
 
 	it('sends on Enter, streams an answer with sources, and never calls the network', async () => {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ComponentPageHeader from '#lib/components/component-pages/ComponentPageHeader.svelte';
 	import AiMessage from '#lib/components/ai-elements/AiMessage.svelte';
+	import WorkspaceFileTree from '#lib/components/workspace/WorkspaceFileTree.svelte';
 	import { MAX_PROMPT_CHARS, EXAMPLE_PROMPTS } from '#lib/components/ai-elements/engine.js';
 	import {
 		AiElementsController,
@@ -25,6 +26,8 @@
 	const controller = controllerProp ?? new AiElementsController();
 
 	let draft = $state('');
+	/** Bundled file shown in the tree preview panel (local only). */
+	let previewPath = $state<string | null>(null);
 	let editingEarlier = $state(false);
 	let clearOpen = $state(false);
 	let composerElement = $state<HTMLTextAreaElement | null>(null);
@@ -131,6 +134,23 @@
 
 	function isLastAssistant(message: AiMessageType): boolean {
 		return message.role === 'assistant' && message.id === lastAssistantId;
+	}
+
+	const previewFile = $derived(SAMPLE_FILES.find((file) => file.path === previewPath) ?? null);
+	const previewLineCount = $derived(
+		previewFile === null ? 0 : previewFile.content.split('\n').length
+	);
+
+	/**
+	 * Put the selected bundled path into the local draft so the user
+	 * can ask about it. Nothing is sent: the path only becomes part
+	 * of the question if (and when) the user presses Send.
+	 */
+	function insertPreviewPath(): void {
+		if (previewFile === null) return;
+		const separator = draft === '' || draft.endsWith(' ') || draft.endsWith('\n') ? '' : ' ';
+		draft = `${draft}${separator}${previewFile.path}`.slice(0, MAX_PROMPT_CHARS);
+		focusComposer();
 	}
 </script>
 
@@ -283,26 +303,54 @@
 		>
 			<h2 class="text-sm font-semibold">Bundled sample files</h2>
 			<p class="mt-1 text-xs leading-5 text-muted-foreground">
-				The only sources answers come from. Choose a file to summarize it.
+				The only sources answers come from. Choose a file to preview it here.
 			</p>
-			<ul class="mt-2 space-y-0.5">
-				{#each SAMPLE_FILES as file (file.path)}
-					<li>
+			<div class="mt-2">
+				<WorkspaceFileTree
+					files={SAMPLE_FILES}
+					selectedPath={previewPath}
+					idPrefix="ai"
+					ariaLabel="Sample file tree"
+					onActivateFile={(path) => (previewPath = path)}
+				/>
+			</div>
+			{#if previewFile === null}
+				<p class="mt-3 text-xs leading-5 text-muted-foreground">
+					Select a file in the tree to preview its bundled text.
+				</p>
+			{:else}
+				<div
+					class="hairline mt-3 rounded-[var(--vael-radius-md)] p-3"
+					data-vael-part="ai-file-preview"
+				>
+					<h3 class="font-mono text-xs font-medium break-all">{previewFile.path}</h3>
+					<p class="mt-0.5 text-xs text-muted-foreground">
+						{previewLineCount} lines · bundled text, read only
+					</p>
+					<pre
+						class="mt-2 max-h-56 overflow-auto bg-[var(--vael-bg-sunken)] p-2 font-mono text-[11px] leading-4 whitespace-pre">{previewFile.content}</pre>
+					<div class="mt-3 flex flex-wrap gap-2">
 						<Button
-							variant="ghost"
-							class="h-11 min-h-11 w-full justify-start gap-2 px-2 font-mono text-xs"
+							size="sm"
+							class="h-11 min-h-11 px-3"
 							disabled={controller.busy}
-							aria-label={`Summarize ${file.path}`}
-							onclick={() => sendPrompt(`Summarize ${file.path}`)}
+							aria-label={`Summarize ${previewFile.path}`}
+							onclick={() => sendPrompt(`Summarize ${previewFile.path}`)}
 						>
-							<span class="truncate">{file.path}</span>
-							<span class="ml-auto shrink-0 text-muted-foreground">
-								{file.content.split('\n').length} lines
-							</span>
+							Summarize
 						</Button>
-					</li>
-				{/each}
-			</ul>
+						<Button
+							variant="outline"
+							size="sm"
+							class="h-11 min-h-11 px-3"
+							aria-label={`Insert ${previewFile.path} into question`}
+							onclick={insertPreviewPath}
+						>
+							Insert path
+						</Button>
+					</div>
+				</div>
+			{/if}
 			<Separator class="my-4" />
 			<h2 class="text-sm font-semibold">How answers are made</h2>
 			<p class="mt-1 text-xs leading-5 text-muted-foreground">

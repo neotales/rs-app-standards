@@ -77,8 +77,28 @@ every build instead of 404ing.
 
 ## What it does
 
-- Eight bundled example project files ("fieldnotes") in a Files/Search
-  navigator (260px aside on wide screens, a sheet on narrow ones).
+- Eight bundled example project files ("fieldnotes") in the Editor
+  (`/`, labelled “Editor” in the header) Files/Search navigator: a real
+  folder tree (`config`, `src`, `src/lib`) built from the canonical
+  workspace paths — folders expand and collapse, file rows show only
+  their names, and arrow/Home/End keys move between visible rows
+  (260px aside on wide screens, a sheet on narrow ones). The same
+  reusable tree component (`WorkspaceFileTree.svelte`, over the shared
+  `src/lib/workspace/tree.ts` model) also drives the AI elements
+  page's bundled-file tree.
+- Layouts explorer (`/layouts/explorer`): directory-only navigation
+  on the left (workspace root, `config`, `src`, `src/lib`) and only
+  the selected folder's immediate files on the right, with a
+  per-folder file filter. On wide screens the two panes are a
+  shadcn-svelte Resizable split (PaneForge `paneforge@^1.0.2`:
+  keyboard-operable named separator, clamped 22–55% / ≥35% panes,
+  layout persisted under its `autoSaveId` with corrupt or unavailable
+  storage falling back to defaults, independent scrolling per pane);
+  on narrow screens they stack folders-above-files in the same
+  reading order. “Open in Editor” switches the persistent editor to
+  the file by client-side navigation — drafts in every file are
+  kept, never discarded — and the editor is never remounted by a
+  resize.
 - Literal, case-insensitive search over the current file contents —
   including unsaved edits. Selecting a result jumps the editor caret to
   the match.
@@ -218,7 +238,12 @@ every build instead of 404ing.
   connected”), not live chat: questions are answered on this page only,
   from the bundled sample files, with streamed answers (Stop keeps the
   revealed text), cited source lines, follow-up prompts, edit/regenerate,
-  and clear behind confirmation. Prompts and drafts stay in the tab —
+  and clear behind confirmation. Its bundled-file panel is the shared
+  workspace file tree over the sample paths: folders toggle, selecting
+  a file previews its bundled text in place, and “Insert path” puts
+  the path into the local question draft without sending anything
+  (no disk access, and the path is never transmitted on its own).
+  Prompts and drafts stay in the tab —
   nothing is sent anywhere, stored, or written to the activity log (the
   log records only the closed `components` view outcome). The single
   Components header entry (icon-only between `md` and `lg`
@@ -360,7 +385,12 @@ every build instead of 404ing.
   connected”), not live chat: questions are answered on this page only,
   from the bundled sample files, with streamed answers (Stop keeps the
   revealed text), cited source lines, follow-up prompts, edit/regenerate,
-  and clear behind confirmation. Prompts and drafts stay in the tab —
+  and clear behind confirmation. Its bundled-file panel is the shared
+  workspace file tree over the sample paths: folders toggle, selecting
+  a file previews its bundled text in place, and “Insert path” puts
+  the path into the local question draft without sending anything
+  (no disk access, and the path is never transmitted on its own).
+  Prompts and drafts stay in the tab —
   nothing is sent anywhere, stored, or written to the activity log (the
   log records only the closed `components` view outcome). The single
   Components header entry (icon-only between `md` and `lg`
@@ -607,8 +637,11 @@ build time from `../app-standards-themes/src/builtins/generated.css`
 (tabs, select, sheet, dialog, command, input-group, buttons, inputs, tables) are
 real shadcn-svelte nova primitives from the CLI in
 `src/lib/components/ui/` — including radio groups, switches, avatars,
-dropdown menus, and alert dialogs, exercised together across the
-component pages. The appearance picker (`ThemePicker.svelte`) is
+dropdown menus, alert dialogs, collapsibles (the workspace file
+tree's folder disclosures), and the PaneForge-backed resizable split
+(`paneforge@^1.0.2`, the official shadcn-svelte Resizable wrapper),
+exercised together across the component pages and the Layouts explorer.
+The appearance picker (`ThemePicker.svelte`) is
 built on the Dialog + Command primitives; keyboard users can search,
 arrow through the list, and confirm with Enter, while Esc closes without
 changing anything.
