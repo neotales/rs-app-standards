@@ -9,6 +9,7 @@
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import { tick } from 'svelte';
 
 	interface Props {
 		/** Theme value/onChange overrides (tests); default to the shell. */
@@ -77,17 +78,29 @@
 		FILING_OPTIONS.find((option) => option.value === priority)?.label ?? priority
 	);
 
-	function handleSubmit(event: SubmitEvent): void {
+	async function handleSubmit(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		submitAttempted = true;
 		touchedTitle = true;
 		touchedBody = true;
-		if (titleError !== '') {
-			document.getElementById('forms-title')?.focus();
-			return;
-		}
-		if (bodyError !== '') {
-			document.getElementById('forms-body')?.focus();
+		// Focus the first invalid field now, after the error render, and
+		// again after the activation settles: keyboard activation
+		// (Enter/Space on the submit button) otherwise restores focus to
+		// the button once the click dispatch ends. The rAF path covers
+		// pointer activation; the one-time keyup listener covers keyboard.
+		const firstInvalidId = () =>
+			titleError !== '' ? 'forms-title' : bodyError !== '' ? 'forms-body' : null;
+		const immediateId = firstInvalidId();
+		if (immediateId !== null) document.getElementById(immediateId)?.focus();
+		await tick();
+		const invalidId = firstInvalidId();
+		if (invalidId !== null) {
+			const focusInvalid = () => document.getElementById(invalidId)?.focus();
+			focusInvalid();
+			requestAnimationFrame(() => requestAnimationFrame(focusInvalid));
+			const onKeyUp = () => focusInvalid();
+			window.addEventListener('keyup', onKeyUp, { once: true });
+			setTimeout(() => window.removeEventListener('keyup', onKeyUp), 1000);
 			return;
 		}
 		// Local-only save: the snapshot stays in page state. Sample

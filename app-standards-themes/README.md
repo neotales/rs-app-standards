@@ -285,6 +285,21 @@ state, and skins must not rely on them for behaviour.
 `ThemeError` variants are stable and contextual (they name the theme field or
 token at fault); invalid color values are never echoed into error messages.
 
+## Presentation boundary (what this crate does not own)
+
+This crate is the single source for palettes, modes, picker metadata
+(labels, groups, order, swatches), storage keys, and the legacy-skin
+migration — in every consumer. Platform presentation stays with each
+platform: web Layer 1 structure CSS and Layer 2 art files, display fonts,
+and theme-specific editor follow recipes are owned by the consuming app
+(in this repo: `ui/src/lib/themes/<id>.css`, `ui/src/lib/theme-scenes.ts`,
+and `ui/src/lib/editor/follow-palettes.json`), keyed solely on the shared
+theme ID from `picker.json`. A non-web consumer discovers the expressive
+themes and their labels/groups/modes from the same generated picker
+metadata and binds its own equivalent presentation to those IDs; the web
+implementation in this repo is the reference for what each ID should look
+like. Structure/art assets never introduce a second preference or pairing.
+
 ## Non-goals
 
 No dynamic runtime theming engine, no user-uploaded themes beyond a single

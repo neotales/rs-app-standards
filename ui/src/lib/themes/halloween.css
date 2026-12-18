@@ -1,0 +1,280 @@
+/* Layer 1 structure for the halloween whole theme. Loaded only when this
+   theme is selected (see theme-structure.ts); colours come from the
+   inline Layer 0 sheet. Scoped to html[data-vael-theme='halloween']. */
+/* ==== theme: halloween ==== */
+/*
+ * Halloween: the cemetery gate IS the directory down the left side
+ * (brand, picker/account, six serif links, cauldron companion at its
+ * foot), and a second illustrated window spans files + editor.
+ * Amber lozenge marks the current route, a bat marks the current
+ * file, chamfered iron controls, ink-black editor. Creepster display
+ * type; serif links. The scene shows only behind the window panes,
+ * never under text.
+ */
+html[data-vael-theme='halloween'] [data-vael-part='shell'] {
+	display: grid;
+	grid-template-columns: 252px minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr) auto;
+	grid-template-areas:
+		'arch content'
+		'arch status';
+	gap: 10px;
+	padding: 10px;
+	background-color: var(--vael-bg-canvas);
+	background-image:
+		repeating-linear-gradient(
+			45deg,
+			color-mix(in srgb, var(--vael-border-strong) 16%, transparent) 0 1px,
+			transparent 1px 26px
+		),
+		repeating-linear-gradient(
+			-45deg,
+			color-mix(in srgb, var(--vael-border-strong) 16%, transparent) 0 1px,
+			transparent 1px 26px
+		);
+}
+html[data-vael-theme='halloween'] [data-vael-part='app-header'] {
+	grid-area: arch;
+	height: auto;
+	border: 3px double var(--vael-border-strong);
+	border-radius: 130px 130px 18px 18px;
+	background:
+		repeating-linear-gradient(
+			90deg,
+			transparent 0 34px,
+			color-mix(in srgb, var(--vael-border-strong) 22%, transparent) 34px 36px
+		),
+		linear-gradient(180deg, var(--vael-bg-elevated), var(--vael-bg-sunken));
+	overflow: hidden;
+}
+html[data-vael-theme='halloween'] [data-vael-part='masthead'] {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	gap: 0.9rem;
+	padding: 2.2rem 1rem 1rem;
+}
+html[data-vael-theme='halloween'] [data-vael-part='theme-backdrop'] {
+	display: none;
+}
+html[data-vael-theme='halloween'] [data-vael-part='brand-sign'] {
+	position: relative;
+	align-self: center;
+	padding-top: 22px;
+	font-family: 'Creepster', Georgia, serif;
+	font-size: 2rem;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	text-align: center;
+	color: var(--vael-accent-text);
+}
+html[data-vael-theme='halloween'] [data-vael-part='brand-sign']::before {
+	content: '';
+	position: absolute;
+	left: 50%;
+	top: 0;
+	width: 54px;
+	height: 20px;
+	transform: translateX(-50%);
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 20'%3E%3Cpath d='M2 12 Q10 4 20 9 Q24 2 27 8 Q30 2 34 9 Q44 4 52 12 Q42 12 38 16 Q33 12 27 16 Q21 12 16 16 Q12 12 2 12Z' fill='%23FFB84D'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-size: 100% 100%;
+	pointer-events: none;
+}
+html[data-vael-theme='halloween'] [data-vael-part='brand-sign'] > span:last-child {
+	display: none;
+}
+html[data-vael-theme='halloween'] [data-vael-part='masthead'] > a[data-slot='button'] {
+	order: 1;
+	align-self: center;
+}
+html[data-vael-theme='halloween']
+	[data-vael-part='masthead']
+	> div:not([data-vael-part='theme-companion']) {
+	order: 2;
+	align-self: center;
+	margin-top: 0;
+}
+html[data-vael-theme='halloween'] [data-vael-part='masthead'] > nav {
+	order: 3;
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	gap: 0.15rem;
+}
+html[data-vael-theme='halloween'] [data-vael-part='masthead'] > nav [data-slot='button'] {
+	position: relative;
+	justify-content: center;
+	padding: 0.55rem 0.5rem;
+	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
+	font-size: 1.05rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	color: var(--vael-text-primary);
+	border-bottom: 1px dotted var(--vael-border-default);
+	border-radius: 6px;
+}
+html[data-vael-theme='halloween']
+	[data-vael-part='masthead']
+	> nav
+	[data-slot='button'][aria-current='page'] {
+	color: var(--vael-text-on-accent);
+	background: var(--vael-accent-solid);
+}
+html[data-vael-theme='halloween']
+	[data-vael-part='masthead']
+	> nav
+	[data-slot='button'][aria-current='page']::after {
+	content: '';
+	position: absolute;
+	right: 12px;
+	top: 50%;
+	width: 9px;
+	height: 9px;
+	transform: translateY(-50%) rotate(45deg);
+	border-radius: 2px;
+	background: var(--vael-text-on-accent);
+	pointer-events: none;
+}
+html[data-vael-theme='halloween'] [data-vael-part='theme-companion'] {
+	order: 4;
+	display: block;
+	height: 190px;
+	margin-top: auto;
+	border: 2px solid var(--vael-border-strong);
+	border-radius: 90px 90px 14px 14px;
+	overflow: hidden;
+}
+html[data-vael-theme='halloween'] [data-vael-part='theme-companion'] img {
+	object-fit: cover;
+	object-position: 50% 60%;
+}
+html[data-vael-theme='halloween'] [data-vael-part='content'] {
+	grid-area: content;
+}
+html[data-vael-theme='halloween'] [data-vael-part='status'] {
+	grid-area: status;
+	height: auto;
+	padding: 0.35rem 0.9rem;
+	color: var(--vael-accent-text);
+	border-top: 3px double var(--vael-border-strong);
+	background: transparent;
+}
+html[data-vael-theme='halloween'] [data-vael-part='content-backdrop'] {
+	display: block;
+	position: absolute;
+	inset: 0;
+	bottom: auto;
+	height: 158px;
+	z-index: 0;
+}
+html[data-vael-theme='halloween'] [data-vael-part='content-backdrop'] img {
+	object-fit: cover;
+	object-position: 50% 18%;
+	opacity: 0.85;
+}
+html[data-vael-theme='halloween']
+	[data-vael-part='content']
+	> div:not([data-vael-part='content-backdrop']) {
+	position: relative;
+	z-index: 1;
+	margin-top: 146px;
+}
+html[data-vael-theme='halloween']
+	:is(
+		[data-vael-part='navigator-panel'],
+		[data-vael-part='work-panel'],
+		[data-vael-part='view-panel']
+	) {
+	border: 2px solid var(--vael-border-strong);
+	border-radius: 24px 24px 8px 8px;
+	background: var(--vael-bg-surface);
+}
+html[data-vael-theme='halloween'] [data-vael-part='navigator-panel'] {
+	background: var(--vael-bg-sunken);
+}
+html[data-vael-theme='halloween'] :is(h1, h2) {
+	font-family: 'Creepster', Georgia, serif;
+	letter-spacing: 0.05em;
+}
+html[data-vael-theme='halloween'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
+	border-radius: 6px;
+}
+html[data-vael-theme='halloween']
+	[data-vael-part='navigator']
+	[data-slot='tabs-trigger'][data-state='active'] {
+	color: var(--vael-accent-text);
+	box-shadow: inset 0 -3px 0 var(--vael-accent-text);
+}
+html[data-vael-theme='halloween'] [data-vael-current-marker='true'] {
+	clip-path: polygon(50% 0, 100% 34%, 100% 100%, 0 100%, 0 34%);
+}
+html[data-vael-theme='halloween']
+	[data-vael-part='navigator']
+	ul[aria-label='Workspace files']
+	li
+	> button
+	> span:first-child {
+	width: 10px;
+}
+html[data-vael-theme='halloween'] [data-vael-part='editor'] > div:first-child {
+	border-bottom: 3px double var(--vael-border-strong);
+}
+html[data-vael-theme='halloween'] [data-vael-part='theme-rail'] {
+	display: none;
+	/* cauldron lives in the arch companion slot */
+	border-top: none;
+	border-top: 3px double var(--vael-border-strong);
+}
+html[data-vael-theme='halloween']
+	:is(
+		[data-slot='dialog-content'],
+		[data-slot='sheet-content'],
+		[data-slot='dropdown-menu-content']
+	) {
+	border: 2px double var(--vael-border-strong);
+	border-radius: 20px 20px 10px 10px;
+}
+html[data-vael-theme='halloween']
+	:is(a, button, input, select, textarea, [tabindex]):focus-visible {
+	outline: 2px solid var(--vael-focus-ring);
+	outline-offset: 2px;
+}
+@media (max-width: 767px) {
+	html[data-vael-theme='halloween'] [data-vael-part='shell'] {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr) auto;
+		grid-template-areas:
+			'arch'
+			'content'
+			'status';
+	}
+	html[data-vael-theme='halloween'] [data-vael-part='app-header'] {
+		border-radius: 28px;
+	}
+	html[data-vael-theme='halloween'] [data-vael-part='masthead'] {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		height: auto;
+		padding: 0.8rem 1rem;
+	}
+	html[data-vael-theme='halloween'] [data-vael-part='brand-sign'] {
+		font-size: 1.5rem;
+		padding-top: 16px;
+	}
+	html[data-vael-theme='halloween'] [data-vael-part='theme-companion'] {
+		display: none;
+	}
+	html[data-vael-theme='halloween'] [data-vael-part='masthead'] > nav {
+		display: none;
+	}
+	html[data-vael-theme='halloween'] [data-vael-part='content-backdrop'] {
+		height: 96px;
+	}
+	html[data-vael-theme='halloween']
+		[data-vael-part='content']
+		> div:not([data-vael-part='content-backdrop']) {
+		margin-top: 84px;
+	}
+}

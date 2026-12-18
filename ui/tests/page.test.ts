@@ -532,11 +532,12 @@ describe('sample workspace page', () => {
 		expect(editor().value).toBe('draft kept across rapid switches\n');
 	});
 
-	it('keeps the same editor node, draft, and caret across right-files themes', async () => {
+	it('keeps the same editor and navigator nodes, draft, and caret across right-files themes', async () => {
 		const { container } = renderShell();
 		await fireEvent.input(editor(), { target: { value: 'draft kept across layouts\n' } });
 		editor().setSelectionRange(6, 6);
 		const before = editor();
+		const panelBefore = container.querySelector('[data-vael-part="navigator-panel"]');
 
 		async function applyTheme(label: string): Promise<void> {
 			await fireEvent.click(screen.getByRole('button', { name: /Appearance:/ }));
@@ -554,11 +555,15 @@ describe('sample workspace page', () => {
 		expect(editor()).toBe(before);
 		expect(editor().value).toBe('draft kept across layouts\n');
 		expect(editor().selectionStart).toBe(6);
+		// One stable navigator DOM node in every theme (visual right
+		// placement is CSS order only; reading/tab order never changes).
+		expect(container.querySelector('[data-vael-part="navigator-panel"]')).toBe(panelBefore);
 
 		await applyTheme('Pixel Chronicle');
 		expect(document.documentElement.getAttribute('data-vael-theme')).toBe('pixel-chronicle');
 		expect(editor()).toBe(before);
 		expect(editor().value).toBe('draft kept across layouts\n');
+		expect(container.querySelector('[data-vael-part="navigator-panel"]')).toBe(panelBefore);
 
 		await applyTheme('Shades of Jade');
 		expect(document.documentElement.getAttribute('data-vael-theme')).toBe('shades-of-jade');

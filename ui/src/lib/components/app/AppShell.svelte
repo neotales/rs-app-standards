@@ -25,8 +25,10 @@
 		applyThemePreference,
 		readThemePreference,
 		storeThemePreference,
+		THEME_STORAGE_KEY,
 		type ThemePreference
 	} from '#lib/theme.js';
+	import { loadThemeStructure } from '#lib/theme-structure.js';
 	import {
 		isEditorPalettePreference,
 		readEditorPalettePreference,
@@ -152,7 +154,12 @@
 	// data-saving gates suppress the pictures (structure stays, colours
 	// stay); ordinary, high-contrast, and system preferences are plain.
 	const expressiveId = $derived(expressiveThemeId(themeValue));
-	/** Themes whose file navigator lives on the right (DOM follows the visual side). */
+	/**
+	 * Themes whose navigator sits on the right visually. The DOM keeps one
+	 * stable navigator before the editor in every theme (stable reading and
+	 * tab order); only CSS `order` moves it visually, and the mobile
+	 * files drawer opens from the right for these themes.
+	 */
 	const rightFiles = $derived(expressiveId === 'st-patricks' || expressiveId === 'pixel-chronicle');
 	const artThemeId = $derived(effectiveThemeArtId(themeValue, { ...themeArtEnv, forcedColors }));
 	const themeArtEnabled = $derived(
@@ -227,7 +234,39 @@
 			systemPrefersDark = colorSchemeQuery.matches;
 		};
 		colorSchemeQuery.addEventListener('change', syncColorScheme);
+		// Layer 1 structure loads only for the selected expressive theme.
+		const stopStructure = $effect.root(() => {
+			$effect(() => {
+				void loadThemeStructure(themeValue);
+			});
+		});
+		// Follow connection changes (Save-Data / effective-type) live so
+		// the art gate never goes stale while the tab stays open.
+		const connection = (
+			navigator as Navigator & {
+				connection?: {
+					addEventListener?: (t: string, fn: () => void) => void;
+					removeEventListener?: (t: string, fn: () => void) => void;
+				};
+			}
+		).connection;
+		const syncConnection = () => {
+			themeArtEnv = readThemeArtEnv();
+		};
+		connection?.addEventListener?.('change', syncConnection);
+		// Another tab's explicit choice wins live: re-resolve through the
+		// same generated rules instead of keeping a stale preference.
+		const syncStorage = (event: StorageEvent) => {
+			if (event.key !== THEME_STORAGE_KEY) return;
+			const preference = readThemePreference();
+			themeValue = preference;
+			applyThemePreference(preference, document.documentElement);
+		};
+		window.addEventListener('storage', syncStorage);
 		return () => {
+			stopStructure();
+			connection?.removeEventListener?.('change', syncConnection);
+			window.removeEventListener('storage', syncStorage);
 			colorSchemeQuery.removeEventListener('change', syncColorScheme);
 			forcedQuery.removeEventListener('change', syncThemeArtEnv);
 			reducedDataQuery.removeEventListener('change', syncThemeArtEnv);
@@ -267,8 +306,9 @@
 		// Attribute-only change: focus, selection, scroll, and drafts
 		// in the editor are untouched, so nothing flashes or remounts.
 		applyThemePreference(preference, document.documentElement);
-		storeThemePreference(preference);
-		if (changed) activity.record('appearance.theme_changed', 'ok');
+		const stored = storeThemePreference(preference);
+		if (!stored) activity.record('appearance.theme_changed', 'storage_error');
+		else if (changed) activity.record('appearance.theme_changed', 'ok');
 	}
 
 	function handleKeydown(event: KeyboardEvent): void {
@@ -583,9 +623,7 @@
 					/>
 				</aside>
 			{/snippet}
-			{#if !rightFiles}
-				{@render navigatorPanel()}
-			{/if}
+			{@render navigatorPanel()}
 
 			<Sheet.Root bind:open={navigatorSheetOpen}>
 				<Sheet.Content
@@ -646,9 +684,6 @@
 					onEngineChange={(kind) => activity.record('editor.engine_changed', kind)}
 				/>
 			</main>
-			{#if rightFiles}
-				{@render navigatorPanel()}
-			{/if}
 		</div>
 
 		<div

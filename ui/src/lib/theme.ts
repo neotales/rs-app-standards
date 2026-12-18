@@ -216,12 +216,17 @@ export function readThemePreference(): ThemePreference {
 	}
 }
 
-/** Persist the preference for the next load. Never throws. */
-export function storeThemePreference(preference: ThemePreference): void {
+/**
+ * Persist the preference for the next load. Never throws; returns false
+ * when storage denied the write (the live switch still applies for this
+ * tab, but may revert on reload — callers surface that failure).
+ */
+export function storeThemePreference(preference: ThemePreference): boolean {
 	try {
 		localStorage.setItem(THEME_STORAGE_KEY, preference);
+		return true;
 	} catch {
-		// Private mode or full storage: the live switch still applies.
+		return false;
 	}
 }
 

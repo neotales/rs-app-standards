@@ -127,27 +127,22 @@ describe('whole-theme scene catalogue', () => {
 	});
 
 	it('keeps every expressive theme within the Layer 1 structure budget (6 KiB gzip)', () => {
-		const css = readFileSync(join(process.cwd(), 'src/app.css'), 'utf8');
-		const marker = /\/\* ==== theme: ([a-z-]+) ==== \*\//g;
-		const blocks = new Map<string, string>();
-		let current: string | null = null;
-		let lastIndex = 0;
-		for (const match of css.matchAll(marker)) {
-			if (current !== null) blocks.set(current, css.slice(lastIndex, match.index));
-			current = match[1];
-			lastIndex = match.index;
-		}
-		if (current !== null) blocks.set(current, css.slice(lastIndex));
-		// Structure is keyed on the whole-theme attribute only: no
-		// independent skin attribute may select structure or art.
-		expect(css).not.toContain('data-vael-skin');
+		// Layer 1 is selected-only: each expressive theme's structure lives
+		// in its own stylesheet under src/lib/themes/, loaded on selection.
+		// The base bundle must carry none of it.
+		const baseCss = readFileSync(join(process.cwd(), 'src/app.css'), 'utf8');
+		expect(baseCss).not.toContain('data-vael-skin');
 		for (const [id] of ART_THEMES) {
-			const block = blocks.get(id);
-			expect(block, `${id} Layer 1 block`).toBeTruthy();
+			expect(baseCss, `${id} structure stays out of the base bundle`).not.toContain(
+				`html[data-vael-theme='${id}']`
+			);
+			const file = join(process.cwd(), 'src/lib/themes', `${id}.css`);
+			expect(existsSync(file), `${id} structure file`).toBe(true);
+			const block = readFileSync(file, 'utf8');
 			expect(block, `${id} Layer 1 keyed on data-vael-theme`).toContain(
 				`html[data-vael-theme='${id}']`
 			);
-			const gzipped = gzipSync(block as string).length;
+			const gzipped = gzipSync(block).length;
 			expect(gzipped, `${id} Layer 1 CSS is ${gzipped} bytes gzip`).toBeLessThanOrEqual(
 				LAYER1_BUDGET_GZIP_BYTES
 			);

@@ -1,0 +1,30 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * Layer 0 contract (vael-themes v2): the complete generated token sheet
+ * and the boot script are inlined into the built HTML head by the server
+ * hook — never imported into the application bundle and never dependent
+ * on an external script request. The built output itself is verified by
+ * grepping `ui/build` after `pnpm build` (see the signoff evidence).
+ */
+describe('inline Layer 0 boot contract', () => {
+	it('inlines the generated sheet and prepaint from the server hook', () => {
+		const hook = readFileSync(join(process.cwd(), 'src/hooks.server.ts'), 'utf8');
+		expect(hook).toContain('generated.css?raw');
+		expect(hook).toContain('prepaint.js?raw');
+		expect(hook).toContain('data-vael-layer0');
+		expect(hook).toContain('transformPageChunk');
+	});
+
+	it('keeps the external prepaint tag only as the hook anchor/fallback', () => {
+		const template = readFileSync(join(process.cwd(), 'src/app.html'), 'utf8');
+		expect(template).toContain('<script src="/theme-prepaint.js"></script>');
+	});
+
+	it('does not import the generated sheet into the application bundle', () => {
+		const css = readFileSync(join(process.cwd(), 'src/app.css'), 'utf8');
+		expect(css).not.toContain('builtins/generated.css');
+	});
+});

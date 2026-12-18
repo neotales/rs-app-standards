@@ -324,6 +324,35 @@ describe('whole-theme v1 migration', () => {
 		expect(readThemePreference()).toBe('system');
 	});
 
+	it('rejects inherited Object.prototype names in prepaint and hydration alike', () => {
+		for (const bogus of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+			const { attrs } = runPrepaint({ [THEME_STORAGE_KEY]: bogus });
+			expect(attrs, bogus).toEqual({});
+			localStorage.setItem(THEME_STORAGE_KEY, bogus);
+			expect(readThemePreference(), bogus).toBe('system');
+			localStorage.clear();
+			// Legacy colour with an inherited-property name falls back too.
+			const legacy = runPrepaint({ [THEME_LEGACY_STORAGE_KEY]: bogus });
+			expect(legacy.attrs, `legacy ${bogus}`).toEqual({});
+			expect(legacy.store[THEME_STORAGE_KEY], `legacy ${bogus}`).toBe('system');
+			// A legacy skin named like an inherited property never migrates.
+			const skinned = runPrepaint({
+				[THEME_LEGACY_STORAGE_KEY]: 'obsidian-amethyst',
+				[PERSONAL_SETTINGS_STORAGE_KEY]: settingsWithSkin(bogus)
+			});
+			expect(skinned.attrs['data-vael-theme'], `skin ${bogus}`).toBe('obsidian-amethyst');
+		}
+	});
+
+	it('reports storage denial from storeThemePreference', () => {
+		expect(storeThemePreference('halloween')).toBe(true);
+		expect(readThemePreference()).toBe('halloween');
+		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new Error('quota exceeded');
+		});
+		expect(storeThemePreference('storybook')).toBe(false);
+	});
+
 	it('hydration tolerates denied writes while resolving the migrated theme', () => {
 		localStorage.setItem(THEME_LEGACY_STORAGE_KEY, 'obsidian-amethyst');
 		localStorage.setItem(PERSONAL_SETTINGS_STORAGE_KEY, settingsWithSkin('pixel-chronicle'));
