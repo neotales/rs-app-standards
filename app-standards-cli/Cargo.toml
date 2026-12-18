@@ -1,0 +1,18 @@
+[package]
+name = "app-standards-cli"
+version = "0.0.0-alpha.0"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish = false
+description = "app-standards command line interface (themes list, check, and css)"
+
+[[bin]]
+name = "app-standards"
+path = "src/main.rs"
+
+[dependencies]
+app-standards-themes = { path = "../app-standards-themes", version = "0.0.0-alpha.0" }
+
+[dev-dependencies]
+app-standards-themes = { path = "../app-standards-themes", version = "0.0.0-alpha.0" }

@@ -1,0 +1,681 @@
+use std::io::Write as _;
+
+use app_standards_themes::{
+    Color, MODE_LUMINANCE_THRESHOLD, SYSTEM_DARK_ID, SYSTEM_LIGHT_ID, THEME_GROUPS,
+    THEME_PREFERENCE_STORAGE_KEY, TOKEN_NAMES, Theme, ThemeGroup, ThemeId, ThemeMode, ThemeTokens,
+    builtin_picker_entries, builtin_themes, check_builtin_css_parity,
+    check_builtin_generated_parity, embedded_css_snapshot, embedded_picker_snapshot,
+    embedded_prepaint_snapshot, generate_css, generate_picker_json, generate_prepaint_js,
+};
+use flate2::Compression;
+use flate2::write::GzEncoder;
+
+fn builtin(id: &str) -> Theme {
+    builtin_themes()
+        .expect("built-ins parse")
+        .into_iter()
+        .find(|theme| theme.id().as_str() == id)
+        .expect("built-in exists")
+}
+
+fn obsidian_json() -> String {
+    builtin("obsidian-amethyst").to_json_string()
+}
+
+fn surfaces(theme: &Theme) -> [(&str, Color); 4] {
+    let tokens = theme.tokens();
+    [
+        ("--vael-bg-canvas", tokens.bg_canvas),
+        ("--vael-bg-surface", tokens.bg_surface),
+        ("--vael-bg-elevated", tokens.bg_elevated),
+        ("--vael-bg-sunken", tokens.bg_sunken),
+    ]
+}
+
+fn assert_ratio(theme: &Theme, fg_name: &str, fg: Color, bg_name: &str, bg: Color, min: f64) {
+    let ratio = fg.contrast_ratio(&bg);
+    assert!(
+        ratio >= min,
+        "{}: {fg_name} on {bg_name} = {ratio:.2} < {min}",
+        theme.id()
+    );
+}
+
+#[test]
+fn builtin_set_is_sorted_complete_and_system_free() {
+    let themes = builtin_themes().expect("built-ins parse and validate");
+    let ids_modes: Vec<(&str, ThemeMode)> = themes
+        .iter()
+        .map(|theme| (theme.id().as_str(), theme.mode()))
+        .collect();
+    assert_eq!(
+        ids_modes,
+        [
+            ("alabaster-amethyst", ThemeMode::Light),
+            ("alabaster-cobalt", ThemeMode::Light),
+            ("alabaster-creme", ThemeMode::Light),
+            ("alabaster-silver", ThemeMode::Light),
+            ("high-contrast-dark", ThemeMode::Dark),
+            ("high-contrast-light", ThemeMode::Light),
+            ("jade-citadel", ThemeMode::Dark),
+            ("jade-scroll", ThemeMode::Light),
+            ("midnight-cobalt", ThemeMode::Dark),
+            ("obsidian-amethyst", ThemeMode::Dark),
+            ("obsidian-silver", ThemeMode::Dark),
+            ("obsidian-slate", ThemeMode::Dark),
+            ("osaka-jade", ThemeMode::Dark),
+            ("shades-of-jade", ThemeMode::Dark),
+        ]
+    );
+    assert!(themes.iter().all(|theme| theme.id().as_str() != "system"));
+    assert_eq!(TOKEN_NAMES.len(), 31);
+    for theme in &themes {
+        assert_eq!(theme.tokens().iter().count(), 31);
+        assert_eq!(
+            theme
+                .tokens()
+                .iter()
+                .map(|(name, _)| name)
+                .collect::<Vec<_>>(),
+            TOKEN_NAMES.to_vec()
+        );
+    }
+}
+
+#[test]
+fn builtin_palettes_meet_the_documented_matrix() {
+    for theme in builtin_themes().expect("built-ins parse") {
+        let text_min = if theme.is_high_contrast() { 7.0 } else { 4.5 };
+        for text_name in [
+            "--vael-text-primary",
+            "--vael-text-secondary",
+            "--vael-text-muted",
+        ] {
+            let text = theme.token(text_name).expect("token exists");
+            for (surface_name, surface) in surfaces(&theme) {
+                assert_ratio(&theme, text_name, text, surface_name, surface, text_min);
+            }
+        }
+        for status in ["success", "warn", "danger", "info"] {
+            let fg_name = format!("--vael-status-{status}");
+            let bg_name = format!("--vael-status-{status}-tint");
+            assert_ratio(
+                &theme,
+                &fg_name,
+                theme.token(&fg_name).expect("token exists"),
+                &bg_name,
+                theme.token(&bg_name).expect("token exists"),
+                text_min,
+            );
+        }
+        for accent_name in ["--vael-accent-solid", "--vael-accent-hover"] {
+            assert_ratio(
+                &theme,
+                "--vael-text-on-accent",
+                theme.tokens().text_on_accent,
+                accent_name,
+                theme.token(accent_name).expect("token exists"),
+                5.0,
+            );
+        }
+        for (surface_name, surface) in surfaces(&theme) {
+            assert_ratio(
+                &theme,
+                "--vael-accent-text",
+                theme.tokens().accent_text,
+                surface_name,
+                surface,
+                5.0,
+            );
+            assert_ratio(
+                &theme,
+                "--vael-focus-ring",
+                theme.tokens().focus_ring,
+                surface_name,
+                surface,
+                3.0,
+            );
+            assert_ratio(
+                &theme,
+                "--vael-border-strong",
+                theme.tokens().border_strong,
+                surface_name,
+                surface,
+                3.0,
+            );
+        }
+
+        let canvas = theme.tokens().bg_canvas.relative_luminance();
+        match theme.mode() {
+            ThemeMode::Dark => assert!(canvas < MODE_LUMINANCE_THRESHOLD, "{theme:?}"),
+            ThemeMode::Light => assert!(canvas >= MODE_LUMINANCE_THRESHOLD, "{theme:?}"),
+        }
+        let expected_house = match theme.mode() {
+            ThemeMode::Dark => "#C084FC",
+            ThemeMode::Light => "#6D28D9",
+        };
+        assert_eq!(theme.tokens().house_purple.to_string(), expected_house);
+
+        for (name, color) in theme.tokens().iter() {
+            let hsl = color.to_hsl();
+            assert!(
+                !(hsl.saturation >= 0.15 && (165.0..=205.0).contains(&hsl.hue_degrees)),
+                "{}: {name} {color} HSL {} deg at {:.0}% saturation is banned",
+                theme.id(),
+                hsl.hue_degrees,
+                hsl.saturation * 100.0
+            );
+            let oklch = color.to_oklch();
+            assert!(
+                !(oklch.chroma >= 0.05 && (172.0..=238.0).contains(&oklch.hue_degrees)),
+                "{}: {name} {color} OKLCH {} deg at {:.3} chroma is banned",
+                theme.id(),
+                oklch.hue_degrees,
+                oklch.chroma
+            );
+        }
+    }
+}
+
+#[test]
+fn json_round_trip_and_lowercase_hex_normalisation() {
+    let theme = builtin("obsidian-amethyst");
+    let json = theme.to_json_string();
+    for name in TOKEN_NAMES {
+        assert!(json.contains(name), "missing {name} in canonical JSON");
+    }
+    assert_eq!(Theme::from_json_str(&json).expect("round trip"), theme);
+
+    let lowered = obsidian_json().replace("\"#F59E0B\"", "\"#f59e0b\"");
+    let parsed = Theme::from_json_str(&lowered).expect("lowercase hex parses");
+    assert_eq!(
+        parsed.token("--vael-chart-1").expect("token").to_string(),
+        "#F59E0B"
+    );
+}
+
+#[test]
+fn strict_json_rejects_shape_violations() {
+    let base = obsidian_json();
+
+    let cases: Vec<(String, &str)> = vec![
+        (
+            base.replace("  \"schema_version\": 1,\n", ""),
+            "schema_version",
+        ),
+        (
+            base.replace("\"schema_version\": 1", "\"schema_version\": 2"),
+            "unsupported schema_version 2",
+        ),
+        (
+            base.replace(
+                "  \"mode\": \"dark\",\n",
+                "  \"mode\": \"dark\",\n  \"extra\": true,\n",
+            ),
+            "extra",
+        ),
+        (base.replace("  \"mode\": \"dark\",\n", ""), "mode"),
+        (
+            base.replace("    \"--vael-chart-1\": \"#F59E0B\",\n", ""),
+            "chart-1",
+        ),
+        (
+            base.replace(
+                "\"--vael-chart-5\": \"#C084FC\"\n",
+                "\"--vael-chart-5\": \"#C084FC\",\n    \"--vael-chart-6\": \"#FFFFFF\"\n",
+            ),
+            "chart-6",
+        ),
+        (
+            base.replace(
+                "  \"mode\": \"dark\",\n",
+                "  \"mode\": \"dark\",\n  \"mode\": \"dark\",\n",
+            ),
+            "duplicate",
+        ),
+        (
+            base.replace("\"mode\": \"dark\"", "\"mode\": \"system\""),
+            "mode",
+        ),
+        (
+            base.replace("\"mode\": \"dark\"", "\"mode\": \"DIM\""),
+            "mode",
+        ),
+        ("{ not json".to_string(), "invalid theme JSON"),
+        (
+            base.replace("\"schema_version\": 1", "\"schema_version\": \"1\""),
+            "schema_version",
+        ),
+    ];
+    for (input, needle) in cases {
+        let error = Theme::from_json_str(&input).expect_err("invalid input must fail");
+        assert!(
+            error.to_string().contains(needle),
+            "error {error} should mention {needle}"
+        );
+    }
+}
+
+#[test]
+fn unsafe_ids_modes_and_colors_are_rejected() {
+    let base = obsidian_json();
+
+    for bad_id in [
+        "system", "System", "BAD", "-bad", "bad_id", "bad--id", "bad-", "", "a b", "b\u{e9}d",
+    ] {
+        let input = base.replace("\"obsidian-amethyst\"", &format!("\"{bad_id}\""));
+        let error = Theme::from_json_str(&input).expect_err("unsafe id must fail");
+        let needle = if bad_id == "system" {
+            "reserved"
+        } else {
+            "invalid theme id"
+        };
+        assert!(error.to_string().contains(needle), "{bad_id}: {error}");
+    }
+    assert!(ThemeId::new("ok-theme-1").is_ok());
+    assert!(ThemeMode::parse("system").is_err());
+
+    for bad_color in [
+        "red",
+        "#FFF",
+        "#00FFFF00",
+        "rgb(0, 255, 255)",
+        "hsl(180, 100%, 50%)",
+        "oklch(0.7 0.15 190)",
+        "var(--vael-chart-2)",
+        "url(javascript:alert(1))",
+        "#F59E0B; } body { display: none; }",
+        "#GGGGGG",
+        " #F59E0B",
+        "#F59E0B ",
+        "",
+    ] {
+        let quoted = format!("\"{bad_color}\"");
+        let input = base.replace("\"#F59E0B\"", &quoted);
+        let error = Theme::from_json_str(&input).expect_err("unsafe color must fail");
+        assert!(
+            error.to_string().contains("--vael-chart-1"),
+            "{bad_color:?}: {error}"
+        );
+        if bad_color.len() >= 3 {
+            assert!(
+                !error.to_string().contains(bad_color),
+                "error must not echo the raw value: {error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn semantic_rules_reject_contrast_mode_house_and_banned_hues() {
+    let base = obsidian_json();
+
+    let low_contrast = base.replace("\"#AAAAB8\"", "\"#101012\"");
+    let error = Theme::from_json_str(&low_contrast).expect_err("contrast must fail");
+    assert!(error.to_string().contains("--vael-text-muted"), "{error}");
+    assert!(error.to_string().contains("contrast failure"), "{error}");
+
+    let wrong_mode = base.replace("\"mode\": \"dark\"", "\"mode\": \"light\"");
+    let error = Theme::from_json_str(&wrong_mode).expect_err("mode split must fail");
+    assert!(error.to_string().contains("luminance"), "{error}");
+
+    let wrong_house = base.replace(
+        "\"--vael-house-purple\": \"#C084FC\"",
+        "\"--vael-house-purple\": \"#FF0000\"",
+    );
+    let error = Theme::from_json_str(&wrong_house).expect_err("house purple must fail");
+    assert!(error.to_string().contains("house-purple"), "{error}");
+
+    for cyan in ["#00FFFF", "#008080", "#00BFFF"] {
+        let input = base.replace("\"#F59E0B\"", &format!("\"{cyan}\""));
+        let error = Theme::from_json_str(&input).expect_err("cyan family must fail");
+        assert!(
+            error.to_string().contains("banned") && error.to_string().contains("--vael-chart-1"),
+            "{cyan}: {error}"
+        );
+    }
+
+    // Emerald (HSL ~160 deg) is explicitly outside the banned range.
+    let emerald = base.replace("\"#F59E0B\"", "\"#10B981\"");
+    assert!(Theme::from_json_str(&emerald).is_ok());
+}
+
+#[test]
+fn oversized_input_is_rejected_before_parsing() {
+    let mut input = obsidian_json();
+    input.push_str(&" ".repeat(70 * 1024));
+    let error = Theme::from_json_str(&input).expect_err("oversized input must fail");
+    assert!(error.to_string().contains("65536"), "{error}");
+}
+
+#[test]
+fn theme_new_validates_typed_parts() {
+    let theme = builtin("obsidian-amethyst");
+    let mut tokens: ThemeTokens = *theme.tokens();
+    tokens.house_purple = Color::parse("#FF0000").expect("color");
+    let error = Theme::new(theme.id().clone(), theme.mode(), tokens).expect_err("must fail");
+    assert!(error.to_string().contains("house-purple"), "{error}");
+}
+
+fn block_for<'a>(css: &'a str, selector: &str) -> &'a str {
+    let start = css.find(selector).expect("selector present");
+    let rest = &css[start..];
+    let end = rest.find("\n}\n").expect("block close present") + 3;
+    &rest[..end]
+}
+
+#[test]
+fn generated_css_layout_fallbacks_and_gzip_budget() {
+    let themes = builtin_themes().expect("built-ins");
+    let css = generate_css(&themes).expect("css generates");
+    assert_eq!(css, generate_css(&themes).expect("css regenerates"));
+
+    assert!(css.starts_with("/* app-standards: generated"));
+    assert!(css.ends_with('\n'));
+    // Bare root is the dark signature; the media block is the light fallback.
+    let bare = block_for(&css, "\n:root {");
+    assert!(bare.contains("color-scheme: dark;"), "{bare}");
+    assert!(bare.contains("--vael-bg-canvas: #101012;"), "{bare}");
+    assert!(
+        css.contains("@media (prefers-color-scheme: light) {"),
+        "{css}"
+    );
+    let media_start = css
+        .find("@media (prefers-color-scheme: light)")
+        .expect("media");
+    let media = &css[media_start..];
+    assert!(media.contains("--vael-bg-canvas: #F8F8FA;"), "{media}");
+    assert!(media.contains("color-scheme: light;"), "{media}");
+
+    for theme in &themes {
+        let selector = format!(
+            ":root[data-vael-theme=\"{}\"][data-theme=\"{}\"]",
+            theme.id(),
+            theme.mode()
+        );
+        let block = block_for(&css, &selector);
+        assert!(
+            block.contains(&format!("color-scheme: {};", theme.mode())),
+            "{block}"
+        );
+        for name in TOKEN_NAMES {
+            assert!(
+                block.contains(&format!("{name}: #")),
+                "{name} missing in {block}"
+            );
+        }
+        assert!(
+            block.contains("--vael-font-sans: \"IBM Plex Sans\""),
+            "{block}"
+        );
+        assert!(
+            block.contains("--vael-font-mono: \"JetBrains Mono\""),
+            "{block}"
+        );
+        assert!(block.contains("--vael-radius-sm: 2px;"), "{block}");
+        assert!(block.contains("--vael-radius-md: 4px;"), "{block}");
+        assert!(block.contains("--vael-radius-lg: 6px;"), "{block}");
+        let width = if theme.is_high_contrast() {
+            "2px"
+        } else {
+            "1px"
+        };
+        assert!(
+            block.contains(&format!("--vael-border-width: {width};")),
+            "{block}"
+        );
+    }
+    let dark_count = themes
+        .iter()
+        .filter(|theme| theme.mode() == ThemeMode::Dark)
+        .count();
+    let light_count = themes.len() - dark_count;
+    // One extra block per mode is the bare-:root system fallback copy.
+    assert_eq!(css.matches("color-scheme: dark;").count(), dark_count + 1);
+    assert_eq!(css.matches("color-scheme: light;").count(), light_count + 1);
+    assert_eq!(css.matches("--vael-chart-1:").count(), themes.len() + 2);
+    assert!(!css.contains("data-vael-theme=\"system\""), "{css}");
+
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
+    encoder.write_all(css.as_bytes()).expect("gzip write");
+    let gzipped = encoder.finish().expect("gzip finish");
+    assert!(
+        gzipped.len() <= 4096,
+        "generated CSS gzips to {} bytes, over the 4096 budget",
+        gzipped.len()
+    );
+}
+
+#[test]
+fn css_parity_and_set_validation() {
+    let themes = builtin_themes().expect("built-ins");
+    assert_eq!(embedded_css_snapshot(), generate_css(&themes).expect("css"));
+    check_builtin_css_parity().expect("no drift");
+    assert_eq!(
+        embedded_picker_snapshot(),
+        generate_picker_json(&themes).expect("picker")
+    );
+    assert_eq!(
+        embedded_prepaint_snapshot(),
+        generate_prepaint_js(&themes).expect("prepaint")
+    );
+    check_builtin_generated_parity().expect("no generated drift");
+
+    assert!(generate_css(&[]).is_err_and(|e| e.to_string().contains("no themes")));
+
+    let duplicate =
+        generate_css(&[themes[0].clone(), themes[0].clone()]).expect_err("duplicate ids must fail");
+    assert!(duplicate.to_string().contains("duplicate"), "{duplicate}");
+
+    let dark_only = generate_css(&[builtin("obsidian-amethyst")])
+        .expect_err("missing light fallback must fail");
+    assert!(dark_only.to_string().contains("light"), "{dark_only}");
+}
+
+#[test]
+fn fallback_selection_matches_mode_not_only_preferred_id() {
+    // A light theme borrowing the obsidian-amethyst ID must not become the
+    // dark bare-root fallback; the dark fallback is the first dark theme.
+    let light = builtin("alabaster-amethyst");
+    let borrowed = Theme::new(
+        ThemeId::new("obsidian-amethyst").expect("id"),
+        ThemeMode::Light,
+        *light.tokens(),
+    )
+    .expect("borrowed-id light theme validates");
+    let css = generate_css(&[borrowed, builtin("high-contrast-dark")]).expect("css generates");
+    let bare = block_for(&css, "\n:root {");
+    assert!(bare.contains("color-scheme: dark;"), "{bare}");
+    assert!(bare.contains("--vael-bg-canvas: #000000;"), "{bare}");
+    let media = &css[css.find("@media").expect("media")..];
+    assert!(media.contains("--vael-bg-canvas: #F8F8FA;"), "{media}");
+}
+
+#[test]
+fn registry_covers_builtins_groups_swatches_and_files() {
+    let themes = builtin_themes().expect("built-ins");
+    let entries = builtin_picker_entries().expect("picker entries");
+    assert_eq!(entries.len(), themes.len());
+    assert!(entries.iter().all(|entry| entry.id().as_str() != "system"));
+
+    // Registry IDs are exactly the built-in IDs.
+    let mut entry_ids: Vec<&str> = entries.iter().map(|entry| entry.id().as_str()).collect();
+    entry_ids.sort_unstable();
+    let theme_ids: Vec<&str> = themes.iter().map(|theme| theme.id().as_str()).collect();
+    assert_eq!(entry_ids, theme_ids);
+
+    // Picker order is group order, then the per-group order field.
+    let order_keys: Vec<(u16, u16)> = entries
+        .iter()
+        .map(|entry| (entry.group().order(), entry.order()))
+        .collect();
+    let mut sorted_keys = order_keys.clone();
+    sorted_keys.sort_unstable();
+    assert_eq!(order_keys, sorted_keys);
+    assert_eq!(
+        THEME_GROUPS.map(|group| group.as_str()),
+        ["vaeljs", "bright", "muted", "classic", "contrast"]
+    );
+    let group_of = |id: &str| {
+        entries
+            .iter()
+            .find(|entry| entry.id().as_str() == id)
+            .expect("entry exists")
+            .group()
+    };
+    assert_eq!(group_of("shades-of-jade"), ThemeGroup::VaelJs);
+    assert_eq!(group_of("jade-scroll"), ThemeGroup::VaelJs);
+    assert_eq!(group_of("midnight-cobalt"), ThemeGroup::Bright);
+    assert_eq!(group_of("alabaster-cobalt"), ThemeGroup::Bright);
+    assert_eq!(group_of("obsidian-silver"), ThemeGroup::Muted);
+    assert_eq!(group_of("obsidian-slate"), ThemeGroup::Muted);
+    assert_eq!(group_of("alabaster-creme"), ThemeGroup::Muted);
+    assert_eq!(group_of("obsidian-amethyst"), ThemeGroup::Classic);
+    assert_eq!(group_of("alabaster-amethyst"), ThemeGroup::Classic);
+    assert_eq!(group_of("high-contrast-dark"), ThemeGroup::Contrast);
+
+    // Inventory: every builtins/<id>.json file matches an embedded theme.
+    let builtins_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/builtins");
+    let mut file_ids: Vec<String> = Vec::new();
+    for entry in std::fs::read_dir(&builtins_dir).expect("builtins dir reads") {
+        let path = entry.expect("dir entry").path();
+        if path.extension().is_some_and(|ext| ext == "json")
+            && path.file_name().is_some_and(|name| name != "picker.json")
+        {
+            file_ids.push(
+                path.file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .expect("file stem is UTF-8")
+                    .to_owned(),
+            );
+        }
+    }
+    file_ids.sort_unstable();
+    assert_eq!(
+        file_ids,
+        theme_ids
+            .iter()
+            .map(|id| (*id).to_owned())
+            .collect::<Vec<_>>()
+    );
+
+    // Named swatches are copied from the theme's own tokens.
+    for entry in &entries {
+        let theme = themes
+            .iter()
+            .find(|theme| theme.id() == entry.id())
+            .expect("theme exists");
+        assert_eq!(entry.mode(), theme.mode());
+        assert!(!entry.label().is_empty());
+        let swatches = entry.swatches();
+        assert_eq!(swatches.len(), 3, "{}", entry.id());
+        assert_eq!(swatches[0].name(), "Canvas");
+        assert_eq!(swatches[0].value(), theme.tokens().bg_canvas);
+        assert_eq!(swatches[1].name(), "Surface");
+        assert_eq!(swatches[1].value(), theme.tokens().bg_surface);
+        assert_eq!(swatches[2].name(), "Accent");
+        assert_eq!(swatches[2].value(), theme.tokens().accent_solid);
+    }
+
+    // Non-high-contrast palettes have four distinct surface steps.
+    for theme in &themes {
+        if theme.is_high_contrast() {
+            continue;
+        }
+        let steps = [
+            theme.tokens().bg_canvas,
+            theme.tokens().bg_surface,
+            theme.tokens().bg_elevated,
+            theme.tokens().bg_sunken,
+        ];
+        let mut distinct = steps.to_vec();
+        distinct.sort_unstable();
+        distinct.dedup();
+        assert_eq!(
+            distinct.len(),
+            4,
+            "{} surfaces are not distinct",
+            theme.id()
+        );
+    }
+}
+
+#[test]
+fn picker_and_prepaint_generation_are_deterministic_and_complete() {
+    let themes = builtin_themes().expect("built-ins");
+    let picker = generate_picker_json(&themes).expect("picker generates");
+    assert_eq!(
+        picker,
+        generate_picker_json(&themes).expect("picker regenerates")
+    );
+    assert!(picker.ends_with('\n'));
+    assert!(picker.contains(THEME_PREFERENCE_STORAGE_KEY));
+    assert!(picker.contains(&format!("\"dark\": \"{SYSTEM_DARK_ID}\"")));
+    assert!(picker.contains(&format!("\"light\": \"{SYSTEM_LIGHT_ID}\"")));
+    assert!(picker.contains("\"id\": \"system\""));
+    for theme in &themes {
+        assert!(
+            picker.contains(&format!("\"{}\"", theme.id())),
+            "{}",
+            theme.id()
+        );
+        assert!(
+            picker.contains(&format!(
+                "\"{}\": \"{}\"",
+                theme.id(),
+                theme.mode().as_str()
+            )),
+            "prepaint mode for {}",
+            theme.id()
+        );
+    }
+    for group in THEME_GROUPS {
+        assert!(picker.contains(&format!("\"{}\"", group.as_str())));
+        assert!(picker.contains(group.label()));
+    }
+
+    let prepaint = generate_prepaint_js(&themes).expect("prepaint generates");
+    assert_eq!(
+        prepaint,
+        generate_prepaint_js(&themes).expect("prepaint regenerates")
+    );
+    assert!(prepaint.starts_with("// Generated by app-standards-themes"));
+    assert!(prepaint.contains(THEME_PREFERENCE_STORAGE_KEY));
+    assert!(prepaint.contains("setAttribute('data-vael-theme', preference)"));
+    assert!(prepaint.contains("setAttribute('data-theme', modes[preference])"));
+    assert!(!prepaint.contains("data-vael-theme=\"system\""));
+    for theme in &themes {
+        assert!(
+            prepaint.contains(&format!(
+                "\"{}\": \"{}\"",
+                theme.id(),
+                theme.mode().as_str()
+            )),
+            "prepaint mode for {}",
+            theme.id()
+        );
+    }
+
+    // Picker generation requires exactly the registry set.
+    let subset = &themes[..themes.len() - 1];
+    let error = generate_picker_json(subset).expect_err("subset must fail");
+    assert!(error.to_string().contains("registry"), "{error}");
+}
+
+#[test]
+fn color_math_basics() {
+    let black = Color::parse("#000000").expect("black");
+    let white = Color::parse("#FFFFFF").expect("white");
+    assert!((black.contrast_ratio(&white) - 21.0).abs() < 1e-9);
+    assert_eq!(black.relative_luminance(), 0.0);
+    assert!((white.relative_luminance() - 1.0).abs() < 1e-9);
+
+    let red = Color::parse("#FF0000").expect("red");
+    let hsl = red.to_hsl();
+    assert!((hsl.hue_degrees - 0.0).abs() < 1e-9);
+    assert!((hsl.saturation - 1.0).abs() < 1e-9);
+
+    let oklch = white.to_oklch();
+    assert!((oklch.lightness - 1.0).abs() < 0.01, "{oklch:?}");
+    assert!(oklch.chroma < 0.01, "{oklch:?}");
+}
