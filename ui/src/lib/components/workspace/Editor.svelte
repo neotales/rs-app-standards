@@ -32,6 +32,12 @@
 		editorPalette?: EditorPalette | null;
 		/** Engine-agnostic handle for caret jumps (search, file open). */
 		handle?: EditorHandle | null;
+		/**
+		 * Current workspace drafts by path, for cross-file JS/TS
+		 * intelligence in both engines. Optional: without it,
+		 * intelligence covers the active file alone.
+		 */
+		workspaceFiles?: () => Readonly<Record<string, string>>;
 		onContent: (content: string, caretOffset: number) => void;
 		onCaret: (offset: number) => void;
 		onSave: () => void;
@@ -52,6 +58,7 @@
 		resetToken = 0,
 		editorPalette = null,
 		handle = $bindable(null),
+		workspaceFiles,
 		onContent,
 		onCaret,
 		onSave,
@@ -254,7 +261,11 @@
 				content,
 				caretOffset: caret,
 				finePointer,
-				callbacks: { onContent: reportContent, onCaret: reportCaret },
+				callbacks: {
+					onContent: reportContent,
+					onCaret: reportCaret,
+					getWorkspaceFiles: workspaceFiles
+				},
 				palette: editorPalette
 			});
 			await engine.ready;
@@ -266,7 +277,11 @@
 				path,
 				content,
 				caretOffset: caret,
-				callbacks: { onContent: reportContent, onCaret: reportCaret },
+				callbacks: {
+					onContent: reportContent,
+					onCaret: reportCaret,
+					getWorkspaceFiles: workspaceFiles
+				},
 				palette: editorPalette
 			});
 			await engine.ready;

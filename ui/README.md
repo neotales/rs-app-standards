@@ -129,13 +129,26 @@ every build instead of 404ing.
   same files the same way in both engines: JSON/YAML plus the JavaScript
   family (`js`/`jsx`/`mjs`/`cjs` and `ts`/`tsx`/`mts`/`cts`), coloured by
   the same palette roles in Follow-application and preset palettes —
-  TypeScript files are syntax-coloured, not plain text. Monaco registers
-  its real TypeScript/JavaScript languages and serves them from the
+  TypeScript files are syntax-coloured, not plain text. Both engines
+  now carry real offline JS/TS intelligence over one shared project
+  model — the current workspace drafts, snapshot-bounded (64 files,
+  256 KB each) with stale responses discarded: Monaco registers its
+  real TypeScript/JavaScript languages and serves them from the
   bundled local TypeScript worker (same-origin build output, never a
-  CDN). The worker keeps syntax validation only: semantic/project
-  diagnostics are off, because the sample files are standalone and their
-  sibling imports would otherwise surface as false errors. Switching
-  engines or palettes still preserves drafts, caret, and selection.
+  CDN), fed with a model per sibling draft so cross-file imports
+  resolve and semantic diagnostics run (suggestion diagnostics stay
+  off); CodeMirror uses a lazy same-origin TypeScript service worker
+  (`src/lib/editor/ts-worker.ts` over `ts-project.ts`, the real
+  TypeScript language service against an in-memory host with bundled
+  lib texts — no disk, network, or `eval`) for completions, hover,
+  and syntax + semantic diagnostics. Relative `.js` specifiers
+  resolve to `.ts` siblings in both. The plain-text fallback keeps
+  plain editing, and worker failure in either engine degrades to
+  editing without intelligence. Switching engines or palettes still
+  preserves drafts, caret, and selection. (VaelJS `vael:*` symbol
+  intelligence is not wired in: the installed vjs LSP only covers
+  Vael-specific symbols, and bundling its type exports needs separate
+  redistribution/performance review.)
   Independent editor palettes (Personal settings → Editor palette,
   beside Appearance) restyle syntax, gutter, active line, selection,
   caret, and find-match in both engines the same way — see

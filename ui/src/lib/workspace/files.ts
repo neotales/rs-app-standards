@@ -180,7 +180,7 @@ const MODE_BY_THEME: Record<string, 'dark' | 'light'> = {
 };
 
 export function readThemePreference(
-	getItem: (key: string) => string | null
+	getItem: (key: string) => string | null = (key) => localStorage.getItem(key)
 ): ThemePreference {
 	const stored = getItem('fieldnotes:theme');
 	if (
@@ -195,7 +195,10 @@ export function readThemePreference(
 	return 'system';
 }
 
-export function applyTheme(preference: ThemePreference, root: HTMLElement): void {
+export function applyTheme(
+	preference: ThemePreference,
+	root: HTMLElement = document.documentElement
+): void {
 	if (preference === 'system') {
 		// No attributes: the bare stylesheet defaults resolve against
 		// the operating system color scheme.

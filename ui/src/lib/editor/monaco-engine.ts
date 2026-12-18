@@ -14,6 +14,9 @@
  * those files are tokenized and served by the language service
  * instead of opening as plain text. No worker is fetched from
  * anywhere else, and none is requested until this engine loads.
+ * Semantic diagnostics are on: sibling draft models (synced from
+ * the same workspace snapshot CodeMirror uses) let cross-file
+ * imports resolve in this worker too.
  *
  * Schema intelligence runs on the main thread through the same
  * in-process services as CodeMirror (see `monaco-adapter.ts`);
@@ -34,7 +37,7 @@ import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 import JsonWorker from 'monaco-editor/language/json/json.worker?worker';
 import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
 import { bindMonacoValidation, registerMonacoSchemaProviders } from './monaco-adapter.js';
-import { monacoLanguageIdForPath } from './languages.js';
+import { editorLanguageForPath, monacoLanguageIdForPath } from './languages.js';
 import { documentUriForPath, schemaFormatForPath } from './schema.js';
 import { editorPaletteMonacoTheme, type EditorPalette } from './theme.js';
 import type { SchemaProviders } from './schema-service.js';
@@ -74,39 +77,62 @@ function installWorkerEnvironment(): void {
 }
 
 /**
- * Keep Monaco's TypeScript syntax validation, but switch off its
- * semantic diagnostics: the workspace files are standalone samples,
- * not a TypeScript project, so sibling imports (`./lib/search.ts`)
- * have no loaded model to resolve against and would otherwise
- * render as false errors. The local TypeScript worker still serves
- * tokenization, completions, hovers, and syntax checking.
+ * Turn on Monaco's full TypeScript diagnostics over the shared
+ * workspace snapshot: syntax and semantic validation both run in
+ * the bundled same-origin TS worker. Cross-file imports resolve
+ * because the engine keeps a model for every JS/TS-family draft
+ * (see `#syncSiblingModels`), and bundler module resolution makes
+ * `./lib/storage.js` find `src/lib/storage.ts` just like the
+ * CodeMirror worker service. Suggestion diagnostics stay off.
  */
 function configureTypeScriptDefaults(): void {
 	try {
-		const candidate = monaco as unknown as {
-			typescript?: {
-				typescriptDefaults?: {
-					setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
-				};
-				javascriptDefaults?: {
-					setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
-				};
+		// monaco-editor 0.58 types `languages.typescript` as a
+		// deprecated placeholder; the runtime namespace still carries
+		// the defaults objects and enums, so read them structurally.
+		const services = monaco.languages.typescript as unknown as {
+			typescriptDefaults?: {
+				setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
+				setCompilerOptions?: (options: Record<string, unknown>) => void;
 			};
-			languages?: {
-				typescript?: {
-					typescriptDefaults?: {
-						setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
-					};
-					javascriptDefaults?: {
-						setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
-					};
-				};
+			javascriptDefaults?: {
+				setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
+				setCompilerOptions?: (options: Record<string, unknown>) => void;
 			};
+			ScriptTarget?: { ES2022: number };
+			ModuleKind?: { ESNext: number };
+			ModuleResolutionKind?: { Bundler: number };
+			JsxEmit?: { Preserve: number };
 		};
-		const services = candidate.typescript ?? candidate.languages?.typescript;
-		const options = { noSemanticValidation: true, noSuggestionDiagnostics: true };
-		services?.typescriptDefaults?.setDiagnosticsOptions?.(options);
-		services?.javascriptDefaults?.setDiagnosticsOptions?.(options);
+		const diagnostics = {
+			noSemanticValidation: false,
+			noSyntaxValidation: false,
+			noSuggestionDiagnostics: true
+		};
+		services.typescriptDefaults?.setDiagnosticsOptions?.(diagnostics);
+		services.javascriptDefaults?.setDiagnosticsOptions?.(diagnostics);
+		if (
+			services.ScriptTarget &&
+			services.ModuleKind &&
+			services.ModuleResolutionKind &&
+			services.JsxEmit
+		) {
+			const compilerOptions = {
+				target: services.ScriptTarget.ES2022,
+				module: services.ModuleKind.ESNext,
+				moduleResolution: services.ModuleResolutionKind.Bundler,
+				jsx: services.JsxEmit.Preserve,
+				allowJs: true,
+				checkJs: true,
+				strict: false,
+				noEmit: true,
+				allowImportingTsExtensions: true,
+				skipLibCheck: true,
+				esModuleInterop: true
+			};
+			services.typescriptDefaults?.setCompilerOptions?.(compilerOptions);
+			services.javascriptDefaults?.setCompilerOptions?.(compilerOptions);
+		}
 	} catch {
 		// Older/leaner builds: tokenization and the worker still apply.
 	}
@@ -406,6 +432,7 @@ export class MonacoEngine implements EditorHandle {
 			const offset = position ? model.getOffsetAt(position) : this.#caretOffset;
 			this.#caretOffset = offset;
 			this.#callbacks.onContent(model.getValue(), offset);
+			this.#syncSiblingModels();
 		});
 		this.#cursorListener = this.#editor.onDidChangeCursorSelection((event) => {
 			if (this.#destroyed || this.#suppress || !this.#editor) return;
@@ -463,7 +490,50 @@ export class MonacoEngine implements EditorHandle {
 		return this.#providers;
 	}
 
+	/**
+	 * Keep one Monaco model per JS/TS-family workspace draft so the
+	 * TS worker can resolve cross-file imports against current
+	 * unsaved text (same snapshot CodeMirror sends its worker).
+	 * Sibling values refresh on every active-model edit and every
+	 * model request; creating a sibling never fires editor content
+	 * callbacks because only the editor's own model is listened to.
+	 * Bounded like the worker service (64 files, 256 KB each).
+	 */
+	#syncSiblingModels(): void {
+		const files = this.#callbacks.getWorkspaceFiles?.();
+		if (!files || this.#destroyed) return;
+		let synced = 0;
+		for (const [path, content] of Object.entries(files)) {
+			if (synced >= 64) break;
+			if (path === this.#path || typeof content !== 'string' || content.length > 256 * 1024) {
+				continue;
+			}
+			const language = editorLanguageForPath(path);
+			if (
+				language !== 'javascript' &&
+				language !== 'jsx' &&
+				language !== 'typescript' &&
+				language !== 'tsx'
+			) {
+				continue;
+			}
+			synced += 1;
+			const existing = this.#models.get(path);
+			if (existing) {
+				if (existing.model.getValue() !== content) existing.model.setValue(content);
+				continue;
+			}
+			const model = monaco.editor.createModel(
+				content,
+				monacoLanguageIdForPath(path),
+				monaco.Uri.parse(documentUriForPath(path))
+			);
+			this.#models.set(path, { model, binding: null });
+		}
+	}
+
 	async #modelFor(path: string, content: string): Promise<ModelEntry> {
+		this.#syncSiblingModels();
 		const cached = this.#models.get(path);
 		if (cached) return cached;
 		const model = monaco.editor.createModel(

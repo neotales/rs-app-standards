@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+import { EditorState } from '@codemirror/state';
+import { TsProject } from '#lib/editor/ts-project.js';
+import {
+	boundSnapshot,
+	createTsIntelligenceProvider,
+	MAX_TS_FILE_CHARS,
+	type TsCompletion,
+	type TsDiagnostic,
+	type TsIntelligenceProvider
+} from '#lib/editor/ts-intelligence.js';
+import { lintTsEditorState, tsHoverTextAt } from '#lib/editor/codemirror-adapter.js';
+
+const SEARCH = `export interface Note { path: string; text: string }
+export function searchFiles(notes: Note[], query: string): string[] {
+	return notes.map((note) => note.path + query);
+}
+`;
+
+describe('shared TS project over workspace drafts', () => {
+	it('completes cross-file exports through a .js specifier resolving to .ts', () => {
+		const main = "import { searchFi } from './lib/search.js';\nsearchFi([], 'q');\n";
+		const project = new TsProject({ 'src/lib/search.ts': SEARCH, 'src/main.ts': main });
+		const insideImport = main.indexOf('searchFi') + 'searchFi'.length;
+		const items = project.completions('src/main.ts', insideImport);
+		expect(items.map((item) => item.label)).toContain('searchFiles');
+	});
+
+	it('completes members from sibling types', () => {
+		const use = `import { searchFiles, type Note } from './lib/search.js';
+const note: Note = { path: 'a', text: 'b' };
+note.pa`;
+		const project = new TsProject({ 'src/lib/search.ts': SEARCH, 'src/use.ts': use });
+		const items = project.completions('src/use.ts', use.length);
+		expect(items.map((item) => item.label)).toContain('path');
+	});
+
+	it('hovers the imported symbol signature from the sibling file', () => {
+		const main = "import { searchFiles } from './lib/search.js';\nsearchFiles([], 'x');\n";
+		const project = new TsProject({ 'src/lib/search.ts': SEARCH, 'src/main.ts': main });
+		const at = main.indexOf('searchFiles', main.indexOf('\n')) + 3;
+		const hover = project.hover('src/main.ts', at);
+		expect(hover).toContain('searchFiles');
+		expect(hover).toContain('Note[]');
+	});
+
+	it('reports semantic type errors in the active file', () => {
+		const main = 'const count: number = "not a number";\n';
+		const project = new TsProject({ 'src/main.ts': main });
+		const diagnostics = project.diagnostics('src/main.ts');
+		expect(diagnostics.length).toBeGreaterThan(0);
+		expect(diagnostics[0].message).toContain('not assignable');
+		expect(diagnostics[0].startOffset).toBe(main.indexOf('count'));
+	});
+
+	it('reports syntax errors and resolves explicit .ts imports cleanly', () => {
+		const broken = new TsProject({ 'src/main.ts': 'const x = ;\n' });
+		expect(broken.diagnostics('src/main.ts').length).toBeGreaterThan(0);
+
+		const main = "import { searchFiles } from './lib/search.ts';\nsearchFiles([], 'q');\n";
+		const clean = new TsProject({ 'src/lib/search.ts': SEARCH, 'src/main.ts': main });
+		expect(clean.diagnostics('src/main.ts')).toEqual([]);
+	});
+
+	it('loads the bundled libs: DOM and ES2022 surfaces are known', () => {
+		const main =
+			"const label: string = ' x '.trim().toUpperCase();\nconsole.log(label, [1, 2].map(String));\n";
+		const project = new TsProject({ 'src/main.ts': main });
+		expect(project.diagnostics('src/main.ts')).toEqual([]);
+	});
+
+	it('reflects cross-file edits: a changed sibling signature re-diagnoses the importer', () => {
+		const main = "import { searchFiles } from './lib/search.js';\nsearchFiles([], 'q');\n";
+		const project = new TsProject({ 'src/lib/search.ts': SEARCH, 'src/main.ts': main });
+		expect(project.diagnostics('src/main.ts')).toEqual([]);
+
+		// The sibling draft now demands a number instead of a string.
+		project.update({
+			'src/lib/search.ts': SEARCH.replace('query: string', 'query: number'),
+			'src/main.ts': main
+		});
+		const diagnostics = project.diagnostics('src/main.ts');
+		expect(diagnostics.some((d) => d.message.includes('not assignable'))).toBe(true);
+	});
+
+	it('bounds snapshots by file size in the shared client helper', () => {
+		const big = 'x'.repeat(MAX_TS_FILE_CHARS + 1);
+		const bounded = boundSnapshot({ 'src/big.ts': big, 'src/small.ts': 'ok' });
+		expect(Object.keys(bounded)).toEqual(['src/small.ts']);
+	});
+});
+
+class FakeWorker {
+	onmessage: ((event: MessageEvent) => void) | null = null;
+	onerror: ((event: ErrorEvent) => void) | null = null;
+	terminated = false;
+	messages: { id: number; kind: string }[] = [];
+
+	postMessage(data: { id: number; kind: string }): void {
+		this.messages.push(data);
+		queueMicrotask(() => {
+			this.onmessage?.({
+				data: {
+					id: data.id,
+					kind: data.kind,
+					completions: [{ label: 'searchFiles', kind: 'function' }] satisfies TsCompletion[],
+					hover: 'function searchFiles(notes: Note[]): string[]',
+					diagnostics: []
+				}
+			} as MessageEvent);
+		});
+	}
+
+	terminate(): void {
+		this.terminated = true;
+	}
+}
+
+describe('TS intelligence client cancellation', () => {
+	it('supersedes a stale completion request and resolves it empty', async () => {
+		const worker = new FakeWorker();
+		const provider = createTsIntelligenceProvider(() => worker as unknown as Worker);
+		const files = { 'src/main.ts': 'searchFi' };
+		const stale = provider.completions(files, 'src/main.ts', 3);
+		const fresh = provider.completions(files, 'src/main.ts', 8);
+		expect(await stale).toEqual([]);
+		expect((await fresh).map((item) => item.label)).toEqual(['searchFiles']);
+		expect(worker.messages).toHaveLength(2);
+	});
+
+	it('resolves empty after dispose and terminates the worker', async () => {
+		const worker = new FakeWorker();
+		const provider = createTsIntelligenceProvider(() => worker as unknown as Worker);
+		const pending = provider.hover({ 'src/main.ts': 'x' }, 'src/main.ts', 0);
+		provider.dispose();
+		expect(await pending).toBeNull();
+		expect(worker.terminated).toBe(true);
+		expect(await provider.completions({ 'src/main.ts': 'x' }, 'src/main.ts', 0)).toEqual([]);
+	});
+
+	it('serves empty results when the active file is outside the bounded snapshot', async () => {
+		const provider = createTsIntelligenceProvider(() => new FakeWorker() as unknown as Worker);
+		expect(await provider.diagnostics({ 'src/other.ts': 'x' }, 'src/main.ts')).toEqual([]);
+		provider.dispose();
+	});
+});
+
+describe('CodeMirror TS adapter over a provider', () => {
+	const provider: TsIntelligenceProvider = {
+		async completions() {
+			return [];
+		},
+		async hover(files, activePath) {
+			return `hover:${activePath}:${files[activePath]}`;
+		},
+		async diagnostics(): Promise<TsDiagnostic[]> {
+			return [{ message: 'boom', severity: 'error', startOffset: 1, endOffset: 1 }];
+		},
+		dispose() {}
+	};
+
+	it('maps diagnostics and overlays the live editor text on the snapshot', async () => {
+		const state = EditorState.create({ doc: 'live text' });
+		const source = () => ({ 'src/main.ts': 'stale draft', 'src/lib/search.ts': 'export {}' });
+		const linted = await lintTsEditorState(state, provider, source, 'src/main.ts');
+		expect(linted).toEqual([
+			expect.objectContaining({ from: 1, to: 1, severity: 'error', message: 'boom' })
+		]);
+		const hover = await tsHoverTextAt(state, 2, provider, source, 'src/main.ts');
+		expect(hover).toBe('hover:src/main.ts:live text');
+	});
+});

@@ -54,6 +54,13 @@ export interface EditorHandle {
 export interface EditorCallbacks {
 	onContent: (content: string, caretOffset: number) => void;
 	onCaret: (offset: number) => void;
+	/**
+	 * Current workspace drafts by canonical path (including unsaved
+	 * edits), for cross-file JS/TS intelligence. Optional: engines
+	 * without it fall back to intelligence over the active file
+	 * alone. Never used for JSON/YAML schema features.
+	 */
+	getWorkspaceFiles?: () => Readonly<Record<string, string>>;
 }
 
 /** localStorage key for the persisted editor-engine preference. */

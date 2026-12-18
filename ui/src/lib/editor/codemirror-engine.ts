@@ -15,8 +15,11 @@
  *
  * Schema intelligence is wired per document: only files the shared
  * schema covers get completions, hover, and linting, through the
- * lazily loaded schema services. On touch pointers completions do
- * not auto-open while typing (`activateOnTyping: false`).
+ * lazily loaded schema services. JS/TS-family files instead get
+ * completions, hover, and syntax + semantic diagnostics from the
+ * shared TS worker service over the workspace drafts
+ * (`ts-intelligence.ts`). On touch pointers completions do not
+ * auto-open while typing (`activateOnTyping: false`).
  *
  * Syntax languages come from the shared path mapping
  * (`languages.ts`): JSON and YAML keep their dedicated parsers,
@@ -35,10 +38,11 @@ import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import type { EditorState, Extension } from '@codemirror/state';
 import { EditorState as State } from '@codemirror/state';
 import { EditorView, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view';
-import { codemirrorSchemaExtensions } from './codemirror-adapter.js';
+import { codemirrorSchemaExtensions, codemirrorTsExtensions } from './codemirror-adapter.js';
 import { editorLanguageForPath } from './languages.js';
 import { documentUriForPath, schemaFormatForPath } from './schema.js';
 import type { SchemaProvider, SchemaProviders } from './schema-service.js';
+import type { TsIntelligenceProvider } from './ts-intelligence.js';
 import { editorPaletteCssVar, type EditorPalette, type EditorPaletteTokenName } from './theme.js';
 import { clampOffset, type EditorCallbacks, type EditorHandle } from './types.js';
 
@@ -158,6 +162,8 @@ export class CodemirrorEngine implements EditorHandle {
 	#states = new Map<string, EditorState>();
 	#providers: SchemaProviders | null = null;
 	#providersPromise: Promise<SchemaProviders> | null = null;
+	#tsProvider: TsIntelligenceProvider | null = null;
+	#tsPromise: Promise<TsIntelligenceProvider> | null = null;
 	#suppress = false;
 	#destroyed = false;
 	#pendingJump: { offset: number; end: number } | null = null;
@@ -197,7 +203,36 @@ export class CodemirrorEngine implements EditorHandle {
 		return this.#loadProviders().then((providers) => providers[format]);
 	}
 
-	#extensionsFor(path: string, provider: SchemaProvider | null): Extension[] {
+	/**
+	 * Lazily create the shared TS intelligence provider, only for
+	 * JS/TS-family files: the dynamic import keeps the worker client
+	 * (and its worker chunk) out of every other path's load graph,
+	 * and the worker itself is created on first request.
+	 */
+	#tsProviderFor(path: string): Promise<TsIntelligenceProvider | null> {
+		const language = editorLanguageForPath(path);
+		if (
+			language !== 'javascript' &&
+			language !== 'jsx' &&
+			language !== 'typescript' &&
+			language !== 'tsx'
+		) {
+			return Promise.resolve(null);
+		}
+		this.#tsPromise ??= import('./ts-intelligence.js').then((mod) =>
+			mod.createTsIntelligenceProvider()
+		);
+		return this.#tsPromise.then((provider) => {
+			this.#tsProvider = provider;
+			return provider;
+		});
+	}
+
+	#extensionsFor(
+		path: string,
+		provider: SchemaProvider | null,
+		tsProvider: TsIntelligenceProvider | null
+	): Extension[] {
 		const language = codemirrorLanguageForPath(path);
 		const extensions: Extension[] = [
 			lineNumbers(),
@@ -294,6 +329,16 @@ export class CodemirrorEngine implements EditorHandle {
 					activateOnTyping: this.#finePointer
 				})
 			);
+		} else if (tsProvider !== null) {
+			extensions.push(
+				...codemirrorTsExtensions(
+					tsProvider,
+					() => this.#callbacks.getWorkspaceFiles?.() ?? {},
+					path,
+					language,
+					{ activateOnTyping: this.#finePointer }
+				)
+			);
 		} else if (language) {
 			extensions.push(language);
 		}
@@ -302,11 +347,12 @@ export class CodemirrorEngine implements EditorHandle {
 
 	async #stateFor(path: string, content: string): Promise<EditorState> {
 		const provider = await this.#providerFor(path);
+		const tsProvider = provider === null ? await this.#tsProviderFor(path) : null;
 		const caret = path === this.#path ? clampOffset(this.#caretOffset, content.length) : 0;
 		return State.create({
 			doc: content,
 			selection: { anchor: caret },
-			extensions: this.#extensionsFor(path, provider)
+			extensions: this.#extensionsFor(path, provider, tsProvider)
 		});
 	}
 
@@ -379,10 +425,11 @@ export class CodemirrorEngine implements EditorHandle {
 						this.#states.set(path, state);
 					} else if (state.doc.toString() !== content) {
 						const provider = await this.#providerFor(path);
+						const tsProvider = provider === null ? await this.#tsProviderFor(path) : null;
 						state = State.create({
 							doc: content,
 							selection: { anchor: clampOffset(this.#caretOffset, content.length) },
-							extensions: this.#extensionsFor(path, provider)
+							extensions: this.#extensionsFor(path, provider, tsProvider)
 						});
 						this.#states.set(path, state);
 					}
@@ -429,6 +476,8 @@ export class CodemirrorEngine implements EditorHandle {
 
 	destroy(): void {
 		this.#destroyed = true;
+		this.#tsProvider?.dispose();
+		this.#tsProvider = null;
 		this.#view?.destroy();
 		this.#view = null;
 		this.#states.clear();

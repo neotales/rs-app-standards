@@ -883,6 +883,7 @@
 					resetToken={workspace.resetToken}
 					editorPalette={editorPaletteForEditor}
 					bind:handle={workspace.editorHandle}
+					workspaceFiles={() => workspace.drafts}
 					onContent={(content, offset) => workspace.handleContent(content, offset)}
 					onCaret={(offset) => workspace.handleCaret(offset)}
 					onSave={() => workspace.saveActive()}
