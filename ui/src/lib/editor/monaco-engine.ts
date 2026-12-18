@@ -107,10 +107,12 @@ function configureTypeScriptDefaults(): void {
 			typescriptDefaults?: {
 				setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
 				setCompilerOptions?: (options: Record<string, unknown>) => void;
+				setEagerModelSync?: (enabled: boolean) => void;
 			};
 			javascriptDefaults?: {
 				setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
 				setCompilerOptions?: (options: Record<string, unknown>) => void;
+				setEagerModelSync?: (enabled: boolean) => void;
 			};
 			ScriptTarget?: { ES2022: number };
 			ModuleKind?: { ESNext: number };
@@ -129,6 +131,12 @@ function configureTypeScriptDefaults(): void {
 		};
 		services.typescriptDefaults?.setDiagnosticsOptions?.(diagnostics);
 		services.javascriptDefaults?.setDiagnosticsOptions?.(diagnostics);
+		// Eager sync: with lazy sync the worker can snapshot the
+		// first TS model before its siblings exist and cache failed
+		// module resolutions (TS2792 on bundled imports when Monaco
+		// mounts at page load with a non-TS initial file).
+		services.typescriptDefaults?.setEagerModelSync?.(true);
+		services.javascriptDefaults?.setEagerModelSync?.(true);
 		if (
 			services.ScriptTarget &&
 			services.ModuleKind &&
