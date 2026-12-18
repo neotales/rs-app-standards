@@ -696,6 +696,20 @@ export class ChatController {
 	}
 
 	/**
+	 * Scoped deletion-failure copy: replaces the generic storage warning
+	 * (which wrongly implies the record lives only in memory) with the
+	 * accurate retained-on-disk message. Genuine save failures elsewhere
+	 * keep their banner untouched.
+	 */
+	#failDeletion(message: string): void {
+		const unverified = this.storageError === CHAT_HISTORY_UNVERIFIED_ERROR;
+		this.storageError = null;
+		this.storageConflict = unverified
+			? `${message} The saved history could not be verified.`
+			: message;
+	}
+
+	/**
 	 * Delete one conversation (and its draft). Refused while busy. For a
 	 * saved record the locked deletion runs first: on failure the record
 	 * stays discoverable in the list and on disk, the failure is shown,
@@ -712,8 +726,9 @@ export class ChatController {
 			const ok = await this.#lockedDelete([id], false);
 			if (!ok) {
 				this.#localDeletedIds.delete(id);
-				this.storageConflict =
-					'Deletion did not occur — this conversation is still saved in this browser.';
+				this.#failDeletion(
+					'Deletion did not occur — this conversation is still saved in this browser.'
+				);
 				return false;
 			}
 		}
@@ -747,8 +762,9 @@ export class ChatController {
 		const ok = await this.#lockedDelete(resolveAll ? 'ALL' : preIds, true);
 		if (!ok) {
 			for (const id of preIds) this.#localDeletedIds.delete(id);
-			this.storageConflict =
-				'Clear did not occur — your saved conversations are still in this browser.';
+			this.#failDeletion(
+				'Clear did not occur — your saved conversations are still in this browser.'
+			);
 			return false;
 		}
 		this.#generation += 1;
@@ -778,7 +794,7 @@ export class ChatController {
 		const ok = await this.#lockedDelete('ALL', true);
 		if (!ok) {
 			for (const id of this.#diskSavedIds) this.#localDeletedIds.delete(id);
-			this.storageConflict = 'Deletion did not occur — saved history is still in this browser.';
+			this.#failDeletion('Deletion did not occur — saved history is still in this browser.');
 			return false;
 		}
 		const activeWasSaved = this.activeConversation?.origin !== 'private';

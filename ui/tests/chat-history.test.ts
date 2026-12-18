@@ -1524,12 +1524,15 @@ describe('privacy revision quarantine and deletion failure propagation', () => {
 		expect(await chat.deleteConversation(id)).toBe(false);
 		expect(chat.conversations.some((c) => c.id === id)).toBe(true);
 		expect(chat.storageConflict).toContain('did not occur');
+		// No contradictory generic warning alongside the scoped copy.
+		expect(chat.storageError).toBeNull();
 		expect(localStorage.getItem(LOCAL_KEY) ?? '').toContain('keep me despite denial');
 
 		chat.storageConflict = null;
 		expect(await chat.clearConversations()).toBe(false);
 		expect(chat.conversations.some((c) => c.messages.length > 0)).toBe(true);
 		expect(chat.storageConflict).toContain('did not occur');
+		expect(chat.storageError).toBeNull();
 		expect(loadHistory('local').conversations).toHaveLength(1);
 		chat.dispose();
 	});
@@ -1555,6 +1558,8 @@ describe('privacy revision quarantine and deletion failure propagation', () => {
 		expect(await chat.deleteConversation(id)).toBe(false);
 		expect(chat.conversations.some((c) => c.id === id)).toBe(true);
 		expect(chat.storageConflict).toContain('did not occur');
+		// No contradictory generic warning alongside the scoped copy.
+		expect(chat.storageError).toBeNull();
 
 		expect(await chat.clearConversations()).toBe(false);
 		expect(chat.conversations.some((c) => c.id === id)).toBe(true);
@@ -1718,6 +1723,9 @@ describe('privacy revision quarantine and deletion failure propagation', () => {
 		await vi.waitFor(() =>
 			expect(document.activeElement?.textContent).toContain('Deletion did not occur')
 		);
+		// No contradictory generic memory-only warning alongside the scoped copy.
+		expect(screen.queryByText(/could not be saved in this browser/)).toBeNull();
+		expect(chat.storageError).toBeNull();
 		// The record was retained and is discoverable again in the sheet.
 		expect(chat.conversations.some((c) => c.title === 'sheet failure topic')).toBe(true);
 		await fireEvent.click(screen.getByRole('button', { name: 'Open conversations' }));
