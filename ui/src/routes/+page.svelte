@@ -5,8 +5,10 @@
 	import SkinArt from '#lib/components/account/SkinArt.svelte';
 	import { ChatController } from '#lib/chat/controller.svelte.js';
 	import { LogsController } from '#lib/logs/controller.svelte.js';
+	import { MetricsController } from '#lib/metrics/controller.svelte.js';
 	import ChatPane from '#lib/components/chat/ChatPane.svelte';
 	import LogDock from '#lib/components/logs/LogDock.svelte';
+	import MetricsView from '#lib/components/metrics/MetricsView.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import Editor from '#lib/components/workspace/Editor.svelte';
@@ -22,7 +24,7 @@
 	import { SAMPLE_FILES } from '#lib/workspace/files.js';
 	import { lineColumnAt, searchContents, type SearchHit } from '#lib/workspace/search.js';
 	import { loadSavedFiles, persistSavedFile } from '#lib/workspace/storage.js';
-	import { MessageSquare, PanelLeft, ScrollText } from '@lucide/svelte';
+	import { Activity, MessageSquare, PanelLeft, ScrollText } from '@lucide/svelte';
 	import { onMount, tick } from 'svelte';
 
 	const browser = typeof window !== 'undefined';
@@ -60,6 +62,8 @@
 	const chat = new ChatController();
 	/** Log dock state lives here so closing it keeps entries and resume point. */
 	const logs = new LogsController();
+	/** Metrics view state lives here so Back/reopen keeps the last read. */
+	const metrics = new MetricsController();
 	/**
 	 * Browser-local profile/settings state. Loaded in onMount (like the
 	 * theme preference) so first render agrees between server and client;
@@ -119,6 +123,8 @@
 	let chatToggleElement = $state<HTMLButtonElement | null>(null);
 	let logsOpen = $state(false);
 	let logsToggleElement = $state<HTMLButtonElement | null>(null);
+	let metricsOpen = $state(false);
+	let metricsToggleElement = $state<HTMLButtonElement | null>(null);
 
 	const activeContent = $derived(drafts[activePath] ?? '');
 	const caret = $derived(lineColumnAt(activeContent, caretOffset));
@@ -240,7 +246,8 @@
 		// The editor save shortcut does not apply while typing in chat or
 		// filtering logs.
 		const targetId = (event.target as HTMLElement | null)?.id;
-		if (targetId === 'chat-composer' || targetId === 'log-filter') return;
+		if (targetId === 'chat-composer' || targetId === 'log-filter' || targetId === 'metrics-range')
+			return;
 		if (event.key.toLowerCase() === 's' && (event.metaKey || event.ctrlKey)) {
 			event.preventDefault();
 			saveActive();
@@ -279,6 +286,23 @@
 	async function toggleLogs(): Promise<void> {
 		if (logsOpen) await closeLogs();
 		else await openLogs();
+	}
+
+	async function openMetrics(): Promise<void> {
+		metricsOpen = true;
+		await tick();
+		void metrics.refresh();
+	}
+
+	async function closeMetrics(): Promise<void> {
+		metricsOpen = false;
+		await tick();
+		metricsToggleElement?.focus();
+	}
+
+	async function toggleMetrics(): Promise<void> {
+		if (metricsOpen) await closeMetrics();
+		else await openMetrics();
 	}
 </script>
 
@@ -332,6 +356,18 @@
 			>
 				<ScrollText />
 				<span class="hidden min-[520px]:inline">Logs</span>
+			</Button>
+			<Button
+				bind:ref={metricsToggleElement}
+				variant={metricsOpen ? 'secondary' : 'ghost'}
+				size="sm"
+				aria-label="Metrics"
+				aria-expanded={metricsOpen}
+				aria-controls="metrics-view"
+				onclick={toggleMetrics}
+			>
+				<Activity />
+				<span class="hidden min-[520px]:inline">Metrics</span>
 			</Button>
 			<ThemePicker bind:value={themeValue} onChange={handleThemeChange} />
 			<AccountMenu controller={account} {themeValue} onThemeChange={handleThemeChange} />
@@ -395,20 +431,24 @@
 					{storageError}
 				</div>
 			{/if}
-			<Editor
-				path={activePath}
-				content={activeContent}
-				dirty={dirtyPaths.has(activePath)}
-				caretLine={caret.line}
-				{resetToken}
-				bind:handle={editorHandle}
-				onContent={handleContent}
-				onCaret={handleCaret}
-				onSave={saveActive}
-				onReset={resetActive}
-			/>
-			{#if logsOpen}
-				<LogDock controller={logs} onClose={closeLogs} />
+			{#if metricsOpen}
+				<MetricsView controller={metrics} onBack={closeMetrics} />
+			{:else}
+				<Editor
+					path={activePath}
+					content={activeContent}
+					dirty={dirtyPaths.has(activePath)}
+					caretLine={caret.line}
+					{resetToken}
+					bind:handle={editorHandle}
+					onContent={handleContent}
+					onCaret={handleCaret}
+					onSave={saveActive}
+					onReset={resetActive}
+				/>
+				{#if logsOpen}
+					<LogDock controller={logs} onClose={closeLogs} />
+				{/if}
 			{/if}
 		</main>
 

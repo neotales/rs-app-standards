@@ -350,6 +350,39 @@ describe('sample workspace page', () => {
 		expect(editor().value).toBe('draft kept across logs\n');
 	});
 
+	it('opens the metrics view, explains a disabled server, keeps drafts, and returns focus', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => ({
+				ok: false,
+				status: 503,
+				headers: new Headers(),
+				body: null,
+				json: async () => ({
+					error: {
+						code: 'obs_disabled',
+						message: 'Log streaming is not enabled on this server.'
+					}
+				})
+			}))
+		);
+		render(Page);
+		await fireEvent.input(editor(), { target: { value: 'draft kept across metrics\n' } });
+
+		const toggle = screen.getByRole('button', { name: 'Metrics' });
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+		await fireEvent.click(toggle);
+
+		expect(await screen.findByText('Log streaming is not enabled on this server.')).toBeTruthy();
+		expect(screen.getByLabelText('Range')).toBeTruthy();
+		expect(screen.queryByLabelText(/Editing /)).toBeNull();
+
+		await fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+		expect(screen.queryByLabelText('Range')).toBeNull();
+		expect(document.activeElement).toBe(toggle);
+		expect(editor().value).toBe('draft kept across metrics\n');
+	});
+
 	it('asks before discarding unsaved edits on reset', async () => {
 		render(Page);
 		await fireEvent.input(editor(), { target: { value: 'discard me\n' } });
