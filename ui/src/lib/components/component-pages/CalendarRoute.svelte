@@ -145,9 +145,13 @@
 
 	function shiftRange(direction: -1 | 1): void {
 		anchorYmd = shiftAnchorYmd(anchorYmd, mode, direction);
-		// In Day view the anchor is the day itself, so navigating
-		// also moves the selected date (and with it the Add draft).
-		if (mode === 'day') selectedYmd = anchorYmd;
+		// The selected date advances by the same step in every mode
+		// (Day ±1, Week ±7, 2 Weeks/Agenda ±14, Month ±1 month with
+		// the day clamped to the target month), so the highlighted
+		// date, the Add draft, and a later switch to Day all agree —
+		// including when the selection started on an adjacent-month
+		// filler cell, which lands back inside the new range.
+		selectedYmd = shiftAnchorYmd(selectedYmd, mode, direction);
 		statusMessage = '';
 	}
 
@@ -174,7 +178,10 @@
 	function openEvent(event: SampleCalendarEvent): void {
 		editingEvent = event;
 		editingDraft = draftFromEvent(event);
-		selectDate(event.start.slice(0, 10));
+		// Opening (or cancelling out of) an event never moves the
+		// displayed day or the selection — a multi-day event opened
+		// from its later days must not redate the Add draft to its
+		// first day. Selection and anchor only move together on save.
 		sheetOpen = true;
 	}
 
@@ -195,7 +202,11 @@
 		events = events.map((event) => (event.id === updated.id ? updated : event));
 		editingEvent = updated;
 		visibleByCalendar = { ...visibleByCalendar, [updated.calendarId]: true };
-		selectDate(updated.start.slice(0, 10));
+		// Keep selection and displayed anchor synchronized on save:
+		// both move to the saved start date, so the current view
+		// re-anchors around it and Day/Add agree afterwards.
+		selectedYmd = updated.start.slice(0, 10);
+		anchorYmd = selectedYmd;
 		statusMessage = `Event “${updated.title}” updated.`;
 	}
 
@@ -327,6 +338,11 @@
 					</span>
 					· Local sample events only — changes stay on this page and are not stored or sent.
 				</p>
+				<p class="max-w-2xl text-xs leading-5 text-muted-foreground">
+					Times use local wall-clock readings. On daylight-saving change days, the missing or
+					repeated hour is shown once by its clock reading, so an event across that hour may read an
+					hour longer or shorter than it elapsed.
+				</p>
 			</div>
 			<Button
 				id="calendar-add-event"
@@ -404,11 +420,14 @@
 		<Tabs.Root
 			bind:value={mode}
 			onValueChange={handleModeChange}
-			class="flex w-full flex-col overflow-x-auto"
+			class="flex w-full flex-col sm:overflow-x-auto"
 		>
-			<Tabs.List aria-label="Calendar view" class="h-11 min-h-11 w-max max-w-none">
+			<Tabs.List aria-label="Calendar view" class="h-11 min-h-11 w-full max-w-none sm:w-max">
 				{#each CALENDAR_VIEW_MODES as option (option.id)}
-					<Tabs.Trigger value={option.id} class="min-h-11 px-3 whitespace-nowrap">
+					<Tabs.Trigger
+						value={option.id}
+						class="min-h-11 min-w-0 px-1.5 text-xs whitespace-nowrap sm:px-3 sm:text-sm"
+					>
 						{option.label}
 					</Tabs.Trigger>
 				{/each}

@@ -28,6 +28,24 @@ import {
 	type SampleCalendarEvent
 } from '#lib/components/component-pages/calendar.js';
 
+/** Text of the "Selected date: …" line under the calendar toolbar. */
+function selectedLineText(): string {
+	return screen.getByText(/Add event uses this date/).closest('p')?.textContent ?? '';
+}
+
+/** Opens Add, checks the draft starts on `expectedYmd` at 09:00, closes. */
+async function expectAddDraftStartsAt(expectedYmd: string): Promise<void> {
+	await fireEvent.click(document.getElementById('calendar-add-event') as HTMLElement);
+	const dialog = await screen.findByRole('dialog');
+	expect((within(dialog).getByLabelText('Starts at') as HTMLInputElement).value).toBe(
+		`${expectedYmd}T09:00`
+	);
+	await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+	await vi.waitFor(() => {
+		expect(document.getElementById('add-event-title')).toBeNull();
+	});
+}
+
 function makeEvent(overrides: Partial<SampleCalendarEvent>): SampleCalendarEvent {
 	return {
 		id: 'test-event',
@@ -127,6 +145,12 @@ describe('calendar date helpers', () => {
 		expect(shiftAnchorYmd('2026-01-31', 'month', 1)).toBe('2026-02-28');
 		expect(shiftAnchorYmd('2026-03-31', 'month', -1)).toBe('2026-02-28');
 		expect(shiftAnchorYmd('2026-12-18', 'month', 1)).toBe('2027-01-18');
+		// Leap years clamp to Feb 29, and the clamped day-of-month is
+		// what the following step starts from.
+		expect(shiftAnchorYmd('2024-01-31', 'month', 1)).toBe('2024-02-29');
+		expect(shiftAnchorYmd('2024-02-29', 'month', 1)).toBe('2024-03-29');
+		expect(shiftAnchorYmd('2024-03-31', 'month', -1)).toBe('2024-02-29');
+		expect(shiftAnchorYmd('2023-01-29', 'month', 1)).toBe('2023-02-28');
 	});
 });
 
@@ -357,6 +381,8 @@ describe('calendar component page', () => {
 		render(CalendarRoute);
 		expect(screen.getByRole('heading', { name: 'Calendar', level: 1 })).toBeTruthy();
 		expect(screen.getByText(/Local time zone:/)).toBeTruthy();
+		expect(screen.getByText(/wall-clock readings/)).toBeTruthy();
+		expect(screen.getByText(/daylight-saving change days/)).toBeTruthy();
 		expect(screen.getByText(/Local sample events only/)).toBeTruthy();
 		const today = todayYmd();
 		const expected = rangeLabel(visibleDays(today, 'week', 'sunday'), 'week');
@@ -712,6 +738,167 @@ describe('calendar component page', () => {
 			expect(document.getElementById('add-event-title')).toBeNull();
 		});
 		expect(document.activeElement).not.toBe(title);
+	});
+
+	it('advances the selected date with Week navigation and agrees in Day/Add', async () => {
+		render(CalendarRoute);
+		const today = todayYmd();
+		const plusWeek = addDaysYmd(today, 7);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
+		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(plusWeek)}`);
+		const highlighted = document.querySelector<HTMLElement>(`[data-calendar-date="${plusWeek}"]`);
+		expect(highlighted?.getAttribute('data-selected')).toBe('true');
+		expect(highlighted?.getAttribute('tabindex')).toBe('0');
+
+		await fireEvent.click(screen.getByRole('tab', { name: 'Day' }));
+		expect(
+			screen.getByRole('heading', { name: rangeLabel([plusWeek], 'day'), level: 2 })
+		).toBeTruthy();
+		await expectAddDraftStartsAt(plusWeek);
+
+		await fireEvent.click(screen.getByRole('tab', { name: 'Week' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
+		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(today)}`);
+		await fireEvent.click(screen.getByRole('tab', { name: 'Day' }));
+		expect(
+			screen.getByRole('heading', { name: rangeLabel([today], 'day'), level: 2 })
+		).toBeTruthy();
+	});
+
+	it('advances the selected date with 2 Weeks and Agenda navigation', async () => {
+		render(CalendarRoute);
+		const today = todayYmd();
+		const plus14 = addDaysYmd(today, 14);
+
+		await fireEvent.click(screen.getByRole('tab', { name: '2 Weeks' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Next 2 weeks' }));
+		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(plus14)}`);
+		expect(
+			document
+				.querySelector<HTMLElement>(`[data-calendar-date="${plus14}"]`)
+				?.getAttribute('data-selected')
+		).toBe('true');
+		await fireEvent.click(screen.getByRole('tab', { name: 'Day' }));
+		expect(
+			screen.getByRole('heading', { name: rangeLabel([plus14], 'day'), level: 2 })
+		).toBeTruthy();
+		await expectAddDraftStartsAt(plus14);
+
+		await fireEvent.click(screen.getByRole('tab', { name: '2 Weeks' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Previous 2 weeks' }));
+		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(today)}`);
+
+		// Reset via Today before the Agenda segment.
+		await fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+		await fireEvent.click(screen.getByRole('tab', { name: 'Agenda' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Next 14 days' }));
+		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(plus14)}`);
+		expect(
+			document
+				.querySelector<HTMLElement>(`[data-calendar-date="${plus14}"]`)
+				?.getAttribute('data-selected')
+		).toBe('true');
+		await fireEvent.click(screen.getByRole('tab', { name: 'Day' }));
+		expect(
+			screen.getByRole('heading', { name: rangeLabel([plus14], 'day'), level: 2 })
+		).toBeTruthy();
+		await expectAddDraftStartsAt(plus14);
+
+		await fireEvent.click(screen.getByRole('tab', { name: 'Agenda' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Previous 14 days' }));
+		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(today)}`);
+	});
+
+	it('advances the selected date with Month navigation from a filler day', async () => {
+		render(CalendarRoute);
+		const today = todayYmd();
+		const grid = visibleDays(today, 'month', 'sunday');
+		const filler =
+			grid.find((ymd) => ymd.slice(0, 7) !== today.slice(0, 7)) ?? grid[grid.length - 1];
+		const expectedNext = shiftAnchorYmd(filler, 'month', 1);
+		const expectedPrev = shiftAnchorYmd(expectedNext, 'month', -1);
+
+		await fireEvent.click(screen.getByRole('tab', { name: 'Month' }));
+		await fireEvent.click(
+			document.querySelector<HTMLElement>(`[data-calendar-date="${filler}"]`) as HTMLElement
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(expectedNext)}`);
+		const nextButton = document.querySelector<HTMLElement>(
+			`[data-calendar-date="${expectedNext}"]`
+		);
+		expect(nextButton).toBeTruthy();
+		expect(nextButton?.getAttribute('data-selected')).toBe('true');
+		expect(nextButton?.getAttribute('tabindex')).toBe('0');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(expectedPrev)}`);
+		expect(
+			document
+				.querySelector<HTMLElement>(`[data-calendar-date="${expectedPrev}"]`)
+				?.getAttribute('data-selected')
+		).toBe('true');
+
+		await fireEvent.click(screen.getByRole('tab', { name: 'Day' }));
+		expect(
+			screen.getByRole('heading', { name: rangeLabel([expectedPrev], 'day'), level: 2 })
+		).toBeTruthy();
+		await expectAddDraftStartsAt(expectedPrev);
+	});
+
+	it('preserves selection on event open/cancel and syncs both on save', async () => {
+		render(CalendarRoute);
+		const today = todayYmd();
+		const eventStart = addDaysYmd(today, -2);
+		const savedStart = addDaysYmd(today, 3);
+		const savedEnd = addDaysYmd(today, 4);
+
+		await fireEvent.click(screen.getByRole('tab', { name: 'Agenda' }));
+		const openButton = screen.getByRole('button', {
+			name: /Open Harbour light exhibition prep/
+		});
+		await fireEvent.click(openButton);
+		let sheet = document.querySelector('[data-vael-part="component-event-sheet"]') as HTMLElement;
+		expect(sheet).toBeTruthy();
+		// Opening the multi-day event (which starts two days ago) must
+		// not move the selected/displayed day to its first day.
+		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(today)}`);
+		expect((within(sheet).getByLabelText('Start date') as HTMLInputElement).value).toBe(eventStart);
+
+		await fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+		await vi.waitFor(() => {
+			expect(document.querySelector('[data-vael-part="component-event-sheet"]')).toBeNull();
+		});
+		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(today)}`);
+
+		// Reopen, move the all-day range, save: selection and the
+		// displayed anchor move together to the saved start.
+		await fireEvent.click(
+			screen.getByRole('button', { name: /Open Harbour light exhibition prep/ })
+		);
+		sheet = document.querySelector('[data-vael-part="component-event-sheet"]') as HTMLElement;
+		const scoped = within(sheet);
+		await fireEvent.input(scoped.getByLabelText('Start date'), {
+			target: { value: savedStart }
+		});
+		await fireEvent.input(scoped.getByLabelText('End date'), { target: { value: savedEnd } });
+		await fireEvent.click(scoped.getByRole('button', { name: 'Save event' }));
+		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(savedStart)}`);
+		await fireEvent.click(scoped.getByRole('button', { name: 'Close' }));
+		await vi.waitFor(() => {
+			expect(document.querySelector('[data-vael-part="component-event-sheet"]')).toBeNull();
+		});
+		// Agenda now starts on the saved date with it selected…
+		const firstAgendaDay = document.querySelector<HTMLElement>('[data-calendar-date]');
+		expect(firstAgendaDay?.dataset.calendarDate).toBe(savedStart);
+		expect(firstAgendaDay?.getAttribute('data-selected')).toBe('true');
+		// …and Day agrees.
+		await fireEvent.click(screen.getByRole('tab', { name: 'Day' }));
+		expect(
+			screen.getByRole('heading', { name: rangeLabel([savedStart], 'day'), level: 2 })
+		).toBeTruthy();
+		await expectAddDraftStartsAt(savedStart);
 	});
 
 	it('has no axe violations', async () => {
