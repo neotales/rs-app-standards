@@ -1,0 +1,118 @@
+# app-standards
+
+Runnable single-repo reference app for the Neotales stack. It validates the specs by running them, fixes specs that fail, and owns the common themes used by all Neotales apps.
+
+[![Neotales](https://github.com/neotales/brand/raw/main/assets/logo.png)](https://github.com/neotales/rs-app-standards)
+
+By [x0craft](https://github.com/x0craft).
+
+Status: **first milestone runnable.** The shared theme library (`app-standards-themes`) and the `app-standards` CLI (`themes list` / `themes check` / `themes css`) run and are tested in this repo, the first web slice (`ui/`: searchable sample workspace, editable files in lazy CodeMirror 6 by default with opt-in desktop Monaco and a textarea fallback, shared offline JSON/YAML schema intelligence for the workspace config examples, live theme switching, verified in a real browser against the fake-only backend) runs here as a browser-local sample, and the local coding chat sample backend (`app-standards-server`: loopback-only, serves `ui/build`, streams chat turns as SSE) runs here verified offline against a fake provider — a live OpenCode turn through it is still pending verification. The UI chat pane is wired to that backend (same-origin SSE, fake-provider verified end to end in the browser); editor saves remain browser-local. Nothing here is a published release. Every other surface and sample stays labelled planned until it runs in this repo. External foundation, Vaelx, and Laravel adapter crates referenced below are shipped at their current versions.
+
+## Reference app (all code in this repo; themes CLI, first web slice, and the loopback chat backend runnable, the rest planned)
+
+| Surface | Form | Status |
+|---|---|---|
+| CLI | Rust | Runnable here (themes commands only; wider CLI surface planned) |
+| Desktop | Rust with Rune, in an isolated workspace | Planned |
+| Mobile | Rust | Planned |
+| Backend | Rust on the foundation -> Vaelx -> Laravel layers below | Runnable here for the local chat sample only (`app-standards-server`, loopback SSE backend on published `laravel-rust` 0.4.0, fake-verified; live OpenCode turn pending); the wider backend stays planned, adapters shipped externally (see Versions) |
+| Web | SvelteKit: Svelte 5, SvelteKit 3, Tailwind v4, shadcn-svelte | Runnable here in `ui/` (sample workspace, file editing, theme switching, and chat wired to the loopback backend; editor saves browser-local) |
+
+## Spec feedback loop
+
+The samples are how a spec earns trust:
+
+1. Run the sample against the spec it exercises.
+2. Where behaviour and spec disagree, fix the spec or the code in this repo, in the same change.
+3. Re-run the sample. A claim that has not been run is still a plan, not a result.
+4. Record the outcome here: shipped, changed, or still planned.
+
+## Six samples (workspace search, file editing, and agent chat runnable in `ui/` + the loopback backend, fake-verified with a live model turn pending; the rest planned)
+
+| Sample | What it validates | Status |
+|---|---|---|
+| OpenCode Go agent chat | Agent chat over a local backend | Runnable here (`app-standards-server` + `ui/` chat pane; loopback SSE, fake-verified end to end, live model turn pending verification) |
+| Terminal | Interactive terminal sessions | Planned |
+| Workspace search | Search across a workspace | Runnable here in `ui/` (browser-local sample workspace, no backend) |
+| File editing | Reading and editing files | Runnable here in `ui/` (browser-local saves only; CodeMirror 6 default, opt-in desktop Monaco, textarea fallback; one offline schema drives JSON+YAML completions, hover, and diagnostics in both engines) |
+| SSH | Remote sessions over SSH | Planned |
+| Docker | Container inspection and control | Planned |
+
+Terminal, file editing, SSH, Docker, and agent actions have side effects. They inherit the retry rule below: no accidental retries, no silent repeats.
+
+## Shared themes (owned here, runnable)
+
+This repository owns the common themes for all Neotales apps. Every surface consumes the shared theme definitions from here instead of forking its own palette or tokens; rendering differs per surface, theme ownership does not.
+
+The first milestone runs here: fourteen built-in Astra themes defined as strict schema-v1 JSON in `app-standards-themes`, validated against the documented contrast matrix and the zero-cyan hue ban, with deterministic generated artifacts drift-checked against the checked-in snapshots: CSS (bare `:root` plus its `prefers-color-scheme` system fallback, per-theme selectors, `color-scheme`, chart roles; ≤ 4096 bytes gzipped), picker metadata (grouped labels, order, named swatches, and the system fallback pair), and the before-paint prepaint script. The themes are the VaelJS Jades (`shades-of-jade`, `osaka-jade`, `jade-citadel`, `jade-scroll`), the bright cobalt pair (`midnight-cobalt`, `alabaster-cobalt`), the muted silver and slate/crème pairs (`obsidian-silver`, `alabaster-silver`, `obsidian-slate`, `alabaster-creme`), the classic amethyst pair (`obsidian-amethyst`, `alabaster-amethyst`, also the `system` fallback pair), and the high-contrast pair (`high-contrast-dark`, `high-contrast-light`). `system` is a consumer-side preference, never a theme ID. Run them with:
+
+```sh
+cargo run --locked -- themes list
+cargo run --locked -- themes check
+cargo run --locked -- themes css
+cargo run --locked -- themes picker
+cargo run --locked -- themes prepaint
+```
+
+See [`app-standards-themes/README.md`](app-standards-themes/README.md) for the complete `--vael-*` token table and validation matrix, and [`app-standards-cli/README.md`](app-standards-cli/README.md) for the CLI contract and exit codes.
+
+- Web: `--vael-*` tokens, shadcn-svelte primitives mandatory (via `components.json`, `bits-ui`, `tailwind-variants`) instead of hand-rolled standard controls, icons from `@lucide/svelte`.
+- CLI, desktop, and mobile: apply the same shared themes in their native form.
+- Colour rule for every surface: zero cyan/teal/sky. HSL 165-205 is banned.
+
+Canonical detail: [Frontend](https://github.com/neotales/docs/blob/dev/standards/frontend.md) for the `ui/` stack and component rules, [Vael themes](https://github.com/neotales/docs/blob/dev/standards/vael-themes.md) for `--vael-*` tokens, [Code ergonomics](https://github.com/neotales/docs/blob/dev/standards/code-ergonomics.md) for public Rust signatures and documentation at the point of use. The themes built from those standards for the apps live here.
+
+## Backend layers
+
+Dependencies point down. Each layer depends only on the layers below it.
+
+1. **Shared Neotales foundation (`neotales-*`).** Low-level config, database, migration, and resilience primitives with no web-framework coupling: [`rs-config`](https://github.com/neotales/rs-config), [`rs-db`](https://github.com/neotales/rs-db), [`rs-retry`](https://github.com/neotales/rs-retry).
+2. **Vaelx framework-neutral modules.** Application behaviour usable from any stack: auth in [`rs-vaelx-auth`](https://github.com/neotales/rs-vaelx-auth), audit in [`rs-vaelx-audit`](https://github.com/neotales/rs-vaelx-audit).
+3. **Thin Laravel adapters.** `laravel-rust` providers, container bindings, drivers, middleware, guards, and route mounts only. No domain logic belongs here.
+
+| Area | Owns it below Laravel | Laravel adapter |
+|---|---|---|
+| Config | `neotales-config`: ordered layers, one immutable snapshot, per-key provenance | [`vaelx-laravel-config`](https://github.com/neotales/rs-vaelx-laravel-config): `LaravelConfigBridge`, startup `Env` hydration without `setenv`, optional reload |
+| Database and migrations | `neotales-dbapi` pools/drivers and `neotales-migration`: dialects, queries, modular schema migrations | [`vaelx-laravel-dbapi`](https://github.com/neotales/rs-vaelx-laravel-dbapi): `with_dbapi`, models, `MigrationRegistry`, session/cache/queue stores |
+| Resilience | `neotales-retry` / `neotales-resilience`: retry, backoff, breaker, and bulkhead policies | [`vaelx-laravel-resilience`](https://github.com/neotales/rs-vaelx-laravel-resilience): job/HTTP middleware, `ResilientHttpClient`, GCRA throttling, scheduled-task protection |
+| Auth | `vaelx-auth` and stores: credentials, MFA/passkeys, API keys, RBAC, tenant scoping | `vaelx-laravel-auth` (crate in [`rs-vaelx-auth`](https://github.com/neotales/rs-vaelx-auth)): service provider, request guards, RBAC middleware, migrations |
+| Audit | `vaelx-audit` pipeline and `vaelx-audit-sink-dbapi`: records, privacy minimization, hash chain | **Not yet shipped.** Use the framework-neutral crates directly; do not import a Laravel audit adapter |
+
+Migration and session/cache/queue storage run over DBAPI. There is no `sqlx` in this stack: adapters replace Laravel's SQLx drivers, so do not enable a `sqlx` feature or dependency to fill a gap. Add the missing DBAPI/migration capability in the foundation instead.
+
+## Opt-in combined-adapter sample (`eng/`, not a workspace surface)
+
+`eng/laravel-combined/` preserves the combined integration gate as an opt-in sample: checked-in Rust sources plus a VaelJS runner (`vjs eng/laravel-combined/run.vts`) that generates a disposable standalone consumer against the five local sibling adapter checkouts (config, DBAPI, resilience, auth, audit) on a single published `laravel-rust` 0.4.0, verifies the tree (one framework version, no `sqlx`, local DBAPI only), and runs one Laravel application with all five providers registered — including a SQLite audit roundtrip on the shared DBAPI connection. It is **not** a workspace member, never runs under `cargo test --workspace --locked`, and no tracked manifest here carries a sibling path or patch; the generated copy (including its scratch-only DBAPI override) lives only in a disposable scratch directory. Prerequisites, invocation, and the tested-vs-untested boundary are documented in [`eng/README.md`](eng/README.md). The sample changes no shipped/version claim below: the adapters are external and consumed from local checkouts — `vaelx-laravel-audit` in particular is still unpublished (`publish = false`, pending its manual crates.io bootstrap) — so this gate is validation tooling, not a release.
+
+## Versions: current 0.2.0, target 0.4.0
+
+The shipped external adapters above target `laravel-rust` **0.2** (see the `laravel-rust@0.2 --no-default-features` install lines in their READMEs). **0.4.0 is the target** for those adapters, not a supported version yet.
+
+One scoped exception runs here: the non-published, repo-local `app-standards-server` sample backend compiles and passes its tests directly against the published `laravel-rust` **0.4.0** with default features disabled (index-verified). It uses no sibling adapters — none is released against 0.4.0 — so this changes nothing about the adapters below.
+
+Until an adapter is migrated, tested, and released against 0.4.0, treat 0.4.0 APIs as unavailable *to that adapter* and keep it on 0.2. Support exactly one `laravel-rust` version per adapter release.
+
+## Retries and side effects
+
+Retry only classified transient failures of idempotent operations. A created resource, a sent message, a payment, a queue job, a terminal command, a file edit, or a Docker action must not retry by accident:
+
+- Classify errors permanent or transient; permanent failures never retry.
+- Side-effecting calls retry only behind explicit idempotency opt-in (idempotency key or deduplication), as the resilience adapter requires for `POST`/`PATCH` and queue writes.
+- Keep circuit breakers inside the retry layer so each counted failure settles before the next attempt.
+
+## Upgrade acceptance checklist
+
+An upgrade is accepted only when every box applies or is marked not applicable with a reason:
+
+- [ ] Planned vs shipped is accurate: no surface, sample, adapter, or version is called shipped before it runs and passes here.
+- [ ] Every sample in scope was re-run after the change; any spec it contradicted was fixed in the same change.
+- [ ] One framework version is named, current 0.2.0 or target 0.4.0 reached, and no doc or manifest claims the other.
+- [ ] Every adapter in scope compiles and passes its tests/examples against that single `laravel-rust` version; README version pins match.
+- [ ] No `sqlx` dependency or feature appears in the resolved tree or manifests.
+- [ ] DBAPI migrations run from empty and from the previous schema on each claimed dialect.
+- [ ] Config precedence, provenance, and reload behaviour are smoke-tested; no secret values in logs.
+- [ ] Auth guard/RBAC/CSRF behaviour is smoke-tested where the auth adapter is in scope.
+- [ ] Audit claims match reality: the Laravel audit adapter is described as shipped only once it exists and is tested.
+- [ ] Retry classification is checked: permanent errors stop, and side effects retry only with explicit idempotency.
+- [ ] Theme changes land once in the shared definitions here and are checked on each surface in scope: Svelte 5 / SvelteKit 3 / Tailwind v4 / shadcn-svelte primitives / `@lucide/svelte` on web, `--vael-*` tokens throughout, no HSL 165-205 colour anywhere.
+- [ ] Links resolve, sibling READMEs were re-checked for version and feature claims, and whitespace checks are clean.
