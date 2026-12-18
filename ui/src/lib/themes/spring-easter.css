@@ -261,6 +261,45 @@ html[data-vael-theme='spring-easter']
 		button[aria-label='Open workspace navigator'] {
 		grid-area: files;
 	}
+	/* Menu/files sit over the busy orchard art: opaque paper surface with
+	   a clear edge so the white glyphs never fight the fence/flowers.
+	   Geometry unchanged (same grid areas and 44px targets). */
+	html[data-vael-theme='spring-easter']
+		[data-vael-part='masthead']
+		:is(button[aria-label='Open navigation menu'], button[aria-label='Open workspace navigator']) {
+		color: var(--vael-text-primary);
+		background: var(--vael-bg-surface);
+		border: 2px solid var(--vael-accent-text);
+	}
+	html[data-vael-theme='spring-easter']
+		[data-vael-part='masthead']
+		:is(
+			button[aria-label='Open navigation menu'],
+			button[aria-label='Open workspace navigator']
+		):hover {
+		background: var(--vael-accent-tint);
+	}
+	html[data-vael-theme='spring-easter']
+		[data-vael-part='masthead']
+		:is(
+			button[aria-label='Open navigation menu'],
+			button[aria-label='Open workspace navigator']
+		):active {
+		color: var(--vael-text-on-accent);
+		background: var(--vael-accent-solid);
+	}
+	html[data-vael-theme='spring-easter']
+		[data-vael-part='masthead']
+		:is(
+			button[aria-label='Open navigation menu'],
+			button[aria-label='Open workspace navigator']
+		):focus-visible {
+		/* Dark inner ring (text ink) + cream outer halo: on busy art at
+		   least one band clears 3:1 against any neighbouring pixel. */
+		outline: 3px solid var(--vael-text-primary);
+		outline-offset: 0;
+		box-shadow: 0 0 0 7px var(--vael-bg-surface);
+	}
 	html[data-vael-theme='spring-easter'] [data-vael-part='masthead'] > a[data-slot='button'] {
 		grid-area: sign;
 		justify-self: center;

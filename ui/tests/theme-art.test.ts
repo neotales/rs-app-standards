@@ -150,6 +150,20 @@ describe('whole-theme scene catalogue', () => {
 	});
 });
 
+describe('easter mobile masthead controls', () => {
+	it('keeps menu/files buttons on an opaque surface with a focus ring over the art', () => {
+		const css = readFileSync(join(process.cwd(), 'src/lib/themes/spring-easter.css'), 'utf8');
+		const mobile = css.slice(css.indexOf('@media (max-width: 767px)'));
+		expect(mobile).toContain("button[aria-label='Open navigation menu']");
+		expect(mobile).toContain("button[aria-label='Open workspace navigator']");
+		expect(mobile).toContain('background: var(--vael-bg-surface)');
+		expect(mobile).toContain('border: 2px solid var(--vael-accent-text)');
+		expect(mobile).toContain(':focus-visible');
+		expect(mobile).toContain('box-shadow: 0 0 0 7px var(--vael-bg-surface)');
+		expect(mobile).toContain('outline: 3px solid var(--vael-text-primary)');
+	});
+});
+
 describe('whole-theme art suppression and fetch gates', () => {
 	it('resolves art solely from the expressive preference', () => {
 		expect(effectiveThemeArtId('halloween', {})).toBe('halloween');
