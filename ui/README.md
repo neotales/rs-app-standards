@@ -7,7 +7,11 @@ reloadable views — Workspace (`/`), Logs (`/logs`), Diagnostics
 `/components/lists`, and `/components/ai`), and Appearance (`/appearance`) — linked
 from one slim header (a navigation sheet on narrow screens). Editor saves
 and the theme preference stay in the browser's local storage. There is no
-sign-in: the top-right menu is a browser-local profile only.
+actual authentication: the top-right menu is a browser-local profile only,
+and the direct `/sign-in` route is a labelled local fictional demo that
+authenticates nothing, sends nothing, and stores nothing (see
+[Sign-in demo](#sign-in-demo-local-fictional-demo-only) below). It is not a
+header or navigation discovery entry in this checkpoint.
 
 Which artifact you built decides whether a backend exists at all (the
 header shows a mode indicator for the build you are running):
@@ -44,8 +48,8 @@ label, and a server-mode build on a host with no backend ends terminally
 on the first 404 instead of retrying.
 
 Static hosting needs an SPA fallback so direct loads and reloads of
-`/logs`, `/diagnostics`, `/chat`, `/components/forms`, `/components/lists`,
-`/components/ai`, and `/appearance` reach the app (the
+`/logs`, `/diagnostics`, `/chat`, `/sign-in`, `/components/forms`,
+`/components/lists`, `/components/ai`, and `/appearance` reach the app (the
 build also prerenders each route to a `.html` file). Missing asset files
 and `/api/*` must stay plain 404s, never the HTML shell. The nginx
 equivalent of the tested rules is:
@@ -200,8 +204,9 @@ every build instead of 404ing.
   so the top navigation never overflows at 768px) lands on Forms, and
   each page links clearly to its siblings.
 - Account menu (top-right, 44px trigger with a 32px portrait): a local
-  profile is not an account — there is no sign-in and nothing leaves the
-  browser. **Profile** (dialog) edits the display name (applied on Save)
+  profile is not an account — there is no actual authentication, nothing
+  leaves the browser, and the separate `/sign-in` fictional demo (below)
+  changes this profile not at all. **Profile** (dialog) edits the display name (applied on Save)
   and picks a portrait from the 28 approved portraits (19 party portraits
   plus 9 Viking portraits, all same-origin WebPs); portraits apply
   immediately, and Reset returns to the portrait deterministically
@@ -328,8 +333,9 @@ every build instead of 404ing.
   so the top navigation never overflows at 768px) lands on Forms, and
   each page links clearly to its siblings.
 - Account menu (top-right, 44px trigger with a 32px portrait): a local
-  profile is not an account — there is no sign-in and nothing leaves the
-  browser. **Profile** (dialog) edits the display name (applied on Save)
+  profile is not an account — there is no actual authentication, nothing
+  leaves the browser, and the separate `/sign-in` fictional demo (below)
+  changes this profile not at all. **Profile** (dialog) edits the display name (applied on Save)
   and picks a portrait from the 28 approved portraits (19 party portraits
   plus 9 Viking portraits, all same-origin WebPs); portraits apply
   immediately, and Reset returns to the portrait deterministically
@@ -461,6 +467,28 @@ every build instead of 404ing.
   is no composer at all: the view explains that chat runs only through
   the local server and that nothing is typed or sent anywhere.
 
+### Sign-in demo (local fictional demo only)
+
+The direct `/sign-in` route is a labelled local fictional demo, not
+authentication. It is not linked from the header/navigation in this
+checkpoint (catalogue/navigation discovery is deferred), and reaching it
+by URL changes nothing: no request is made, nothing is stored, and the
+browser-local profile, workspace files, and permissions are untouched —
+the choice is not kept when the page reloads. There are no password,
+email, token, or free-text inputs. The visitor picks one of four invented
+accounts (Mara Venn, Tomas Rell, Inca Pell, and Joss Merri), pictured
+through `avatarById` from the current 28-portrait catalog
+(`party-sky-pirate`, `party-warrior`, `party-bard`, and `party-goblin`
+respectively); an id missing from the catalog would drop its account
+rather than render without artwork, and the tests pin that all four
+resolve. Submitting with no selection reports the error inline and moves
+focus to the account group; Joss Merri is unavailable in this demo and
+fails recoverably so another account can be chosen. A successful
+simulation says plainly that it was simulated on the page only, then
+offers **Return to workspace** and **Choose a different account**. The
+controls are the shared shadcn-svelte Button, RadioGroup, and Separator
+primitives.
+
 ## Themes and components
 
 Colours come from the shared Astra theme sheet, imported directly at
@@ -578,6 +606,8 @@ the effective theme is reported as `data-vael-theme`/`data-theme` on
 | `component-reset-dialog`      | Index reset confirmation (Lists page)                           |
 | `component-empty`             | Empty state for a filtered-out index (Lists page)               |
 | `ai-elements`                 | AI elements demo page (`/components/ai`, local only)            |
+| `sign-in`                     | Local fictional sign-in demo (`/sign-in`; no authentication)    |
+| `sign-in-success`             | Simulated sign-in success view inside the sign-in demo          |
 
 ### Local avatar portraits
 

@@ -7,8 +7,9 @@
  * storage is written, no request is made, and the local profile,
  * workspace files, and route permissions are untouched. Each account
  * is pictured with an existing illustrated party portrait from the
- * shared avatar catalog (`party-*` entries only), resolved through
- * `avatarById` so an unknown portrait id can never render.
+ * shared avatar catalog (`party-*` entries only, all present in the
+ * current 28-portrait catalog), resolved through `avatarById` so an
+ * unknown portrait id can never render.
  */
 import { avatarById, type AvatarPortrait } from '#lib/account/avatars.js';
 

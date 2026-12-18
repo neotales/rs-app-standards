@@ -3,6 +3,7 @@ import { axe } from 'vitest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SignInRoute from '#lib/components/sign-in/SignInRoute.svelte';
 import { DEMO_ACCOUNTS, demoAccountById } from '#lib/components/sign-in/demo-accounts.js';
+import { AVATAR_PORTRAITS, avatarById } from '#lib/account/avatars.js';
 
 /** Render the demo with a near-instant simulated sign-in pause. */
 function renderSignIn(simulateDelayMs = 5) {
@@ -42,8 +43,25 @@ function storedFingerprints(): string {
 
 describe('fictional demo accounts', () => {
 	it('uses only existing party portraits, with exactly one unavailable account', () => {
-		expect(DEMO_ACCOUNTS.length).toBeGreaterThanOrEqual(3);
+		// Every choice offered on the page must resolve against the current
+		// 28-portrait catalog: DEMO_ACCOUNTS drops unresolved ids, so pinning
+		// the exact ids (not just a minimum count) fails if a portrait
+		// retires out from under the demo.
+		expect(AVATAR_PORTRAITS).toHaveLength(28);
+		expect(DEMO_ACCOUNTS.map((account) => account.id)).toEqual([
+			'mara-venn',
+			'tomas-rell',
+			'inca-pell',
+			'joss-merri'
+		]);
+		expect(DEMO_ACCOUNTS.map((account) => account.portrait.id)).toEqual([
+			'party-sky-pirate',
+			'party-warrior',
+			'party-bard',
+			'party-goblin'
+		]);
 		for (const account of DEMO_ACCOUNTS) {
+			expect(avatarById(account.portrait.id)?.src).toBe(account.portrait.src);
 			expect(account.portrait.id).toMatch(/^party-/);
 			expect(account.portrait.src).toMatch(/^\/avatars-party-v1\/party-[a-z-]+\.webp$/);
 			// Fictional names and desks only: no contact details anywhere.
