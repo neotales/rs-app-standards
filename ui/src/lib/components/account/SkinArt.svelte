@@ -5,13 +5,16 @@
 	interface Props {
 		/** Effective skin (already professional when suppressed). */
 		skin: SkinId;
-		/** Which reserved slot to fill: header frieze or vignette. */
-		variant: 'frieze' | 'vignette';
-		/** Whether art files may be fetched (Save-Data/2g gate, from the page). */
+		/**
+		 * Which art surface to render: the shell `scene` backdrop, the
+		 * Appearance-page `panorama`, or the `companion` close-up.
+		 */
+		variant: 'scene' | 'panorama' | 'companion';
+		/** Whether art files may be fetched (data-saving gates, from the shell). */
 		artEnabled?: boolean;
-		/** Extra classes for the slot container. */
+		/** Extra classes for the art container. */
 		class?: string;
-		/** Hook override (the status-bar slot reports skin-footer-art). */
+		/** Hook override for the rendered element. */
 		part?: string;
 	}
 
@@ -21,45 +24,64 @@
 	const src = $derived(
 		!artEnabled || skin === 'professional'
 			? undefined
-			: variant === 'frieze'
-				? option.friezeSrc
-				: option.vignetteSrc
+			: variant === 'companion'
+				? option.hearthSrc
+				: option.sceneSrc
 	);
+	const pixelated = $derived(skin === 'pixel-chronicle');
 </script>
 
 <!--
-	Reserved decorative art slot. The container always keeps its layout
-	space when the slot is rendered by the shell; art is only emitted for
-	the selected skin when art is allowed, so no other skin's files are
-	ever requested. Decorative only: aria-hidden and never carrying
-	information or text. Friezes tile horizontally at natural height
-	(repeat-x) so wide screens show whole motifs instead of a cropped
-	scale-up; vignettes show in full via object-contain.
+	Decorative skin art, emitted only for the selected skin when art is
+	allowed, so no other skin's files are ever requested and gated-off
+	sessions request nothing. Decorative only: aria-hidden, never
+	carrying information or text, and never underneath text — the shell
+	scene sits behind opaque work surfaces, the panorama is its own
+	block on the Appearance page, and the companion fills a reserved
+	art-only slot. All art is static; nothing animates.
 -->
 {#if src}
-	{#if variant === 'frieze'}
+	{#if variant === 'scene'}
 		<div
-			data-vael-part={part ?? 'skin-frieze'}
+			data-vael-part={part ?? 'skin-scene'}
 			data-vael-skin-art={skin}
 			aria-hidden="true"
-			class={cn('shrink-0 overflow-hidden bg-[var(--vael-bg-sunken)]', className)}
-			style="background-image: url({src}); background-repeat: repeat-x; background-position: center; background-size: auto 100%;"
+			class={cn('pointer-events-none absolute inset-x-0 top-0', className)}
+			style="background-image: url({src}); background-repeat: no-repeat; background-position: center top; background-size: 100% auto;"
 		></div>
-	{:else}
+	{:else if variant === 'panorama'}
 		<div
-			data-vael-part={part ?? 'skin-vignette'}
+			data-vael-part={part ?? 'skin-panorama'}
 			data-vael-skin-art={skin}
 			aria-hidden="true"
-			class={cn('shrink-0 overflow-hidden bg-[var(--vael-bg-sunken)]', className)}
+			class={cn('overflow-hidden', className)}
 		>
 			<img
 				{src}
 				alt=""
-				width="160"
-				height="96"
+				width="1440"
+				height="420"
+				decoding="async"
+				class="h-full w-full object-cover object-[50%_38%] {pixelated
+					? 'image-rendering-pixelated'
+					: ''}"
+			/>
+		</div>
+	{:else}
+		<div
+			data-vael-part={part ?? 'skin-hearth'}
+			data-vael-skin-art={skin}
+			aria-hidden="true"
+			class={cn('overflow-hidden', className)}
+		>
+			<img
+				{src}
+				alt=""
+				width="400"
+				height="360"
 				loading="lazy"
 				decoding="async"
-				class="h-full w-full object-contain {skin === 'pixel-chronicle'
+				class="h-full w-full object-contain object-bottom {pixelated
 					? 'image-rendering-pixelated'
 					: ''}"
 			/>

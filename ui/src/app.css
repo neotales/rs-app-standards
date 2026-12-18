@@ -128,104 +128,245 @@
 }
 
 /*
- * Skin structure (Layer 1). Keyed on html[data-vael-skin], which the
- * page reports as `professional` under high-contrast themes and forced
- * colors, so those modes always fall back to plain borders. Each skin
- * changes border style/width/colour on the documented shell hooks
- * (app-header, navigator, editor, chat, status) -- visually distinct
- * structure with no layout shift beyond the reserved art slots, and no
- * colour-theme change. Unlayered on purpose: these rules must win over
- * the hairline utilities above.
+ * Skin environments (Layer 1 structure). Keyed on html[data-vael-skin],
+ * which the shell reports as `professional` under high-contrast themes
+ * and forced colors, so those modes always fall back to plain borders.
+ * Each expressive skin restyles navigation, panels, headings, control
+ * shapes, selection, and focus motifs on the shared --vael-* tokens —
+ * no palette is forked, and the colour theme / editor choices are
+ * untouched. Panels are border-box, so varying border width changes
+ * border thickness only; outer boxes stay put. Per-skin blocks are
+ * delimited by marker comments; tests/skins.test.ts gzip-measures each
+ * block against the 6 KiB Layer 1 budget. Unlayered on purpose: these
+ * rules must win over the hairline utilities above.
  */
+
+/* ==== skin: winter-yuletide ==== */
 html[data-vael-skin='winter-yuletide'] [data-vael-part='app-header'] {
-	border-bottom: 3px solid var(--vael-status-success);
+	border-bottom: 2px solid var(--vael-accent-text);
 }
 html[data-vael-skin='winter-yuletide'] [data-vael-part='status'] {
-	border-top: 3px solid var(--vael-status-success);
+	border-top: 2px solid var(--vael-accent-text);
 }
-html[data-vael-skin='winter-yuletide'] [data-vael-part='navigator'] {
-	border-right: 3px solid var(--vael-status-success);
+html[data-vael-skin='winter-yuletide']
+	:is(
+		[data-vael-part='navigator-panel'],
+		[data-vael-part='work-panel'],
+		[data-vael-part='view-panel']
+	) {
+	border-radius: 18px;
 }
-html[data-vael-skin='winter-yuletide'] [data-vael-part='chat'] {
-	border-left: 3px solid var(--vael-status-success);
+html[data-vael-skin='winter-yuletide'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
+	border-radius: 999px;
+}
+html[data-vael-skin='winter-yuletide'] :is(h1, h2) {
+	letter-spacing: 0.01em;
+}
+html[data-vael-skin='winter-yuletide'] [data-vael-part='app-header'] nav [aria-current='page'] {
+	box-shadow: inset 0 -3px 0 var(--vael-accent-text);
+}
+html[data-vael-skin='winter-yuletide'] [data-slot='dialog-content'] {
+	border-radius: 18px;
+}
+html[data-vael-skin='winter-yuletide']
+	:is([data-slot='button'], [data-slot='tabs-trigger']):focus-visible {
+	outline: 2px solid var(--vael-focus-ring);
+	outline-offset: 3px;
 }
 
+/* ==== skin: halloween ==== */
 html[data-vael-skin='halloween'] [data-vael-part='app-header'] {
-	border-bottom: 4px double var(--vael-status-warn);
-}
-html[data-vael-skin='halloween'] [data-vael-part='status'] {
-	border-top: 4px double var(--vael-status-warn);
-}
-html[data-vael-skin='halloween'] [data-vael-part='editor'] {
-	outline: 1px solid var(--vael-status-warn);
-	outline-offset: -1px;
-}
-
-html[data-vael-skin='st-patricks'] [data-vael-part='app-header'] {
-	border-bottom: 3px dashed var(--vael-status-success);
-}
-html[data-vael-skin='st-patricks'] [data-vael-part='status'] {
-	border-top: 3px dashed var(--vael-status-success);
-}
-html[data-vael-skin='st-patricks'] [data-vael-part='chat'] {
-	border-left: 3px dashed var(--vael-status-success);
-}
-
-html[data-vael-skin='storybook'] [data-vael-part='app-header'] {
 	border-bottom: 3px double var(--vael-border-strong);
 }
-html[data-vael-skin='storybook'] [data-vael-part='status'] {
+html[data-vael-skin='halloween'] [data-vael-part='status'] {
 	border-top: 3px double var(--vael-border-strong);
 }
-html[data-vael-skin='storybook'] [data-vael-part='editor'],
-html[data-vael-skin='storybook'] [data-vael-part='appearance-dialog'],
-html[data-vael-skin='storybook'] [data-vael-part='profile-dialog'] {
-	outline: 1px solid var(--vael-border-strong);
-	outline-offset: -4px;
+html[data-vael-skin='halloween']
+	:is(
+		[data-vael-part='navigator-panel'],
+		[data-vael-part='work-panel'],
+		[data-vael-part='view-panel']
+	) {
+	border-radius: 6px;
+	border-width: 2px;
+}
+html[data-vael-skin='halloween'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
+	border-radius: 4px;
+}
+html[data-vael-skin='halloween'] :is(h1, h2) {
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+}
+html[data-vael-skin='halloween'] [data-vael-part='app-header'] nav [aria-current='page'] {
+	box-shadow: inset 0 -3px 0 var(--vael-accent-text);
+}
+html[data-vael-skin='halloween'] [data-slot='dialog-content'] {
+	border-radius: 6px;
+	border-width: 2px;
+}
+html[data-vael-skin='halloween']
+	:is([data-slot='button'], [data-slot='tabs-trigger']):focus-visible {
+	outline: 2px solid var(--vael-focus-ring);
+	outline-offset: 2px;
+}
+html[data-vael-skin='halloween'] [data-vael-current-marker='true'] {
+	border-radius: 0;
 }
 
+/* ==== skin: st-patricks ==== */
+html[data-vael-skin='st-patricks'] [data-vael-part='app-header'] {
+	border-bottom: 3px solid var(--vael-accent-text);
+}
+html[data-vael-skin='st-patricks'] [data-vael-part='status'] {
+	border-top: 3px solid var(--vael-accent-text);
+}
+html[data-vael-skin='st-patricks']
+	:is(
+		[data-vael-part='navigator-panel'],
+		[data-vael-part='work-panel'],
+		[data-vael-part='view-panel']
+	) {
+	border-radius: 14px;
+}
+html[data-vael-skin='st-patricks'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
+	border-radius: 12px;
+}
+html[data-vael-skin='st-patricks'] :is(h1, h2) {
+	letter-spacing: 0.02em;
+}
+html[data-vael-skin='st-patricks'] [data-vael-part='app-header'] nav [aria-current='page'] {
+	box-shadow: inset 0 -3px 0 var(--vael-accent-text);
+}
+html[data-vael-skin='st-patricks'] [data-slot='dialog-content'] {
+	border-radius: 14px;
+}
+html[data-vael-skin='st-patricks']
+	:is([data-slot='button'], [data-slot='tabs-trigger']):focus-visible {
+	outline: 2px solid var(--vael-focus-ring);
+	outline-offset: 2px;
+}
+
+/* ==== skin: spring-easter ==== */
+html[data-vael-skin='spring-easter'] [data-vael-part='app-header'] {
+	border-bottom: 2px dashed var(--vael-accent-text);
+}
+html[data-vael-skin='spring-easter'] [data-vael-part='status'] {
+	border-top: 2px dashed var(--vael-accent-text);
+}
+html[data-vael-skin='spring-easter']
+	:is(
+		[data-vael-part='navigator-panel'],
+		[data-vael-part='work-panel'],
+		[data-vael-part='view-panel']
+	) {
+	border-radius: 20px;
+}
+html[data-vael-skin='spring-easter'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
+	border-radius: 16px;
+}
+html[data-vael-skin='spring-easter'] :is(h1, h2) {
+	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
+	font-style: italic;
+}
+html[data-vael-skin='spring-easter'] [data-vael-part='app-header'] nav [aria-current='page'] {
+	box-shadow: inset 0 -3px 0 var(--vael-accent-text);
+}
+html[data-vael-skin='spring-easter'] [data-slot='dialog-content'] {
+	border-radius: 20px;
+}
+html[data-vael-skin='spring-easter']
+	:is([data-slot='button'], [data-slot='tabs-trigger']):focus-visible {
+	outline: 2px solid var(--vael-focus-ring);
+	outline-offset: 3px;
+}
+
+/* ==== skin: storybook ==== */
+html[data-vael-skin='storybook'] [data-vael-part='app-header'] {
+	border-bottom: 4px double var(--vael-border-strong);
+}
+html[data-vael-skin='storybook'] [data-vael-part='status'] {
+	border-top: 4px double var(--vael-border-strong);
+}
+html[data-vael-skin='storybook']
+	:is(
+		[data-vael-part='navigator-panel'],
+		[data-vael-part='work-panel'],
+		[data-vael-part='view-panel']
+	) {
+	border-radius: 6px;
+	border: 3px double var(--vael-border-strong);
+}
+html[data-vael-skin='storybook'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
+	border-radius: 6px;
+}
+html[data-vael-skin='storybook'] :is(h1, h2) {
+	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
+	letter-spacing: 0.01em;
+}
+html[data-vael-skin='storybook'] [data-vael-part='app-header'] nav [aria-current='page'] {
+	box-shadow: inset 0 -3px 0 var(--vael-accent-text);
+}
+html[data-vael-skin='storybook'] [data-slot='dialog-content'] {
+	border-radius: 6px;
+	border: 3px double var(--vael-border-strong);
+}
+html[data-vael-skin='storybook']
+	:is([data-slot='button'], [data-slot='tabs-trigger']):focus-visible {
+	outline: 2px double var(--vael-focus-ring);
+	outline-offset: 2px;
+}
+html[data-vael-skin='storybook'] [data-vael-current-marker='true'] {
+	border-radius: 2px;
+}
+
+/* ==== skin: pixel-chronicle ==== */
 html[data-vael-skin='pixel-chronicle'] [data-vael-part='app-header'] {
 	border-bottom: 3px solid var(--vael-accent-text);
 }
 html[data-vael-skin='pixel-chronicle'] [data-vael-part='status'] {
 	border-top: 3px solid var(--vael-accent-text);
 }
-html[data-vael-skin='pixel-chronicle'] [data-vael-part='editor'],
-html[data-vael-skin='pixel-chronicle'] [data-vael-part='appearance-dialog'],
-html[data-vael-skin='pixel-chronicle'] [data-vael-part='profile-dialog'] {
-	border: 3px solid var(--vael-accent-text);
-	outline: 1px solid var(--vael-accent-text);
-	outline-offset: -6px;
+html[data-vael-skin='pixel-chronicle']
+	:is(
+		[data-vael-part='navigator-panel'],
+		[data-vael-part='work-panel'],
+		[data-vael-part='view-panel']
+	) {
+	border-radius: 0;
+	border-width: 2px;
+	border-color: var(--vael-accent-text);
+}
+html[data-vael-skin='pixel-chronicle'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
+	border-radius: 0;
+}
+html[data-vael-skin='pixel-chronicle'] :is(h1, h2) {
+	font-family: var(--vael-font-mono);
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+html[data-vael-skin='pixel-chronicle'] [data-vael-part='app-header'] nav [aria-current='page'] {
+	box-shadow: inset 0 -3px 0 var(--vael-accent-text);
+}
+html[data-vael-skin='pixel-chronicle'] [data-slot='dialog-content'] {
+	border-radius: 0;
+	border: 2px solid var(--vael-accent-text);
+}
+html[data-vael-skin='pixel-chronicle']
+	:is([data-slot='button'], [data-slot='tabs-trigger']):focus-visible {
+	outline: 2px solid var(--vael-focus-ring);
+	outline-offset: 1px;
+}
+html[data-vael-skin='pixel-chronicle'] [data-vael-current-marker='true'] {
+	border-radius: 0;
+}
+html[data-vael-skin='pixel-chronicle'] [data-vael-part='skin-scene'] {
+	image-rendering: pixelated;
 }
 
+/* ==== skin: common ==== */
 /* Forced colors suppress skin art (structure already falls back). */
 @media (forced-colors: active) {
 	[data-vael-skin-art] {
 		display: none !important;
-	}
-}
-
-/*
- * Winter Yuletide snow drift: slow, subtle, no flashing. Only under
- * no-preference reduced motion, the user's skin-motion switch on, and
- * their motion preference not reduced. The global reduced-motion rule
- * above also kills it under `reduce`.
- */
-@media (prefers-reduced-motion: no-preference) {
-	:root[data-vael-skin='winter-yuletide'][data-vael-skin-motion='allowed']:not(
-			[data-vael-motion='reduced']
-		)
-		[data-vael-part='skin-vignette']
-		img {
-		animation: vael-skin-snow 26s ease-in-out infinite alternate;
-	}
-}
-
-@keyframes vael-skin-snow {
-	from {
-		transform: translateY(-2px) scale(1.06);
-	}
-	to {
-		transform: translateY(2px) scale(1.06);
 	}
 }

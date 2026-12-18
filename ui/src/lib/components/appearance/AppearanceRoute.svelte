@@ -1,11 +1,16 @@
 <script lang="ts">
 	import { PersonalSettingsController } from '#lib/account/controller.svelte.js';
-	import { SKIN_OPTIONS, type SkinId } from '#lib/account/skins.js';
+	import {
+		SKIN_OPTIONS,
+		effectiveSkin,
+		shouldLoadSkinArt,
+		type SkinId
+	} from '#lib/account/skins.js';
+	import SkinArt from '#lib/components/account/SkinArt.svelte';
 	import EditorPalettePicker from '#lib/components/workspace/EditorPalettePicker.svelte';
 	import EditorPaletteSample from '#lib/components/workspace/EditorPaletteSample.svelte';
 	import ThemePicker from '#lib/components/workspace/ThemePicker.svelte';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import {
 		THEME_OPTIONS,
 		applyThemePreference,
@@ -68,6 +73,18 @@
 	const editorPaletteForcedReason = $derived(
 		editorPaletteForcedReasonProp ?? shell?.editorPaletteForcedReason ?? null
 	);
+	const skinArtSkin = $derived(
+		shell?.skin ??
+			effectiveSkin(account.settings.skin, {
+				highContrastTheme: themeValue.startsWith('high-contrast')
+			})
+	);
+	const skinArtEnabled = $derived(
+		shell?.skinArtEnabled ??
+			shouldLoadSkinArt(account.settings.skin, {
+				highContrastTheme: themeValue.startsWith('high-contrast')
+			})
+	);
 
 	onMount(() => {
 		// Standalone rendering (tests) has no shell to load settings.
@@ -107,13 +124,21 @@
 </script>
 
 <div class="min-h-0 flex-1 overflow-y-auto px-4 py-6">
+	<SkinArt
+		skin={skinArtSkin}
+		variant="panorama"
+		artEnabled={skinArtEnabled}
+		class="-mx-4 -mt-6 mb-6 h-[36vh] max-h-[420px] min-h-[180px]"
+	/>
 	<div class="max-w-3xl space-y-8">
 		<div class="space-y-2">
 			<h1 class="text-base font-semibold">Appearance</h1>
 			<p class="text-sm leading-6 text-muted-foreground">
-				Colour theme, editor palette, and decorative skin for this local profile. Everything here is
-				stored only in this browser and applies at once. Full seasonal themes will be built on this
-				page; today it holds the existing theme, palette, and skin controls.
+				Colour theme, editor palette, and skins for this local profile. Everything here is stored
+				only in this browser and applies at once. A skin is a complete optional environment —
+				structure, navigation, headings, panels, and control shapes change around your work, and
+				selected art skins show their panorama here — while your colour theme and editor choices
+				stay exactly as they are.
 			</p>
 			{#if account.storageError !== null}
 				<p
@@ -191,23 +216,17 @@
 					</div>
 				{/each}
 			</RadioGroup.Root>
-			<div class="flex min-h-11 items-center gap-3">
-				<Switch
-					id="appearance-skin-motion"
-					checked={account.settings.skinMotionAllowed}
-					onCheckedChange={(checked: boolean) => account.setSkinMotionAllowed(checked)}
-					aria-label="Allow skin motion"
-				/>
-				<label for="appearance-skin-motion" class="min-h-11 flex-1 content-center text-sm">
-					Allow skin motion
-				</label>
-			</div>
 			<p class="text-xs text-muted-foreground">
-				Off by default. Animated skin art also requires your Motion setting not to be Reduced and
-				your system setting to allow motion. Art is skipped on Save-Data and slow connections, and
-				skins turn off entirely in high-contrast themes and forced-colors mode. Density and motion
-				remain in Personal settings.
+				Skin art is static. It is skipped on Save-Data and slow connections, and skins turn off
+				entirely in high-contrast themes and forced-colors mode. Density and motion remain in
+				Personal settings.
 			</p>
+			<SkinArt
+				skin={skinArtSkin}
+				variant="companion"
+				artEnabled={skinArtEnabled}
+				class="h-40 w-full"
+			/>
 		</section>
 	</div>
 </div>

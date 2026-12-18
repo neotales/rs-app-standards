@@ -303,6 +303,12 @@
 		get editorPaletteForcedReason() {
 			return effectiveEditorPalette.forcedReason;
 		},
+		get skin() {
+			return currentSkin;
+		},
+		get skinArtEnabled() {
+			return skinArtEnabled;
+		},
 		onThemeChange: handleThemeChange,
 		onEditorPaletteChange: handleEditorPaletteChange,
 		goHome: () => onGoHome?.()
@@ -315,9 +321,18 @@
 <div
 	data-vael-part="shell"
 	data-vael-skin={currentSkin}
-	class="flex h-dvh flex-col bg-background text-foreground"
+	class="relative flex h-dvh flex-col bg-background text-foreground"
 >
-	<header data-vael-part="app-header" class="hairline-b flex h-12 shrink-0 items-center gap-2 px-3">
+	<SkinArt
+		skin={currentSkin}
+		variant="scene"
+		artEnabled={skinArtEnabled}
+		class="top-12 z-0 h-[min(54vh,520px)]"
+	/>
+	<header
+		data-vael-part="app-header"
+		class="hairline-b relative flex h-12 shrink-0 items-center gap-2 px-3"
+	>
 		<Button
 			variant="ghost"
 			size="icon-sm"
@@ -490,16 +505,25 @@
 		</Sheet.Content>
 	</Sheet.Root>
 
-	<SkinArt skin={currentSkin} variant="frieze" artEnabled={skinArtEnabled} class="h-8 w-full" />
-
-	<div class="flex min-h-0 flex-1">
+	<div
+		class={currentSkin === 'professional'
+			? 'relative flex min-h-0 flex-1'
+			: 'relative flex min-h-0 flex-1 gap-2 p-2 sm:gap-3 sm:p-3'}
+	>
 		<div
-			class={isWorkspace ? 'flex min-h-0 min-w-0 flex-1' : 'hidden'}
+			class={isWorkspace
+				? currentSkin === 'professional'
+					? 'flex min-h-0 min-w-0 flex-1'
+					: 'flex min-h-0 min-w-0 flex-1 gap-2 sm:gap-3'
+				: 'hidden'}
 			inert={!isWorkspace}
 			aria-hidden={!isWorkspace}
 		>
 			<aside
-				class="hairline-r hidden w-[260px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] md:flex"
+				data-vael-part="navigator-panel"
+				class={currentSkin === 'professional'
+					? 'hairline-r hidden w-[260px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] md:flex'
+					: 'hidden w-[260px] shrink-0 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-sunken)] md:flex'}
 			>
 				<Navigator
 					idPrefix="aside"
@@ -512,7 +536,7 @@
 				/>
 				<SkinArt
 					skin={currentSkin}
-					variant="vignette"
+					variant="companion"
 					artEnabled={skinArtEnabled}
 					class="h-24 w-full"
 				/>
@@ -536,7 +560,7 @@
 						/>
 						<SkinArt
 							skin={currentSkin}
-							variant="vignette"
+							variant="companion"
 							artEnabled={skinArtEnabled}
 							class="h-24 w-full"
 						/>
@@ -544,7 +568,12 @@
 				</Sheet.Content>
 			</Sheet.Root>
 
-			<main class="flex min-w-0 flex-1 flex-col">
+			<main
+				data-vael-part="work-panel"
+				class={currentSkin === 'professional'
+					? 'flex min-w-0 flex-1 flex-col'
+					: 'flex min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-surface)]'}
+			>
 				{#if workspace.storageError !== null}
 					<div
 						role="alert"
@@ -576,25 +605,25 @@
 			inert={isWorkspace}
 			aria-hidden={isWorkspace}
 		>
-			{@render children?.()}
+			<div
+				data-vael-part="view-panel"
+				class={currentSkin === 'professional'
+					? 'flex min-h-0 flex-1 flex-col bg-[var(--vael-bg-canvas)]'
+					: 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-canvas)]'}
+			>
+				{@render children?.()}
+			</div>
 		</div>
 	</div>
 
 	<footer
 		data-vael-part="status"
-		class="hairline-t flex h-7 shrink-0 items-center gap-4 px-3 font-mono text-xs text-muted-foreground"
+		class="hairline-t relative flex h-7 shrink-0 items-center gap-4 px-3 font-mono text-xs text-muted-foreground"
 	>
 		<span>Ln {workspace.caret.line}, Col {workspace.caret.column}</span>
 		<span aria-live="polite">
 			{workspace.dirtyPaths.has(workspace.activePath) ? 'Unsaved changes' : 'Saved'}
 		</span>
-		<SkinArt
-			skin={currentSkin}
-			variant="vignette"
-			part="skin-footer-art"
-			artEnabled={skinArtEnabled}
-			class="hidden h-7 w-20 shrink-0 min-[900px]:block"
-		/>
 		<span class="ml-auto hidden sm:block">
 			{workspace.dirtyPaths.size === 0
 				? 'All files saved'

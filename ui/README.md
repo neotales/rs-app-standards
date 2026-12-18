@@ -156,27 +156,40 @@ every build instead of 404ing.
   failure is shown in the open dialog while the change keeps applying for
   the tab. Every change is attribute-only on the root element, so editor
   and chat drafts, caret, focus, and scroll are preserved.
-- Opt-in skins (Personal settings → Skin, independent of the fourteen
-  colour themes): Professional (default, no art), Winter Yuletide (slow
-  snow drift plus a light strand), Halloween (bats, pumpkin cat), St
-  Patrick’s (rainbow, leprechaun, gold), Storybook (engraved corners,
-  sleeping dragon), and Pixel Chronicle (stepped brass frame, mage). Each
-  art skin reserves a 32px header frieze under the header bar and a 96px
-  vignette at the foot of the navigator (plus a small status-bar slot on
-  wide screens), so art never overlays or obstructs text; structure also
-  differs per skin (border styles on the header, navigator, editor, chat,
-  and status hooks). All ten original SVGs ship same-origin under
-  `static/skins/`; only the selected skin's two files are requested, and
-  only after first paint. Art is skipped entirely on Save-Data,
+- Opt-in skins (Appearance view → Skin, also in Personal settings →
+  Skin; independent of the fourteen colour themes, and switching a skin
+  never resets the colour theme or editor palette/engine): Professional
+  (default, no art, plain full-bleed shell), Winter Yuletide, Halloween,
+  St Patrick’s, Spring Easter, Storybook, and Pixel Chronicle — six
+  complete optional environments, not overlays. Each expressive skin
+  restyles navigation (header rule and current-page marker), headings
+  and typography, panel geometry, button/tab shapes, selection markers,
+  and focus motifs in `src/app.css` (Layer 1, keyed on
+  `html[data-vael-skin]`, colours only from the shared `--vael-*`
+  tokens), and shows its paired illustrations (Layer 2) — a 1440×420
+  panorama scene behind the shell's opaque work surfaces in the exposed
+  frame around them, expansively at the top of the Appearance view (a
+  wider, centred crop, so the Christmas team stays in frame on mobile),
+  plus a 400×360 companion close-up in reserved art-only space (the foot
+  of the navigator and the Skin section). No text sits on any
+  illustration, and no art animates. Only the selected skin's two files
+  are requested; art is skipped entirely on Save-Data,
   `prefers-reduced-data`, and 2g/slow-2g connections. High-contrast
   themes and forced-colors mode suppress skins altogether (the effective
-  skin falls back to Professional). The only animation is Winter
-  Yuletide's slow snow drift, and it runs solely when the OS allows
-  motion (`prefers-reduced-motion: no-preference`), your Motion setting
-  is not Reduced, and the dedicated “Allow skin motion” switch (off by
-  default) is on — there is no flashing animation. Switching skin is
-  attribute-only, so editor/chat drafts, caret, focus, and scroll are
-  preserved, and the choice persists with the other personal settings.
+  skin falls back to Professional). Switching skin preserves editor and
+  chat drafts, caret, selection, and scroll, and the choice persists
+  with the other personal settings (the old skin-motion switch is gone;
+  its stored field is retained only so existing profiles load unchanged).
+  **Size conflict, recorded rather than relaxed:** the vael-themes
+  Layer 2 budget is 15 KiB gzip per skin, enforced in
+  `tests/skins.test.ts`. Measured now (scene + close-up, gzip): Winter
+  Yuletide 33,946 bytes, Halloween 11,681 bytes, St Patrick’s 25,048
+  bytes, Spring Easter 23,675 bytes, Storybook 13,376 bytes, and Pixel
+  Chronicle 36,933 bytes — four of the six shipped pairs exceed the
+  budget, so
+  that budget test is expected to fail until simplified derivatives of
+  those pairs (or a standards decision) land. The Layer 1 CSS budget
+  (6 KiB gzip per skin) passes.
 - Logs view (`/logs`): in the server build, the full-height log dock
   tails the local server's opt-in application log
   stream when the server enables it (`APP_STANDARDS_OBS_ENABLED=1`, see
@@ -331,9 +344,9 @@ reported as `data-vael-skin` on the shell and on `<html>`):
 | `profile-dialog`              | Profile dialog (name and portrait)                         |
 | `personal-settings`           | Personal settings sheet (appearance/skin/density/motion)   |
 | `application-defaults-dialog` | Local application defaults preview dialog                  |
-| `skin-frieze`                 | Reserved header frieze art slot (selected skin only)       |
-| `skin-vignette`               | Navigator footer vignette slot (one per navigator)         |
-| `skin-footer-art`             | Status-bar skin art slot (wide screens only)               |
+| `skin-scene`                  | Shell panorama backdrop behind the work panels             |
+| `skin-panorama`               | Appearance-view panorama (selected skin only)              |
+| `skin-hearth`                 | Companion close-up slot (navigator foot, Skin section)     |
 
 ### Local avatar portraits
 

@@ -5,7 +5,6 @@
 	import EditorPaletteSample from '#lib/components/workspace/EditorPaletteSample.svelte';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { SKIN_OPTIONS, type SkinId } from '#lib/account/skins.js';
 	import {
 		DENSITY_OPTIONS,
@@ -144,22 +143,10 @@
 						</div>
 					{/each}
 				</RadioGroup.Root>
-				<div class="flex min-h-11 items-center gap-3">
-					<Switch
-						id="skin-motion-allowed"
-						checked={controller.settings.skinMotionAllowed}
-						onCheckedChange={(checked: boolean) => controller.setSkinMotionAllowed(checked)}
-						aria-label="Allow skin motion"
-					/>
-					<label for="skin-motion-allowed" class="min-h-11 flex-1 content-center text-sm">
-						Allow skin motion
-					</label>
-				</div>
 				<p class="text-xs text-muted-foreground">
-					Off by default. Animated skin art (Winter Yuletide snow) also requires your Motion setting
-					not to be Reduced and your system setting to allow motion. Art is skipped on Save-Data and
-					slow connections, and skins turn off entirely in high-contrast themes and forced-colors
-					mode.
+					Skin art is static and is skipped on Save-Data and slow connections; skins turn off
+					entirely in high-contrast themes and forced-colors mode. The full environment controls
+					live on the Appearance view.
 				</p>
 			</section>
 

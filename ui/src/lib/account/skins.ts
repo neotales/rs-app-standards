@@ -2,30 +2,34 @@
  * Opt-in decorative skins for the sample workspace, independent of the
  * fourteen colour themes.
  *
- * A skin is structure plus optional art, never a palette: choosing a
- * skin changes `data-vael-skin` on the root element and the reserved
- * art slots in the shell, while `data-vael-theme` / `data-theme` (the
- * colour theme) are untouched. `professional` is the default and shows
- * no art. The other five skins each ship one header frieze (480x32) and
- * one vignette (160x96) as same-origin static SVGs under `/skins/`;
- * only the selected skin's files are ever requested, and only when the
- * data-saving gates below allow art at all.
+ * A skin is a complete optional environment, never a palette: choosing
+ * one changes `data-vael-skin` on the root element (Layer 1 structure in
+ * `app.css`, keyed on the shared `--vael-*` tokens) and shows that skin's
+ * Layer 2 art, while `data-vael-theme` / `data-theme` (the colour theme)
+ * and the editor palette/engine choices are untouched. `professional`
+ * is the default and shows no art. Each expressive skin ships one
+ * panorama scene (1440x420) and one companion close-up (400x360) as
+ * same-origin static SVGs under `/skins/`; only the selected skin's
+ * files are ever requested, and only when the data-saving gates below
+ * allow art at all. All art is static — nothing animates.
+ *
+ * Budgets (vael-themes v2): Layer 1 structure rules per skin stay within
+ * 6 KiB gzip, and Layer 2 art within 15 KiB gzip per skin. Both are
+ * enforced in `tests/skins.test.ts`; see the README for the current
+ * measured sizes of the shipped illustration pairs.
  *
  * Suppression rules (enforced by the shell and the stylesheet):
  * - High-contrast themes and forced-colors mode suppress skins entirely
  *   (the effective skin falls back to `professional`).
  * - Save-Data, `prefers-reduced-data: reduce`, and `2g`/`slow-2g`
  *   connections skip the art files; structure stays, no request is made.
- * - Animation (currently only Winter Yuletide's slow drift) runs only
- *   under `prefers-reduced-motion: no-preference` with the user's
- *   skin-motion switch on and their motion preference not `reduced`.
- *   There is no flashing animation anywhere.
  */
 export type SkinId =
 	| 'professional'
 	| 'winter-yuletide'
 	| 'halloween'
 	| 'st-patricks'
+	| 'spring-easter'
 	| 'storybook'
 	| 'pixel-chronicle';
 
@@ -34,10 +38,10 @@ export interface SkinOption {
 	id: SkinId;
 	label: string;
 	description: string;
-	/** Header frieze URL (480x32), absent for the professional default. */
-	friezeSrc?: string;
-	/** Vignette URL (160x96) for the navigator footer / status slot. */
-	vignetteSrc?: string;
+	/** Panorama scene URL (1440x420), absent for the professional default. */
+	sceneSrc?: string;
+	/** Companion close-up URL (400x360), absent for the professional default. */
+	hearthSrc?: string;
 }
 
 /** Skin options in chooser order, professional default first. */
@@ -50,37 +54,44 @@ export const SKIN_OPTIONS: readonly SkinOption[] = [
 	{
 		id: 'winter-yuletide',
 		label: 'Winter Yuletide',
-		description: 'Slow snow and a light strand in the header frieze and a winter vignette.',
-		friezeSrc: '/skins/winter-yuletide-frieze.svg',
-		vignetteSrc: '/skins/winter-yuletide-vignette.svg'
+		description: 'Christmas panorama and a hearth close-up.',
+		sceneSrc: '/skins/winter-yuletide-scene.svg',
+		hearthSrc: '/skins/winter-yuletide-hearth.svg'
 	},
 	{
 		id: 'halloween',
 		label: 'Halloween',
-		description: 'Bats and crescent moons, plus a pumpkin cat vignette.',
-		friezeSrc: '/skins/halloween-frieze.svg',
-		vignetteSrc: '/skins/halloween-vignette.svg'
+		description: 'Moonlit rooftops and a lantern close-up.',
+		sceneSrc: '/skins/halloween-scene.svg',
+		hearthSrc: '/skins/halloween-hearth.svg'
 	},
 	{
 		id: 'st-patricks',
 		label: 'St Patrick’s',
-		description: 'A rainbow ribbon and shamrocks, plus a leprechaun and gold vignette.',
-		friezeSrc: '/skins/st-patricks-frieze.svg',
-		vignetteSrc: '/skins/st-patricks-vignette.svg'
+		description: 'Rolling hills and a rainbow, with a companion close-up.',
+		sceneSrc: '/skins/st-patricks-scene.svg',
+		hearthSrc: '/skins/st-patricks-hearth.svg'
+	},
+	{
+		id: 'spring-easter',
+		label: 'Spring Easter',
+		description: 'Orchard blossom and decorated eggs, with a close-up.',
+		sceneSrc: '/skins/spring-easter-scene.svg',
+		hearthSrc: '/skins/spring-easter-hearth.svg'
 	},
 	{
 		id: 'storybook',
 		label: 'Storybook',
-		description: 'Engraved vine corners and a sleeping dragon vignette.',
-		friezeSrc: '/skins/storybook-chronicle-frieze.svg',
-		vignetteSrc: '/skins/storybook-chronicle-vignette.svg'
+		description: 'An engraved folio world, with a companion close-up.',
+		sceneSrc: '/skins/storybook-scene.svg',
+		hearthSrc: '/skins/storybook-hearth.svg'
 	},
 	{
 		id: 'pixel-chronicle',
 		label: 'Pixel Chronicle',
-		description: 'A stepped brass frame with a mage vignette.',
-		friezeSrc: '/skins/hd2d-chronicle-frieze.svg',
-		vignetteSrc: '/skins/hd2d-chronicle-vignette.svg'
+		description: 'A stepped pixel landscape, with a companion close-up.',
+		sceneSrc: '/skins/pixel-chronicle-scene.svg',
+		hearthSrc: '/skins/pixel-chronicle-hearth.svg'
 	}
 ];
 

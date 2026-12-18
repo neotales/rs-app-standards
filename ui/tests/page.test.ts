@@ -115,7 +115,7 @@ describe('sample workspace page', () => {
 		expect(part('editor')?.contains(editor())).toBe(true);
 		expect(part('status')?.textContent).toContain('Ln 1');
 		expect(part('account-trigger')).toBeTruthy();
-		expect(part('skin-frieze')).toBeNull();
+		expect(part('skin-scene')).toBeNull();
 		expect(part('appearance-dialog')).toBeNull();
 	});
 
@@ -328,6 +328,7 @@ describe('sample workspace page', () => {
 		const shell = container.querySelector('[data-vael-part="shell"]');
 		expect(shell?.getAttribute('data-vael-skin')).toBe('professional');
 		expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
+		expect(container.querySelector('[data-vael-part="skin-scene"]')).toBeNull();
 	});
 
 	it('chooses a skin independently of theme, loads only its art, and keeps drafts', async () => {
@@ -337,16 +338,14 @@ describe('sample workspace page', () => {
 		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
 		await fireEvent.click(await screen.findByRole('menuitem', { name: /Personal settings/ }));
 		await fireEvent.click(await screen.findByRole('radio', { name: 'Winter Yuletide' }));
-		await fireEvent.click(screen.getByRole('switch', { name: 'Allow skin motion' }));
 
 		const shell = container.querySelector('[data-vael-part="shell"]');
 		expect(shell?.getAttribute('data-vael-skin')).toBe('winter-yuletide');
 		expect(document.documentElement.getAttribute('data-vael-skin')).toBe('winter-yuletide');
-		expect(document.documentElement.getAttribute('data-vael-skin-motion')).toBe('allowed');
-		const frieze = container.querySelector('[data-vael-part="skin-frieze"]');
-		expect(frieze?.getAttribute('style')).toContain('/skins/winter-yuletide-frieze.svg');
-		const vignettes = container.querySelectorAll('img[src="/skins/winter-yuletide-vignette.svg"]');
-		expect(vignettes.length).toBeGreaterThan(0);
+		const scene = container.querySelector('[data-vael-part="skin-scene"]');
+		expect(scene?.getAttribute('style')).toContain('/skins/winter-yuletide-scene.svg');
+		const companions = container.querySelectorAll('img[src="/skins/winter-yuletide-hearth.svg"]');
+		expect(companions.length).toBeGreaterThan(0);
 		// Only the selected skin's art is in the DOM (and therefore requested).
 		expect(container.querySelector('img[src*="halloween"]')).toBeNull();
 		expect(container.querySelector('img[src*="storybook"]')).toBeNull();
@@ -356,7 +355,8 @@ describe('sample workspace page', () => {
 			localStorage.getItem('app-standards:sample-workspace:personal-settings:v1') ?? '{}'
 		) as Record<string, unknown>;
 		expect(stored.skin).toBe('winter-yuletide');
-		expect(stored.skinMotionAllowed).toBe(true);
+		// Skin art is static now; the stored motion field is legacy compat.
+		expect(stored.skinMotionAllowed).toBe(false);
 
 		unmount();
 		const again = renderShell();
@@ -388,6 +388,7 @@ describe('sample workspace page', () => {
 			container.querySelector('[data-vael-part="shell"]')?.getAttribute('data-vael-skin')
 		).toBe('professional');
 		expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
+		expect(container.querySelector('[data-vael-part="skin-scene"]')).toBeNull();
 		expect(document.documentElement.getAttribute('data-vael-theme')).toBe('high-contrast-dark');
 	});
 

@@ -1,4 +1,5 @@
 import type { PersonalSettingsController } from '#lib/account/controller.svelte.js';
+import type { SkinId } from '#lib/account/skins.js';
 import type { ActivityController } from '#lib/activity/controller.svelte.js';
 import type { BackendMode } from '#lib/capability.js';
 import type { ChatController } from '#lib/chat/controller.svelte.js';
@@ -34,6 +35,10 @@ export interface AppShellContext {
 	readonly editorPaletteEffective: EditorPalette | null;
 	/** Why a chosen palette is overridden, or null when none is. */
 	readonly editorPaletteForcedReason: EditorPaletteOverrideReason | null;
+	/** Effective skin (professional when suppressed by theme/forced colors). */
+	readonly skin: SkinId;
+	/** Whether skin art files may be fetched under the data-saving gates. */
+	readonly skinArtEnabled: boolean;
 	/** Choose an app theme (attribute-only; records local activity). */
 	onThemeChange: (value: string) => void;
 	/** Choose an editor palette (records local activity). */

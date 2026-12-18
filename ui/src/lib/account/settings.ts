@@ -45,7 +45,11 @@ export interface PersonalSettings {
 	motion: MotionPreference;
 	/** Decorative skin, independent of the colour theme. Default professional. */
 	skin: SkinId;
-	/** Whether animated skin art may move (still gated by motion + OS). */
+	/**
+	 * Legacy stored preference from the animated-art skins. Current skin
+	 * art is static and nothing reads this; it is kept in the schema so
+	 * existing stored profiles load unchanged.
+	 */
 	skinMotionAllowed: boolean;
 }
 
