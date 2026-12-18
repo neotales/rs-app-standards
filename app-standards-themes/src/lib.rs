@@ -1,6 +1,6 @@
 //! Shared Astra v1 theme definitions for app-standards.
 //!
-//! The twenty-one built-in themes are stored as strict schema-version-1 JSON
+//! The twenty-two built-in themes are stored as strict schema-version-1 JSON
 //! files in `src/builtins/`, embedded directly with `include_str!`, and
 //! parsed into the typed [`Theme`] API. Every theme is validated against the
 //! contrast matrix, the dark/light luminance split, the house-purple
@@ -1211,11 +1211,12 @@ const SPRING_EASTER_JSON: &str = include_str!("builtins/spring-easter.json");
 const STORYBOOK_JSON: &str = include_str!("builtins/storybook.json");
 const PIXEL_CHRONICLE_JSON: &str = include_str!("builtins/pixel-chronicle.json");
 const VERCEL_JSON: &str = include_str!("builtins/vercel.json");
+const FANTASY_CHRISTMAS_JSON: &str = include_str!("builtins/fantasy-christmas.json");
 const GENERATED_CSS: &str = include_str!("builtins/generated.css");
 const PICKER_JSON: &str = include_str!("builtins/picker.json");
 const PREPAINT_JS: &str = include_str!("builtins/prepaint.js");
 
-const BUILTIN_JSON_SOURCES: [&str; 21] = [
+const BUILTIN_JSON_SOURCES: [&str; 22] = [
     OBSIDIAN_AMETHYST_JSON,
     ALABASTER_AMETHYST_JSON,
     HIGH_CONTRAST_DARK_JSON,
@@ -1237,6 +1238,7 @@ const BUILTIN_JSON_SOURCES: [&str; 21] = [
     STORYBOOK_JSON,
     PIXEL_CHRONICLE_JSON,
     VERCEL_JSON,
+    FANTASY_CHRISTMAS_JSON,
 ];
 
 /// Static picker metadata for one built-in theme.
@@ -1374,6 +1376,12 @@ const BUILTIN_REGISTRY: &[RegistryEntry] = &[
         order: 4,
     },
     RegistryEntry {
+        id: "fantasy-christmas",
+        label: "Fantasy Christmas",
+        group: ThemeGroup::Expressive,
+        order: 6,
+    },
+    RegistryEntry {
         id: "pixel-chronicle",
         label: "Pixel Chronicle",
         group: ThemeGroup::Expressive,
@@ -1381,7 +1389,7 @@ const BUILTIN_REGISTRY: &[RegistryEntry] = &[
     },
 ];
 
-/// Parse and validate the twenty-one embedded built-in themes, sorted by ID.
+/// Parse and validate the twenty-two embedded built-in themes, sorted by ID.
 pub fn builtin_themes() -> Result<Vec<Theme>, ThemeError> {
     let mut themes = Vec::with_capacity(BUILTIN_JSON_SOURCES.len());
     for source in BUILTIN_JSON_SOURCES {
@@ -1964,9 +1972,9 @@ pub fn generate_css(themes: &[Theme]) -> Result<String, ThemeError> {
 
     let mut out = String::with_capacity(4096);
     out.push_str("/* app-standards: generated from src/builtins/*.json by app-standards-themes; do not edit. */\n");
-    push_theme_block(&mut out, ":root", dark_fallback, "");
+    push_theme_block(&mut out, ":root", dark_fallback, "", true);
     out.push_str("@media (prefers-color-scheme: light) {\n");
-    push_theme_block(&mut out, ":root", light_fallback, "  ");
+    push_theme_block(&mut out, ":root", light_fallback, "  ", false);
     out.push_str("}\n");
     for theme in &sorted {
         let selector = format!(
@@ -1974,12 +1982,12 @@ pub fn generate_css(themes: &[Theme]) -> Result<String, ThemeError> {
             theme.id().as_str(),
             theme.mode().as_str()
         );
-        push_theme_block(&mut out, &selector, theme, "");
+        push_theme_block(&mut out, &selector, theme, "", false);
     }
     Ok(out)
 }
 
-fn push_theme_block(out: &mut String, selector: &str, theme: &Theme, indent: &str) {
+fn push_theme_block(out: &mut String, selector: &str, theme: &Theme, indent: &str, full: bool) {
     let line = |out: &mut String, text: &str| {
         out.push_str(indent);
         out.push_str("  ");
@@ -1993,20 +2001,28 @@ fn push_theme_block(out: &mut String, selector: &str, theme: &Theme, indent: &st
     for (name, color) in theme.tokens().iter() {
         line(out, &format!("{name}: {color};"));
     }
-    line(out, &format!("--vael-font-sans: {FONT_SANS_LINE};"));
-    line(out, &format!("--vael-font-mono: {FONT_MONO_LINE};"));
-    line(out, &format!("--vael-font-display: {FONT_SANS_LINE};"));
-    line(out, "--vael-radius-sm: 2px;");
-    line(out, "--vael-radius-md: 4px;");
-    line(out, "--vael-radius-lg: 6px;");
-    let border_width = if theme.is_high_contrast() {
-        "2px"
-    } else {
-        "1px"
-    };
-    line(out, &format!("--vael-border-width: {border_width};"));
-    line(out, "--vael-border-style: solid;");
-    line(out, "--vael-skin-tier: minimal;");
+    // Layer 0 compaction (22 themes): the fixed font/radius/border-style/
+    // skin-tier lines are theme-independent, so only the bare-:root dark
+    // block emits them and every other block inherits the identical
+    // values. The one theme-dependent fixed line is high-contrast width.
+    if full {
+        line(out, &format!("--vael-font-sans: {FONT_SANS_LINE};"));
+        line(out, &format!("--vael-font-mono: {FONT_MONO_LINE};"));
+        line(out, &format!("--vael-font-display: {FONT_SANS_LINE};"));
+        line(out, "--vael-radius-sm: 2px;");
+        line(out, "--vael-radius-md: 4px;");
+        line(out, "--vael-radius-lg: 6px;");
+        let border_width = if theme.is_high_contrast() {
+            "2px"
+        } else {
+            "1px"
+        };
+        line(out, &format!("--vael-border-width: {border_width};"));
+        line(out, "--vael-border-style: solid;");
+        line(out, "--vael-skin-tier: minimal;");
+    } else if theme.is_high_contrast() {
+        line(out, "--vael-border-width: 2px;");
+    }
     out.push_str(indent);
     out.push_str("}\n");
 }

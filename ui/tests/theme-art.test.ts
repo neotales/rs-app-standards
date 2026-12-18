@@ -11,6 +11,7 @@ import {
 	themeScene
 } from '#lib/theme-scenes.js';
 import { HOLIDAY_TRIM, holidayTrimAsset, isHolidayTrimTheme } from '#lib/holiday-trim.js';
+import { FANTASY_SCENES } from '#lib/fantasy-scenes.js';
 import { THEME_OPTIONS, themeOption } from '#lib/theme.js';
 
 /** Hue/saturation for a #RRGGBB colour, for the zero-cyan art check. */
@@ -38,7 +39,8 @@ const ART_THEMES = [
 	['st-patricks', "St Patrick's"],
 	['spring-easter', 'Easter'],
 	['storybook', 'Storybook'],
-	['pixel-chronicle', 'Pixel Chronicle']
+	['pixel-chronicle', 'Pixel Chronicle'],
+	['fantasy-christmas', 'Fantasy Christmas']
 ] as const;
 
 /** Panorama-scene themes; the classic holidays use localized trim spots. */
@@ -177,6 +179,28 @@ describe('whole-theme scene catalogue', () => {
 			Object.values(HOLIDAY_TRIM[id] ?? {}).map((spot) => spot?.src)
 		);
 		expect(new Set(srcs).size).toBe(srcs.length);
+	});
+
+	it('ships the four fantasy scenes within the Layer 2 budget (15 KiB)', () => {
+		expect(FANTASY_SCENES.map((scene) => scene.id)).toEqual([
+			'gift-parade',
+			'snowblower',
+			'cookie-break',
+			'snow-spell'
+		]);
+		let total = 0;
+		for (const scene of FANTASY_SCENES) {
+			const file = join(process.cwd(), 'static', scene.src);
+			expect(existsSync(file), scene.src).toBe(true);
+			expect(scene.width, scene.id).toBe(120);
+			// WebP payloads are served as-is; the budget covers actual bytes.
+			total += readFileSync(file).length;
+		}
+		expect(total, `fantasy art totals ${total} bytes`).toBeLessThanOrEqual(
+			LAYER2_BUDGET_GZIP_BYTES
+		);
+		// No classic-Christmas or trim asset is reused by fantasy scenes.
+		expect(FANTASY_SCENES.every((scene) => !scene.src.includes('skins-trim'))).toBe(true);
 	});
 
 	it('keeps every expressive theme within the Layer 1 structure budget (6 KiB gzip)', () => {

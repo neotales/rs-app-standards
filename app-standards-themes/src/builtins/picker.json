@@ -32,6 +32,7 @@
     "alabaster-cobalt": "light",
     "alabaster-creme": "light",
     "alabaster-silver": "light",
+    "fantasy-christmas": "dark",
     "halloween": "dark",
     "high-contrast-dark": "dark",
     "high-contrast-light": "light",
@@ -313,6 +314,18 @@
         {"name": "Canvas", "value": "#17102A"},
         {"name": "Surface", "value": "#211741"},
         {"name": "Accent", "value": "#E8A317"}
+      ]
+    },
+    {
+      "id": "fantasy-christmas",
+      "label": "Fantasy Christmas",
+      "mode": "dark",
+      "group": "expressive",
+      "order": 6,
+      "swatches": [
+        {"name": "Canvas", "value": "#170B20"},
+        {"name": "Surface", "value": "#221030"},
+        {"name": "Accent", "value": "#A4133C"}
       ]
     }
   ]

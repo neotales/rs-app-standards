@@ -78,23 +78,22 @@
 		object-fit: contain;
 		object-position: bottom right;
 	}
+	/* Card-edge spots live in the navigator pocket stack (empty lower
+	   space), never over view-panel controls. */
 	.trim-img[data-vael-slot='card-spot'] {
-		top: 0.25rem;
-		right: 0.75rem;
+		right: 0.5rem;
+		bottom: 3.9rem;
 		width: 2.6rem;
-		height: 2.6rem;
+		height: auto;
 		object-fit: contain;
-		object-position: top right;
+	}
+	:global(html[data-vael-theme='winter-yuletide']) .trim-img[data-vael-slot='card-spot'] {
+		bottom: calc(3.9rem + 78px);
 	}
 	.trim-img[data-vael-slot='pocket'] {
 		right: 0.5rem;
 		bottom: 3.9rem;
 		width: 4.4rem;
 		height: auto;
-	}
-	@media (max-width: 767px) {
-		.trim-img[data-vael-slot='card-spot'] {
-			display: none;
-		}
 	}
 </style>

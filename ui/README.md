@@ -132,7 +132,7 @@ every build instead of 404ing.
   generated from the Rust theme registry (`picker.json` imported from the
   themes crate) — never hand-listed in this app. Delivery follows the
   three-layer contract: the complete generated token sheet (Layer 0, all
-  21 themes plus the `system` fallback, ≤ 4096 bytes gzipped) and the
+  22 themes plus the `system` fallback, ≤ 4096 bytes gzipped) and the
   generated boot script are inlined into the built HTML head by
   `src/hooks.server.ts` before first paint in both builds (the external
   `static/theme-prepaint.js` tag in `app.html` remains only as the hook's
@@ -227,7 +227,7 @@ every build instead of 404ing.
 - Expressive whole themes (the picker's Expressive group; one choice
   owns colour, structure, and artwork together — there is no independent
   skin pairing any more): Christmas (`winter-yuletide`), Halloween,
-  St Patrick's, Easter (`spring-easter`), Storybook, and Pixel Chronicle,
+  St Patrick's, Easter (`spring-easter`), Storybook, Pixel Chronicle, and Fantasy Christmas,
   alongside the fifteen ordinary themes and `system` (plain full-bleed
   shell, no art). The three classic holidays (Christmas, Halloween,
   St Patrick's) carry localized trim spots instead of a panorama
@@ -252,7 +252,7 @@ every build instead of 404ing.
   editor (`christmas-paper-follow`, in
   `src/lib/editor/follow-palettes.json`; an explicit editor palette
   still overrides it) — now in a single top row over the lights strip.
-  Easter, Storybook, and Pixel Chronicle keep their panorama/companion
+  Fantasy Christmas (`fantasy-christmas`) is a separate opt-in expressive theme — dark-plum guildhall with Cinzel Decorative display type, antique-gold filigree rules, and ruby bookmark active states — carrying four small transparent narrative WebPs (goblin snowblower duel, orc Santa gift parade, blizzard caster, healer cookie break; 15,216 bytes total) in single bounded slots. It shares no art with classic Christmas, whose stored preference and trim kit are untouched. Easter, Storybook, and Pixel Chronicle keep their panorama/companion
   scene art and Layer 1 structure in the shared shell slots (masthead
   backdrop scrimmed for legibility, companion at the navigator rail
   foot, Appearance previews). Identity lives in the controls, not the

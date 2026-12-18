@@ -23,6 +23,7 @@ import springEasterUrl from './themes/spring-easter.css?url';
 import storybookUrl from './themes/storybook.css?url';
 import pixelChronicleUrl from './themes/pixel-chronicle.css?url';
 import vercelUrl from './themes/vercel.css?url';
+import fantasyChristmasUrl from './themes/fantasy-christmas.css?url';
 
 /** Structure stylesheet URL per expressive theme ID (built asset chunks). */
 export const THEME_STRUCTURE_URLS: Readonly<Record<string, string>> = {
@@ -34,7 +35,9 @@ export const THEME_STRUCTURE_URLS: Readonly<Record<string, string>> = {
 	'pixel-chronicle': pixelChronicleUrl,
 	// Non-scene structure: loaded for the vercel theme alone, never via
 	// the expressive/scene registry in theme-scenes.ts.
-	vercel: vercelUrl
+	vercel: vercelUrl,
+	// Fantasy Christmas structure (own theme, no scene/trim sharing).
+	'fantasy-christmas': fantasyChristmasUrl
 };
 
 /**

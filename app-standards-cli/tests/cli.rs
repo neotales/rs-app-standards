@@ -51,6 +51,7 @@ fn list_is_sorted_id_tab_mode() {
          alabaster-cobalt\tlight\n\
          alabaster-creme\tlight\n\
          alabaster-silver\tlight\n\
+         fantasy-christmas\tdark\n\
          halloween\tdark\n\
          high-contrast-dark\tdark\n\
          high-contrast-light\tlight\n\
@@ -79,7 +80,7 @@ fn check_without_file_validates_builtins_and_css_parity() {
     assert_eq!(stderr(&output), "");
     assert_eq!(
         stdout(&output),
-        "ok: 21 builtin themes valid, generated parity ok\n"
+        "ok: 22 builtin themes valid, generated parity ok\n"
     );
 }
 

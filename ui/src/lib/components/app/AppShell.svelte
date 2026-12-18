@@ -13,6 +13,7 @@
 	import { LogsController } from '#lib/logs/controller.svelte.js';
 	import { MetricsController } from '#lib/metrics/controller.svelte.js';
 	import AccountMenu from '#lib/components/account/AccountMenu.svelte';
+	import FantasyTrim from '#lib/components/app/FantasyTrim.svelte';
 	import HolidayMotion from '#lib/components/app/HolidayMotion.svelte';
 	import HolidayTrim from '#lib/components/app/HolidayTrim.svelte';
 	import ThemeArt from '#lib/components/app/ThemeArt.svelte';
@@ -665,6 +666,7 @@
 				>
 					<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="panel-top" />
 					<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="panel-spot" />
+					<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="panel-spot" />
 					<Navigator
 						idPrefix="aside"
 						files={workspace.fileEntries}
@@ -681,6 +683,9 @@
 						class="h-[min(270px,26dvh)] w-full shrink-0"
 					/>
 					<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="pocket" />
+					<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="pocket" />
+					<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="pocket-high" />
+					<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="card-spot" />
 					<div class="hairline-t shrink-0 p-2">
 						<Button
 							variant="ghost"
@@ -723,6 +728,7 @@
 							artEnabled={themeArtEnabled}
 							class="h-[min(270px,26dvh)] w-full shrink-0"
 						/>
+						<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="sheet-spot" />
 						<div class="hairline-t shrink-0 p-2">
 							<Button
 								variant="ghost"
@@ -783,7 +789,6 @@
 					? 'flex min-h-0 flex-1 flex-col bg-[var(--vael-bg-canvas)]'
 					: 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-canvas)]'}
 			>
-				<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="card-spot" />
 				{@render children?.()}
 			</div>
 		</div>

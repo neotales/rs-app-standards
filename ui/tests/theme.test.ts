@@ -46,7 +46,8 @@ describe('theme preferences', () => {
 			'st-patricks',
 			'spring-easter',
 			'storybook',
-			'pixel-chronicle'
+			'pixel-chronicle',
+			'fantasy-christmas'
 		]);
 	});
 
@@ -66,7 +67,7 @@ describe('theme preferences', () => {
 			['muted', 4],
 			['classic', 3],
 			['contrast', 2],
-			['expressive', 6]
+			['expressive', 7]
 		]);
 		for (const section of THEME_PICKER_SECTIONS.slice(1)) {
 			for (const option of section.options) {

@@ -57,6 +57,7 @@ fn builtin_set_is_sorted_complete_and_system_free() {
             ("alabaster-cobalt", ThemeMode::Light),
             ("alabaster-creme", ThemeMode::Light),
             ("alabaster-silver", ThemeMode::Light),
+            ("fantasy-christmas", ThemeMode::Dark),
             ("halloween", ThemeMode::Dark),
             ("high-contrast-dark", ThemeMode::Dark),
             ("high-contrast-light", ThemeMode::Light),
@@ -385,6 +386,18 @@ fn generated_css_layout_fallbacks_and_gzip_budget() {
     let bare = block_for(&css, "\n:root {");
     assert!(bare.contains("color-scheme: dark;"), "{bare}");
     assert!(bare.contains("--vael-bg-canvas: #101012;"), "{bare}");
+    // Layer 0 compaction: the theme-independent fixed lines live only in
+    // the bare-:root block; named blocks inherit them unchanged.
+    assert!(
+        bare.contains("--vael-font-sans: \"IBM Plex Sans\""),
+        "{bare}"
+    );
+    assert!(
+        bare.contains("--vael-font-mono: \"JetBrains Mono\""),
+        "{bare}"
+    );
+    assert!(bare.contains("--vael-radius-md: 4px;"), "{bare}");
+    assert!(bare.contains("--vael-border-width: 1px;"), "{bare}");
     assert!(
         css.contains("@media (prefers-color-scheme: light) {"),
         "{css}"
@@ -413,26 +426,11 @@ fn generated_css_layout_fallbacks_and_gzip_budget() {
                 "{name} missing in {block}"
             );
         }
-        assert!(
-            block.contains("--vael-font-sans: \"IBM Plex Sans\""),
-            "{block}"
-        );
-        assert!(
-            block.contains("--vael-font-mono: \"JetBrains Mono\""),
-            "{block}"
-        );
-        assert!(block.contains("--vael-radius-sm: 2px;"), "{block}");
-        assert!(block.contains("--vael-radius-md: 4px;"), "{block}");
-        assert!(block.contains("--vael-radius-lg: 6px;"), "{block}");
-        let width = if theme.is_high_contrast() {
-            "2px"
+        if theme.is_high_contrast() {
+            assert!(block.contains("--vael-border-width: 2px;"), "{block}");
         } else {
-            "1px"
-        };
-        assert!(
-            block.contains(&format!("--vael-border-width: {width};")),
-            "{block}"
-        );
+            assert!(!block.contains("--vael-border-width:"), "{block}");
+        }
     }
     let dark_count = themes
         .iter()
