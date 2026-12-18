@@ -14,8 +14,12 @@
 					'bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
 				ghost:
 					'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
+				// Hover keeps the resting tint (border signals instead of a
+				// deeper tint): deepening the tint toward the text colour
+				// drops below 4.5:1 on hover in most themes (worst 4.03:1
+				// before this change; resting tint passes everywhere).
 				destructive:
-					'bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30',
+					'bg-destructive/10 hover:border-destructive/50 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:border-destructive/60',
 				// Solid confirmation for destructive AlertDialog actions: white
 				// on the theme danger colour darkened with black. Measured
 				// >= 4.5:1 resting and on hover (opacity over the popover) on
