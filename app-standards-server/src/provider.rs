@@ -269,6 +269,15 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
         trace_id,
     } = run;
     let config = state.config.clone();
+    // Sanitized lifecycle event for the opt-in log tail: static message and
+    // outcome code only — never the prompt, ids, or provider detail.
+    state.emit_log(
+        crate::observability::LogLevel::Info,
+        "app_standards_server::provider",
+        "Chat turn started",
+        Some("started"),
+        trace_id.as_deref(),
+    );
     let prior_session = {
         // Re-read through shared state: the handler already validated the
         // conversation; fetch its current provider session.
@@ -314,6 +323,13 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
 
     macro_rules! fail_turn {
         ($child:expr, $code:literal) => {{
+            state.emit_log(
+                crate::observability::LogLevel::Warn,
+                "app_standards_server::provider",
+                "Chat turn failed",
+                Some($code),
+                trace_id.as_deref(),
+            );
             if let Some(child) = $child.as_mut() {
                 terminate_and_reap(child).await;
             }
@@ -416,6 +432,13 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
                 if !send_event!("delta", json!({"text": text})) {
                     // Client disconnected: kill the provider, mark cancelled
                     // via the guard drop, and stop. No error event is sent.
+                    state.emit_log(
+                        crate::observability::LogLevel::Warn,
+                        "app_standards_server::provider",
+                        "Chat turn cancelled",
+                        Some("cancelled"),
+                        trace_id.as_deref(),
+                    );
                     if let Some(c) = child.as_mut() {
                         let _ = c.start_kill();
                     }
@@ -448,6 +471,13 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
     stderr_task.abort();
     match status {
         Some(s) if s.success() && (saw_text || saw_finish) => {
+            state.emit_log(
+                crate::observability::LogLevel::Info,
+                "app_standards_server::provider",
+                "Chat turn finished",
+                Some("ok"),
+                trace_id.as_deref(),
+            );
             seq += 1;
             let (_name, data) = event_payload(
                 "done",
@@ -467,6 +497,13 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
                 .await;
         }
         Some(s) if s.success() => {
+            state.emit_log(
+                crate::observability::LogLevel::Warn,
+                "app_standards_server::provider",
+                "Chat turn failed",
+                Some("malformed_provider_output"),
+                trace_id.as_deref(),
+            );
             guard.fail("malformed_provider_output");
             let _ = send_event!(
                 "error",
@@ -474,6 +511,13 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
             );
         }
         _ => {
+            state.emit_log(
+                crate::observability::LogLevel::Error,
+                "app_standards_server::provider",
+                "Chat turn failed",
+                Some("provider_error"),
+                trace_id.as_deref(),
+            );
             guard.fail("provider_error");
             let _ = send_event!(
                 "error",

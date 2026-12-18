@@ -45,7 +45,7 @@ fn too_many_active_turns(trace_id: Option<&str>) -> HttpResponse<Body> {
 
 /// Reads a header as an owned string (non-UTF8/visible-ASCII values read as
 /// absent, matching the framework's `Request::header`).
-fn header_str(headers: &HeaderMap, name: &str) -> Option<String> {
+pub(crate) fn header_str(headers: &HeaderMap, name: &str) -> Option<String> {
     headers
         .get(name)
         .and_then(|v| v.to_str().ok())
@@ -53,12 +53,20 @@ fn header_str(headers: &HeaderMap, name: &str) -> Option<String> {
 }
 
 /// Reads one cookie value from the raw `Cookie` header.
-fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+pub(crate) fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
     let raw = header_str(headers, "cookie")?;
     raw.split(';')
         .filter_map(|part| part.trim().split_once('='))
         .find(|(n, _)| *n == name)
         .map(|(_, v)| v.trim().to_owned())
+}
+
+/// Whether the request declares a JSON content type (parameters allowed).
+pub(crate) fn json_content_type_ok(headers: &HeaderMap) -> bool {
+    header_str(headers, "content-type").is_some_and(|ct| {
+        let ct = ct.trim().to_ascii_lowercase();
+        ct == "application/json" || ct.starts_with("application/json;")
+    })
 }
 
 /// Registers every route. The chat endpoint is a POST under the fixed
@@ -76,6 +84,33 @@ pub fn register_routes(route: &mut Router, state: Arc<ServiceState>) {
     route.post("/api/chat/turns", move |request: AxumRequest| {
         let state = Arc::clone(&chat_state);
         async move { chat_turn(state, request).await }
+    });
+
+    // Observability routes (stage 1): registered before the catch-all so
+    // the SPA fallback can never swallow them. Disabled servers answer
+    // every one with the standardized 503 (see `crate::observability`).
+    let obs_state = Arc::clone(&state);
+    route.post("/api/observability/session", move |request: AxumRequest| {
+        let state = Arc::clone(&obs_state);
+        async move { crate::observability::session_handler(state, request).await }
+    });
+    let obs_state = Arc::clone(&state);
+    route.get("/api/observability/status", move |request: AxumRequest| {
+        let state = Arc::clone(&obs_state);
+        async move { crate::observability::status_handler(state, request).await }
+    });
+    let obs_state = Arc::clone(&state);
+    route.get(
+        "/api/observability/logs/stream",
+        move |request: AxumRequest| {
+            let state = Arc::clone(&obs_state);
+            async move { crate::observability::stream_handler(state, request).await }
+        },
+    );
+    let obs_state = Arc::clone(&state);
+    route.post("/api/observability/level", move |request: AxumRequest| {
+        let state = Arc::clone(&obs_state);
+        async move { crate::observability::level_handler(state, request).await }
     });
 
     let static_state = Arc::clone(&state);
@@ -140,11 +175,7 @@ async fn chat_turn(state: Arc<ServiceState>, request: AxumRequest) -> HttpRespon
             "Request origin is not allowed.",
         );
     }
-    let content_type_ok = header_str(&headers, "content-type").is_some_and(|ct| {
-        let ct = ct.trim().to_ascii_lowercase();
-        ct == "application/json" || ct.starts_with("application/json;")
-    });
-    if !content_type_ok {
+    if !json_content_type_ok(&headers) {
         return api::json_error(
             trace,
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -227,7 +258,16 @@ async fn chat_turn(state: Arc<ServiceState>, request: AxumRequest) -> HttpRespon
     };
 
     match state.admit_turn(&conversation, &parsed.turn_id, &parsed.text) {
-        AdmitOutcome::Replay(events) => replay_response(&conversation.id, events, trace_id),
+        AdmitOutcome::Replay(events) => {
+            state.emit_log(
+                crate::observability::LogLevel::Debug,
+                "app_standards_server::provider",
+                "Chat turn replayed",
+                Some("replayed"),
+                trace,
+            );
+            replay_response(&conversation.id, events, trace_id)
+        }
         AdmitOutcome::TurnIdReused => api::json_error(
             trace,
             StatusCode::CONFLICT,

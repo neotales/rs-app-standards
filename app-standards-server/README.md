@@ -3,7 +3,10 @@
 Loopback-only local coding chat sample backend for the `app-standards`
 reference app. It serves the built web UI (`ui/build`) and one chat endpoint
 that streams assistant turns as normalized Server-Sent Events from a local
-OpenCode CLI process the server owns end to end.
+OpenCode CLI process the server owns end to end. Operators may also opt in
+to local log streaming (`/api/observability/*`, off by default), which
+tails a bounded ring of sanitized, server-generated application events to
+the page over SSE.
 
 **Status: runnable in this repo, verified offline.** The server boots on
 `127.0.0.1`, serves static files, and streams turns against the offline fake
@@ -62,6 +65,8 @@ generic stderr message. The browser can set none of this.
 | `APP_STANDARDS_OPENCODE_BIN` | `opencode` | OpenCode executable (path or `PATH` name). |
 | `APP_STANDARDS_CHAT_SCRATCH_DIR` | — (required) | Existing directory under which per-conversation scratch working directories are created. Must not be `/` and must not contain the UI directory. |
 | `APP_STANDARDS_CHAT_TURN_TIMEOUT_SECS` | `120` | Per-turn provider deadline, 1–600 seconds. |
+| `APP_STANDARDS_OBS_ENABLED` | off | Opt-in local log streaming. `1`/`true`/`on`/`yes` enables; `0`/`false`/`off`/`no` (or unset) disables; anything else refuses startup. No token or secret is read for this — see Local log streaming. |
+| `APP_STANDARDS_OBS_LEVEL` | `info` | Initial server capture level: `off`, `error`, `warn`, `info`, `debug`, or `trace` (`warning` accepted as `warn`). Invalid values refuse startup. Changeable at runtime through the session-guarded level route. |
 | `SERVER_HOST` | — | If set, must name a loopback address (`127.0.0.1`, `localhost`, `::1`); anything else refuses startup. The bind host is always forced to `127.0.0.1`. |
 
 Fixed in code, never configurable: model `opencode-go/muse-ember-1.1` (no
@@ -254,6 +259,9 @@ divergence to keep the shipped client contract unchanged.
 | 415 | `unsupported_media_type` | `Content-Type` is not `application/json`. |
 | 429 | `too_many_active_turns` | Global in-flight cap (2) reached. `turn_id` not consumed, no conversation created; retry with the same `turn_id` after `Retry-After` seconds. |
 | 500 | `provider_unavailable` | Server-side setup failed (e.g. scratch directory could not be prepared). Pre-stream use of this code; the same code also exists in-stream (below) — the channel distinguishes them. |
+| 403 | `observability_forbidden` | Observability session cookie missing/expired on an `/api/observability/*` route (mint one via `POST /api/observability/session` first). |
+| 429 | `too_many_tail_subscribers` | Four log tails already connected. `Retry-After: 1`; retry after a viewer disconnects. |
+| 503 | `obs_disabled` | Log streaming is not enabled on this server (`APP_STANDARDS_OBS_ENABLED` off). Every observability route answers this, creating no state. |
 | 503 | `conversation_limit` | Conversation cap (32) reached. No conversation was created; retry after `Retry-After` seconds. |
 
 #### Framework and static error exceptions
@@ -320,6 +328,75 @@ Bodies over the framework's own 2 MiB default limit are rejected by Laravel
 before the handler runs; on `/api/*` that `413` is rewritten into the
 shared envelope (exception 1 above). Everything at or under it is judged
 by the handler's stricter 32768-byte cap above.
+
+## Local log streaming (opt-in, stage 1)
+
+With `APP_STANDARDS_OBS_ENABLED=1`, the server keeps a bounded in-memory
+ring of **server-generated structured application events** and tails them
+to the page over Server-Sent Events. This is deliberately not a process-log
+tail: provider stderr, framework/process log output, prompts, headers,
+conversation/turn ids, provider session ids, and secrets can never appear,
+because the only records in existence are the ones application code emits
+with static messages and allowlist-sanitized fields (chat turn
+started/finished/failed/replayed with a stable `outcome` code, the
+capture-level change record, and one boot sample-formatting record).
+Field keys containing `secret`/`token`/`password`/`cookie`/`auth`/
+`prompt`/`phone` (case-insensitive) are dropped entirely; string values
+are control-stripped and truncated. Each record carries the
+server-generated `trace_id` of its request when it has one, so a turn's
+chat response and its log lines correlate without exposing any client id.
+
+Access is local-only and fail-closed. There is no operator token to
+provision or read. Every route requires the exact loopback `Host`; reads
+require a valid Origin when one is sent, mutations require the exact
+loopback `Origin`; and everything except minting requires the
+server-issued session cookie below. When observability is disabled, all
+four routes answer `503 obs_disabled` in the shared envelope.
+
+| Route | Guard | Behaviour |
+|---|---|---|
+| `POST /api/observability/session` | Host + Origin | Strict empty JSON body `{}` (any key is a field error). Mints `app-standards-obs` (`HttpOnly; SameSite=Strict; Path=/api/observability; Max-Age=3600`), stored server-side with expiry. Responds `{"ok":true}`. |
+| `GET /api/observability/status` | Host (+Origin if sent) + session | `{enabled, boot_id, capture_level, ring:{capacity,bytes,max_bytes,oldest_seq,latest_seq,dropped}, subscribers, limits}`. No query parameters accepted. |
+| `GET /api/observability/logs/stream?after=<seq>` | Host (+Origin if sent) + session | SSE tail (below). `Last-Event-ID` takes precedence over `?after=` when both sent. |
+| `POST /api/observability/level` | Host + Origin + session | Strict body `{"level":"debug"}`; responds `{"capture_level":"...","level":"..."}` and announces the change in-band. |
+
+Two levels exist and are never conflated. The **capture level**
+(server-side, above) gates which severities enter the ring; it starts at
+`APP_STANDARDS_OBS_LEVEL` and changes live through the level route. The
+**viewer filter** in the page (`ui/`) is display-only text/severity
+filtering — it is never sent to the server and cannot affect capture.
+
+Ring and replay semantics (fixed caps, all enforced server-side):
+
+- Retention: at most **512 events and 256 KiB** of serialized records
+  (whichever hits first) and **15 minutes** of age. Sequence numbers are
+  per-boot, starting at 1; `boot_id` (32 hex) changes on restart, and the
+  client resets its view when it changes.
+- On connect the server sends `hello`
+  (`{"kind":"hello","boot_id","oldest_seq","latest_seq","capture_level","dropped","subscribers"}`),
+  then — when the client's `after` fell behind the retained window — a
+  `gap` event (`{"kind":"gap","from","to","reason":"evicted"|"lagged"}`),
+  then retained `log` records after `after`, then live records. Each
+  `log` event carries `id: <seq>` and data
+  `{"seq","ts_ms","level","target","message","fields","trace_id","segments","line"}`.
+  A fresh client (`after=0`) replays everything retained and never sees a
+  gap. Reconnect with the last seen `seq` to resume without duplicates.
+- At most **4** live tails; the next connection is refused pre-stream with
+  `429 too_many_tail_subscribers` and `Retry-After: 1`. Slow tails resync
+  from the ring with an explicit `lagged` gap instead of buffering
+  unboundedly or blocking producers. Disconnecting releases the slot.
+
+Safe styling: `segments` is `[{"text","fg":"#RRGGBB"|null,"bold","dim","italic"}]`
+parsed server-side from an allowlist (SGR bold/dim/italic, standard/bright
+foregrounds, and truecolor foreground `38;2;r;g;b`). OSC/escape sequences,
+cursor/erase forms, background and 256-color forms are stripped, C0
+controls other than tab/newline are dropped (`\r` too), and a truecolor in
+the banned HSL 165–205 band falls back to the default foreground. The page
+re-validates segments and renders them as text nodes only (never HTML), so
+the boot sample record shows the truecolor path without trusting it. The
+plain `line` field (no escapes) backs copy-as-plain-text.
+`message`/`fields` values above are the only content — there is no raw
+ANSI, prompt, or header passthrough anywhere in the stream.
 
 ## How a turn runs (provider contract)
 
@@ -460,4 +537,10 @@ timeout kill, and cancellation (producer drop) killing and reaping the
 provider process. Unit tests (each naming its permitted category in a
 module comment) cover the NDJSON parser, the deny-all merge check, the
 host/origin/percent-decoding matrices, the typed body validator and its
-bounds, and the conversation idle-clock invariants.
+bounds, and the conversation idle-clock invariants. The separate
+`tests/observability_http.rs` suite covers disabled-by-default refusals,
+session minting guards, replay/resume without duplicates, explicit gaps
+past the ring, the four-subscriber cap, capture-level changes (including
+the in-band control record), and that genuine turn events are structured,
+sanitized, and trace-correlated without leaking prompt/session/secret
+markers.

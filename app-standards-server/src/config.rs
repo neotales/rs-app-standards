@@ -114,6 +114,14 @@ pub struct ChatConfig {
     /// conversation idle longer than this is evicted and reads as not
     /// found, unless a turn is currently running in it.
     pub conversation_ttl: Duration,
+    /// Whether opt-in local log streaming (`/api/observability/*`) is
+    /// enabled. Disabled servers answer `503 obs_disabled` and create no
+    /// observability state.
+    pub obs_enabled: bool,
+    /// Initial server-side capture level for log streaming (distinct from
+    /// any client-side viewer filter; changeable at runtime through the
+    /// session-guarded level route).
+    pub obs_capture_level: crate::observability::CaptureLevel,
 }
 
 impl ChatConfig {

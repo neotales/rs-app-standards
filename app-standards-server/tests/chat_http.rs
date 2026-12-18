@@ -78,6 +78,8 @@ fn setup_with_ttl(turn_timeout_secs: u64, conversation_ttl_secs: u64) -> TestSet
         provider: ProviderKind::Fake { bin: fake_bin },
         turn_timeout: Duration::from_secs(turn_timeout_secs),
         conversation_ttl: Duration::from_secs(conversation_ttl_secs),
+        obs_enabled: false,
+        obs_capture_level: app_standards_server::observability::CaptureLevel::Info,
     };
     let state = ServiceState::new(config.clone());
     let app = build_app(config, Arc::clone(&state));

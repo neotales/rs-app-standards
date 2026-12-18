@@ -102,6 +102,23 @@ pnpm test       # vitest (unit, component, axe, zero-cyan)
   default) is on — there is no flashing animation. Switching skin is
   attribute-only, so editor/chat drafts, caret, focus, and scroll are
   preserved, and the choice persists with the other personal settings.
+- Log dock (header **Logs** toggle, below the editor; full-width on
+  narrow screens): tails the local server's opt-in application log
+  stream when the server enables it (`APP_STANDARDS_OBS_ENABLED=1`, see
+  `../app-standards-server/README.md`) and says so plainly when it does
+  not — controls are disabled, not placeholders. Lines are preformatted,
+  selectable JetBrains Mono showing local time, severity, source, and
+  the sanitized message/fields; server-styled segments (bold/truecolor)
+  render as text with token colours for severity. Explicit gap markers
+  appear where history was evicted, never a silent stitch. Follow
+  autoscroll (scrolling up turns it off), Pause/Resume (replays missed
+  entries on resume), a view-only text/severity filter, Clear view
+  (view only — server history and resume point stay), and Copy plain
+  text are all real controls. The **Capture level (server)** picker is
+  scoped separately from the viewer filter: it changes what the server
+  records (session-guarded), while the filter only changes this view.
+  Closing the dock (button or Escape inside it) stops the stream and
+  returns focus to the Logs toggle; editor and chat drafts are untouched.
 - Chat pane (header toggle): ~380px on wide screens, full-width on
   narrow ones, with New chat and close (focus returns to the toggle).
   Turns stream as same-origin SSE (`POST /api/chat/turns`) with secure
@@ -137,6 +154,7 @@ reported as `data-vael-skin` on the shell and on `<html>`):
 | `navigator`                   | Files/search navigator (one per rendered instance)       |
 | `editor`                      | Editor toolbar + editing surface                         |
 | `chat`                        | Chat pane                                                |
+| `logs`                        | Log dock below the editor                                |
 | `status`                      | Status bar (caret line, save state)                      |
 | `status-alert`                | Storage/chat error alert (one per rendered alert)        |
 | `appearance-dialog`           | Appearance picker dialog                                 |

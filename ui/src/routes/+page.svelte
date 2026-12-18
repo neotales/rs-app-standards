@@ -4,7 +4,9 @@
 	import AccountMenu from '#lib/components/account/AccountMenu.svelte';
 	import SkinArt from '#lib/components/account/SkinArt.svelte';
 	import { ChatController } from '#lib/chat/controller.svelte.js';
+	import { LogsController } from '#lib/logs/controller.svelte.js';
 	import ChatPane from '#lib/components/chat/ChatPane.svelte';
+	import LogDock from '#lib/components/logs/LogDock.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import Editor from '#lib/components/workspace/Editor.svelte';
@@ -20,7 +22,7 @@
 	import { SAMPLE_FILES } from '#lib/workspace/files.js';
 	import { lineColumnAt, searchContents, type SearchHit } from '#lib/workspace/search.js';
 	import { loadSavedFiles, persistSavedFile } from '#lib/workspace/storage.js';
-	import { MessageSquare, PanelLeft } from '@lucide/svelte';
+	import { MessageSquare, PanelLeft, ScrollText } from '@lucide/svelte';
 	import { onMount, tick } from 'svelte';
 
 	const browser = typeof window !== 'undefined';
@@ -56,6 +58,8 @@
 	let resetToken = $state(0);
 	/** Chat state lives here so the pane can close/reopen without losing it. */
 	const chat = new ChatController();
+	/** Log dock state lives here so closing it keeps entries and resume point. */
+	const logs = new LogsController();
 	/**
 	 * Browser-local profile/settings state. Loaded in onMount (like the
 	 * theme preference) so first render agrees between server and client;
@@ -113,6 +117,8 @@
 	});
 	let chatOpen = $state(false);
 	let chatToggleElement = $state<HTMLButtonElement | null>(null);
+	let logsOpen = $state(false);
+	let logsToggleElement = $state<HTMLButtonElement | null>(null);
 
 	const activeContent = $derived(drafts[activePath] ?? '');
 	const caret = $derived(lineColumnAt(activeContent, caretOffset));
@@ -231,8 +237,10 @@
 	}
 
 	function handleKeydown(event: KeyboardEvent): void {
-		// The editor save shortcut does not apply while typing in chat.
-		if ((event.target as HTMLElement | null)?.id === 'chat-composer') return;
+		// The editor save shortcut does not apply while typing in chat or
+		// filtering logs.
+		const targetId = (event.target as HTMLElement | null)?.id;
+		if (targetId === 'chat-composer' || targetId === 'log-filter') return;
 		if (event.key.toLowerCase() === 's' && (event.metaKey || event.ctrlKey)) {
 			event.preventDefault();
 			saveActive();
@@ -253,6 +261,24 @@
 	async function toggleChat(): Promise<void> {
 		if (chatOpen) await closeChat();
 		else await openChat();
+	}
+
+	async function openLogs(): Promise<void> {
+		logsOpen = true;
+		await tick();
+		void logs.open();
+	}
+
+	async function closeLogs(): Promise<void> {
+		logsOpen = false;
+		logs.close();
+		await tick();
+		logsToggleElement?.focus();
+	}
+
+	async function toggleLogs(): Promise<void> {
+		if (logsOpen) await closeLogs();
+		else await openLogs();
 	}
 </script>
 
@@ -294,6 +320,18 @@
 			>
 				<MessageSquare />
 				<span class="hidden min-[520px]:inline">Chat</span>
+			</Button>
+			<Button
+				bind:ref={logsToggleElement}
+				variant={logsOpen ? 'secondary' : 'ghost'}
+				size="sm"
+				aria-label="Logs"
+				aria-expanded={logsOpen}
+				aria-controls="log-dock"
+				onclick={toggleLogs}
+			>
+				<ScrollText />
+				<span class="hidden min-[520px]:inline">Logs</span>
 			</Button>
 			<ThemePicker bind:value={themeValue} onChange={handleThemeChange} />
 			<AccountMenu controller={account} {themeValue} onThemeChange={handleThemeChange} />
@@ -369,6 +407,9 @@
 				onSave={saveActive}
 				onReset={resetActive}
 			/>
+			{#if logsOpen}
+				<LogDock controller={logs} onClose={closeLogs} />
+			{/if}
 		</main>
 
 		{#if chatOpen}

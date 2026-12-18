@@ -20,6 +20,7 @@ describe('sample workspace page', () => {
 		cleanup();
 		localStorage.clear();
 		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
 	});
 
 	it('opens the bundled README in the editor', () => {
@@ -313,6 +314,40 @@ describe('sample workspace page', () => {
 		expect(dialog).toBeTruthy();
 		const results = await axe(dialog as HTMLElement);
 		expect(results.violations).toEqual([]);
+	});
+
+	it('opens the log dock, explains a disabled server, keeps drafts, and returns focus', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => ({
+				ok: false,
+				status: 503,
+				headers: new Headers(),
+				body: null,
+				json: async () => ({
+					error: {
+						code: 'obs_disabled',
+						message: 'Log streaming is not enabled on this server.'
+					}
+				})
+			}))
+		);
+		render(Page);
+		await fireEvent.input(editor(), { target: { value: 'draft kept across logs\n' } });
+
+		const toggle = screen.getByRole('button', { name: 'Logs' });
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+		await fireEvent.click(toggle);
+
+		expect(await screen.findByText('Log streaming is not enabled on this server.')).toBeTruthy();
+		expect(screen.getByLabelText('Filter shown logs')).toBeTruthy();
+		expect((screen.getByLabelText('Filter shown logs') as HTMLInputElement).disabled).toBe(true);
+		expect(editor().value).toBe('draft kept across logs\n');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Close logs' }));
+		expect(screen.queryByText('Log streaming is not enabled on this server.')).toBeNull();
+		expect(document.activeElement).toBe(toggle);
+		expect(editor().value).toBe('draft kept across logs\n');
 	});
 
 	it('asks before discarding unsaved edits on reset', async () => {

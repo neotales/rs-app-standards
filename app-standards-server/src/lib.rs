@@ -7,12 +7,17 @@
 //! working directory. See this crate's README for the exact client
 //! contract, configuration, and security caveats.
 //!
+//! Optionally (operator env only) streams bounded, sanitized,
+//! server-generated application log events over SSE under
+//! `/api/observability/*` — see [`crate::observability`].
+//!
 //! Built directly on the published `laravel-rust` 0.4.0 with default
 //! features disabled. No database, no SQLx, no sibling Vaelx adapters.
 
 pub mod api;
 pub mod config;
 pub mod handlers;
+pub mod observability;
 pub mod provider;
 pub mod security;
 pub mod state;

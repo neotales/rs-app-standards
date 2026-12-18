@@ -124,6 +124,7 @@ pub struct ServiceState {
     pub config: ChatConfig,
     conversations: Mutex<HashMap<String, Arc<Conversation>>>,
     active_turns: Mutex<usize>,
+    observability: Option<Arc<crate::observability::ObservabilityState>>,
 }
 
 /// Why a fresh turn could not be admitted.
@@ -151,12 +152,47 @@ pub enum AdmitOutcome {
 
 impl ServiceState {
     /// Creates shared state from validated operator configuration.
+    /// Observability state is constructed only when the operator enabled
+    /// it in config; otherwise the observability routes fail closed.
     pub fn new(config: ChatConfig) -> Arc<Self> {
+        let observability = if config.obs_enabled {
+            crate::observability::ObservabilityState::new(config.obs_capture_level)
+        } else {
+            None
+        };
         Arc::new(Self {
             config,
             conversations: Mutex::new(HashMap::new()),
             active_turns: Mutex::new(0),
+            observability,
         })
+    }
+
+    /// The opt-in observability state, when enabled and constructed.
+    pub fn observability(&self) -> Option<&Arc<crate::observability::ObservabilityState>> {
+        self.observability.as_ref()
+    }
+
+    /// Emits one sanitized application log event (no-op when observability
+    /// is disabled). Callers pass static messages and stable outcome codes
+    /// only — never prompts, ids, or provider detail; the trace id is the
+    /// server-generated correlation id for the request.
+    pub fn emit_log(
+        &self,
+        level: crate::observability::LogLevel,
+        target: &str,
+        message: &str,
+        outcome: Option<&str>,
+        trace_id: Option<&str>,
+    ) {
+        let Some(obs) = &self.observability else {
+            return;
+        };
+        let fields: Vec<crate::observability::LogField> = outcome
+            .map(|code| crate::observability::LogField::text("outcome", code))
+            .into_iter()
+            .collect();
+        obs.emit(level, target, message, &fields, trace_id);
     }
 
     /// Looks up a conversation by browser id, enforcing the idle TTL on
@@ -379,6 +415,8 @@ mod tests {
             },
             turn_timeout: Duration::from_secs(10),
             conversation_ttl: ttl,
+            obs_enabled: false,
+            obs_capture_level: crate::observability::CaptureLevel::Info,
         })
     }
 

@@ -31,6 +31,8 @@ Configuration (environment, operator-side only):
   APP_STANDARDS_OPENCODE_BIN         OpenCode executable (default opencode)
   APP_STANDARDS_CHAT_SCRATCH_DIR     Per-conversation scratch root (required for opencode)
   APP_STANDARDS_CHAT_TURN_TIMEOUT_SECS  Per-turn deadline seconds (default 120)
+  APP_STANDARDS_OBS_ENABLED            Enable local log streaming (default off)
+  APP_STANDARDS_OBS_LEVEL              Initial capture level (default info)
 
 The server binds 127.0.0.1 only. See app-standards-server/README.md.
 ";
@@ -240,6 +242,25 @@ fn main() -> ExitCode {
         return fail(&e);
     }
 
+    // Opt-in local log streaming. No token/secret is read for it: access
+    // is exact loopback Host/Origin plus a server-issued session cookie.
+    // Any unparsable value fails closed, like every other setting here.
+    let obs_enabled = match env_var("APP_STANDARDS_OBS_ENABLED") {
+        None => false,
+        Some(v) => match v.trim().to_ascii_lowercase().as_str() {
+            "1" | "true" | "on" | "yes" => true,
+            "0" | "false" | "off" | "no" => false,
+            _ => return fail("observability configuration is invalid"),
+        },
+    };
+    let obs_capture_level = match env_var("APP_STANDARDS_OBS_LEVEL") {
+        None => app_standards_server::observability::CaptureLevel::Info,
+        Some(v) => match app_standards_server::observability::CaptureLevel::parse(&v) {
+            Some(level) => level,
+            None => return fail("observability configuration is invalid"),
+        },
+    };
+
     let config = ChatConfig {
         port,
         ui_dir,
@@ -247,7 +268,12 @@ fn main() -> ExitCode {
         provider,
         turn_timeout: Duration::from_secs(timeout_secs),
         conversation_ttl: Duration::from_secs(CONVERSATION_TTL_SECS),
+        obs_enabled,
+        obs_capture_level,
     };
     let state = ServiceState::new(config.clone());
+    if obs_enabled && state.observability().is_none() {
+        return fail("observability could not be initialised");
+    }
     app_standards_server::build_app_builder(config, state).run()
 }
