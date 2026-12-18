@@ -711,7 +711,6 @@ impl fmt::Display for UsageError {
         }
     }
 }
-
 impl Error for UsageError {}
 
 /// The stable kind of a [`UsageError`].
@@ -917,6 +916,11 @@ impl<'a> Parser<'a> {
         }))
     }
 
+    // Error construction is cold (a failed parse exits), so it is
+    // outlined once instead of being inlined — with its path clone — at
+    // every call site. The successful parse path never calls this.
+    #[cold]
+    #[inline(never)]
     fn error(
         &self,
         kind: UsageErrorKind,
@@ -1288,12 +1292,14 @@ fn os_starts_with_dash(value: &OsStr) -> bool {
 }
 
 fn sanitize_os(value: &OsStr) -> String {
-    value
-        .to_string_lossy()
-        .chars()
-        .map(|c| if c.is_control() { '?' } else { c })
-        .take(200)
-        .collect()
+    let mut out = String::new();
+    for (count, c) in value.to_string_lossy().chars().enumerate() {
+        if count == 200 {
+            break;
+        }
+        out.push(if c.is_control() { '?' } else { c });
+    }
+    out
 }
 
 fn full_name(program: &str, path: &[&'static str]) -> String {
@@ -1348,6 +1354,24 @@ fn usage_line(program: &str, path: &[&'static str], command: &Command) -> String
     line
 }
 
+/// Pushes one `  <name>[padding]  <about>\n` help line. Names reaching
+/// here are validated ASCII, so byte-length padding matches the previous
+/// `format!`-width rendering exactly.
+fn push_padded_line(out: &mut String, name: &str, about: &str, width: usize) {
+    out.push_str("  ");
+    out.push_str(name);
+    if about.is_empty() {
+        out.push('\n');
+        return;
+    }
+    for _ in name.len()..width {
+        out.push(' ');
+    }
+    out.push_str("  ");
+    out.push_str(about);
+    out.push('\n');
+}
+
 fn push_named_lines(out: &mut String, items: &[(&str, &str)]) {
     let width = items
         .iter()
@@ -1355,14 +1379,13 @@ fn push_named_lines(out: &mut String, items: &[(&str, &str)]) {
         .max()
         .unwrap_or_default();
     for (name, about) in items {
-        if about.is_empty() {
-            out.push_str(&format!("  {name}\n"));
-        } else {
-            out.push_str(&format!("  {name:<width$}  {about}\n"));
-        }
+        push_padded_line(out, name, about, width);
     }
 }
 
+// Outlined: help rendering calls this in two passes, and a single copy
+// is smaller than two inlined ones (help is a cold path).
+#[inline(never)]
 fn option_label(spec: &OptionSpec) -> String {
     let mut label = match spec.short {
         Some(short) => format!("-{short}, --{}", spec.name),
@@ -1378,26 +1401,30 @@ fn option_label(spec: &OptionSpec) -> String {
 }
 
 fn option_description(spec: &OptionSpec) -> String {
-    let mut parts: Vec<&str> = Vec::new();
+    let mut out = String::new();
     if !spec.about.is_empty() {
-        parts.push(spec.about);
+        out.push_str(spec.about);
     }
     if spec.required {
-        parts.push("(required)");
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str("(required)");
     }
     if spec.repeatable {
-        parts.push("(repeatable)");
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str("(repeatable)");
     }
-    parts.join(" ")
+    out
 }
 
 fn render_help_text(program: &str, path: &[&'static str], command: &Command) -> String {
-    let full = full_name(program, path);
-    let mut out = String::new();
-    if command.about.is_empty() {
-        out.push_str(&full);
-    } else {
-        out.push_str(&format!("{full} \u{2014} {}", command.about));
+    let mut out = full_name(program, path);
+    if !command.about.is_empty() {
+        out.push_str(" \u{2014} ");
+        out.push_str(command.about);
     }
     out.push_str("\n\nUsage:\n  ");
     out.push_str(&usage_line(program, path, command));
@@ -1412,24 +1439,19 @@ fn render_help_text(program: &str, path: &[&'static str], command: &Command) -> 
         push_named_lines(&mut out, &items);
     }
     out.push_str("\nOptions:\n");
-    let mut items: Vec<(String, String)> = command
-        .options
-        .iter()
-        .map(|option| (option_label(option), option_description(option)))
-        .collect();
-    items.push(("-h, --help".to_string(), "print help".to_string()));
-    let width = items
-        .iter()
-        .map(|(label, _)| label.len())
-        .max()
-        .unwrap_or_default();
-    for (label, description) in &items {
-        if description.is_empty() {
-            out.push_str(&format!("  {label}\n"));
-        } else {
-            out.push_str(&format!("  {label:<width$}  {description}\n"));
-        }
+    // Two passes over the (small) option list instead of materializing a
+    // Vec of owned label/description pairs: help is a cold path.
+    let help_label = "-h, --help";
+    let mut width = help_label.len();
+    for option in command.options {
+        width = width.max(option_label(option).len());
     }
+    for option in command.options {
+        let label = option_label(option);
+        let description = option_description(option);
+        push_padded_line(&mut out, &label, &description, width);
+    }
+    push_padded_line(&mut out, help_label, "print help", width);
     out
 }
 

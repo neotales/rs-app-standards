@@ -18,11 +18,10 @@
 
 use std::path::PathBuf;
 
-use app_standards_command::{OptionOccurrenceValue, Parsed, render_help};
+use app_standards_command::{OptionOccurrenceValue, Parsed};
 use app_standards_shell_env::{EnvName, EnvOp, RootRule, Shell, ShellPlan};
 
-use crate::spec;
-use crate::{print_stdout, sanitize};
+use crate::{help_text_for, print_stdout, sanitize};
 
 /// Handles `shell-env emit`: renders the plan for the required `--shell`.
 pub(crate) fn emit(parsed: &Parsed<'_>) -> u8 {
@@ -218,9 +217,6 @@ fn push_path_entry(ops: &mut Vec<EnvOp>, kind: PathKind, entry: PathBuf) {
 /// returns the usage exit code. The message must already be sanitized.
 fn usage_error(parsed: &Parsed<'_>, message: &str) -> u8 {
     eprintln!("error: {message}");
-    eprint!(
-        "{}",
-        render_help(&spec::SPEC, parsed.path()).unwrap_or_default()
-    );
+    eprint!("{}", help_text_for(parsed.path()));
     2
 }

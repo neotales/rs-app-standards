@@ -104,17 +104,25 @@ binary, `gzip -9 -n`):
 | variant | stripped bytes | gzip-9n bytes |
 |---|---:|---:|
 | baseline (pre-migration CLI, 9e805cf) | 644,488 | 286,995 |
-| final, default features | 689,952 (+45,464) | 304,189 (+17,194) |
-| final, `--all-features` (`shell-env` linked) | 937,432 (+292,944 vs baseline) | 388,991 |
+| final, default features | 676,616 (+32,128) | 300,169 (+13,174) |
+| final, `--all-features` (`shell-env` linked) | 921,776 (+277,288 vs baseline) | 384,253 |
 
-The default-feature delta buys the generic static-tree parser (nested
-help, structured diagnostics, native `OsStr` paths, spec validation) and
-the five embedded completion scripts (~19.5 KiB of script text for this
-tree; the generator code itself is verified not linked — the build
-dependency is build-time only). The `--all-features` delta over default
-(+247,480 bytes) is the optional shell-env plan types and all five
-script renderers; default builds link none of that code and contain no
-`shell-env` command. Sizes are for this host/target only.
+The default-feature delta (+32,128 bytes, within the 32 KiB incremental
+budget) buys the generic static-tree parser (nested help, structured
+diagnostics, native `OsStr` paths, spec validation) and the five embedded
+completion scripts (~6 KiB of script text for this tree after structural
+deduplication: identical leaf candidate arms are grouped per shell, and
+the generated scripts are emitted flush-left with short walker variable
+names; the generator code itself is verified not linked — the build
+dependency is build-time only). Cold error/help formatting is outlined
+rather than inlined at call sites. The `--all-features` delta over
+default (+245,160 bytes) is the optional shell-env plan types and all
+five script renderers; default builds link none of that code and contain
+no `shell-env` command. For reference only (not comparable to the
+baseline above, which was measured under the default profile), the final
+default binary built independently with `opt-level=z`, LTO,
+codegen-units=1, and panic=abort measures 524,600 bytes stripped
+(230,952 gzipped) on this host. Sizes are for this host/target only.
 
 ## Scope
 

@@ -1,5 +1,4 @@
-# mini Nushell completion. Generated from the static command spec; names only.
-# Load with `use <this-file> *` (name the file something other than `mini`), by saving it into an autoload directory, or with `source <this-file>`.
+# Load with `use <this-file> *` or `source <this-file>`; do not name it `mini`.
 export extern "mini" [
 ]
 export extern "mini list" [

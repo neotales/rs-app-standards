@@ -160,6 +160,15 @@ completed. Unknown options are treated as valueless, so completion for a
 malformed line is best-effort. Nushell matches its `extern` signatures
 instead.
 
+Generated scripts are deliberately dense: nodes with identical candidate
+sets (typically all leaves) share one grouped candidate arm per shell,
+and the bash/zsh/fish/PowerShell scripts are emitted flush-left with
+short walker variable names (the templates stay indented and readable in
+`src/completions.rs`; the shells ignore leading whitespace and the
+generated scripts contain no here-docs or multi-line strings). This
+keeps the embedded script text small when a binary embeds the scripts.
+The fish walker helper is named `__<program>_path_is`.
+
 ## Size
 
 `SIZE.md` is the pre-import standalone record: measured against a

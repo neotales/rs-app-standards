@@ -92,12 +92,30 @@ impl Shell {
 pub fn render(spec: &Command, shell: Shell) -> Result<String, SpecError> {
     spec.validate()?;
     Ok(match shell {
-        Shell::Bash => render_bash(spec),
-        Shell::Zsh => render_zsh(spec),
-        Shell::Fish => render_fish(spec),
-        Shell::PowerShell => render_powershell(spec),
+        Shell::Bash => dedent(render_bash(spec)),
+        Shell::Zsh => dedent(render_zsh(spec)),
+        Shell::Fish => dedent(render_fish(spec)),
+        Shell::PowerShell => dedent(render_powershell(spec)),
         Shell::Nushell => render_nushell(spec),
     })
+}
+
+/// Strips leading indentation from every generated line. The bash, zsh,
+/// fish, and PowerShell templates indent for readability in this source
+/// file, but the generated scripts contain no here-docs, here-strings, or
+/// multi-line string literals, and all four shells ignore leading
+/// whitespace — so the emitted scripts are flush-left, keeping the
+/// embedded text (and the binaries embedding it) smaller.
+///
+/// Category: private helper (exact output preserves line content and the
+/// trailing newline).
+fn dedent(script: String) -> String {
+    let mut out = String::with_capacity(script.len());
+    for line in script.lines() {
+        out.push_str(line.trim_start_matches(' '));
+        out.push('\n');
+    }
+    out
 }
 
 /// One node of the tree with its command path (`[]` for the root).
@@ -166,6 +184,31 @@ fn join_path(path: &[&'static str]) -> String {
     path.join(" ")
 }
 
+/// Nodes grouped by identical candidate strings (option tokens and
+/// subcommand names), preserving first-appearance order of groups and
+/// node order within a group. Leaf nodes with no subcommands and only
+/// `-h`/`--help` options all share one candidate set, so the shells'
+/// candidate switches emit a single grouped arm for them instead of one
+/// arm per leaf. Each group is `(paths, options joined, subcommands
+/// joined)`.
+fn candidate_groups(nodes: &[NodePath<'_>]) -> Vec<(Vec<String>, String, String)> {
+    let mut groups: Vec<(Vec<String>, String, String)> = Vec::new();
+    for node in nodes {
+        let options = option_tokens(node.command).join(" ");
+        let subcommands = subcommand_names(node.command).join(" ");
+        let path = join_path(&node.path);
+        match groups
+            .iter_mut()
+            .find(|(_, existing_options, existing_subcommands)| {
+                existing_options == &options && existing_subcommands == &subcommands
+            }) {
+            Some((paths, _, _)) => paths.push(path),
+            None => groups.push((vec![path], options, subcommands)),
+        }
+    }
+    groups
+}
+
 /// The function name for bash/zsh: `_` plus the program name with `-` and
 /// `.` replaced by `_` (validated programs otherwise contain only
 /// alphanumerics and `_`).
@@ -206,36 +249,28 @@ fn nushell_double_quote(value: &str) -> String {
 fn render_bash(spec: &Command) -> String {
     let nodes = collect_nodes(spec);
     let function = function_name(spec.name);
-    let mut out = format!(
-        "# {} bash completion. Generated from the static command spec; names only.\n",
-        spec.name
-    );
-    out.push_str(&format!("{function}() {{\n"));
-    out.push_str("    local cur\n");
-    out.push_str("    cur=\"${COMP_WORDS[COMP_CWORD]}\"\n");
-    out.push_str("    local path=\"\" tok\n");
-    out.push_str("    local skip_next=0 after_double_dash=0\n");
+    let mut out = format!("{function}() {{\n");
+    out.push_str("    local w=\"${COMP_WORDS[COMP_CWORD]}\" p=\"\" k s=0 d=0 i\n");
     // Walk prior words, following only exact subcommand transitions for
     // the current path. A known value option in separate form consumes
     // the next word as its value (so a value equal to a subcommand name
     // never transitions), `--opt=value` is one word and consumes nothing,
     // and after `--` nothing transitions. Unknown options are treated as
     // valueless; completion for a malformed line is best-effort.
-    out.push_str("    local i\n");
     out.push_str("    for ((i = 1; i < COMP_CWORD; i++)); do\n");
-    out.push_str("        tok=\"${COMP_WORDS[i]}\"\n");
-    out.push_str("        if (( skip_next )); then\n");
-    out.push_str("            skip_next=0\n");
+    out.push_str("        k=\"${COMP_WORDS[i]}\"\n");
+    out.push_str("        if (( s )); then\n");
+    out.push_str("            s=0\n");
     out.push_str("            continue\n");
     out.push_str("        fi\n");
-    out.push_str("        if (( after_double_dash )); then\n");
+    out.push_str("        if (( d )); then\n");
     out.push_str("            continue\n");
     out.push_str("        fi\n");
-    out.push_str("        if [[ \"$tok\" == \"--\" ]]; then\n");
-    out.push_str("            after_double_dash=1\n");
+    out.push_str("        if [[ \"$k\" == \"--\" ]]; then\n");
+    out.push_str("            d=1\n");
     out.push_str("            continue\n");
     out.push_str("        fi\n");
-    out.push_str("        case \"$path:$tok\" in\n");
+    out.push_str("        case \"$p:$k\" in\n");
     for node in &nodes {
         let parent = join_path(&node.path);
         for child in node.command.subcommands {
@@ -243,7 +278,7 @@ fn render_bash(spec: &Command) -> String {
             child_path.push(child.name);
             let key = format!("{parent}:{}", child.name);
             out.push_str(&format!(
-                "            {}) path={} ;;\n",
+                "            {}) p={} ;;\n",
                 bash_single_quote(&key),
                 bash_single_quote(&join_path(&child_path))
             ));
@@ -251,7 +286,7 @@ fn render_bash(spec: &Command) -> String {
         for token in value_option_tokens(node.command) {
             let key = format!("{parent}:{token}");
             out.push_str(&format!(
-                "            {}) skip_next=1 ;;\n",
+                "            {}) s=1 ;;\n",
                 bash_single_quote(&key)
             ));
         }
@@ -259,25 +294,29 @@ fn render_bash(spec: &Command) -> String {
     out.push_str("            *) ;;\n");
     out.push_str("        esac\n");
     out.push_str("    done\n");
-    out.push_str("    local candidates=\"\"\n");
-    out.push_str("    case \"$path\" in\n");
-    for node in &nodes {
-        let key = bash_single_quote(&join_path(&node.path));
-        let options = bash_single_quote(&option_tokens(node.command).join(" "));
-        let subcommands = bash_single_quote(&subcommand_names(node.command).join(" "));
+    out.push_str("    local c=\"\"\n");
+    out.push_str("    case \"$p\" in\n");
+    for (paths, options_text, subcommands_text) in candidate_groups(&nodes) {
+        let key = paths
+            .iter()
+            .map(|path| bash_single_quote(path))
+            .collect::<Vec<_>>()
+            .join("|");
+        let options = bash_single_quote(&options_text);
+        let subcommands = bash_single_quote(&subcommands_text);
         out.push_str(&format!(
-            "        {key}) if [[ \"$cur\" == -* ]]; then candidates={options}; else candidates={subcommands}; fi ;;\n"
+            "        {key}) if [[ \"$w\" == -* ]]; then c={options}; else c={subcommands}; fi ;;\n"
         ));
     }
     out.push_str("    esac\n");
     // While completing an option value, or anything after `--`, there is
     // no subcommand or option name to offer.
-    out.push_str("    if (( skip_next || after_double_dash )); then\n");
-    out.push_str("        candidates=\"\"\n");
+    out.push_str("    if (( s || d )); then\n");
+    out.push_str("        c=\"\"\n");
     out.push_str("    fi\n");
     out.push_str("    COMPREPLY=()\n");
-    out.push_str("    if [[ -n \"$candidates\" ]]; then\n");
-    out.push_str("        COMPREPLY=( $(compgen -W \"$candidates\" -- \"$cur\") )\n");
+    out.push_str("    if [[ -n \"$c\" ]]; then\n");
+    out.push_str("        COMPREPLY=( $(compgen -W \"$c\" -- \"$w\") )\n");
     out.push_str("    fi\n");
     out.push_str("}\n");
     out.push_str(&format!("complete -F {function} {}\n", spec.name));
@@ -289,29 +328,24 @@ fn render_zsh(spec: &Command) -> String {
     let function = function_name(spec.name);
     let mut out = format!("#compdef {}\n", spec.name);
     out.push_str(&format!("{function}() {{\n"));
-    out.push_str("    local cur\n");
-    out.push_str("    cur=\"${words[CURRENT]}\"\n");
-    out.push_str("    local path=\"\"\n");
-    out.push_str("    local skip_next=0 after_double_dash=0\n");
+    out.push_str("    local w=\"${words[CURRENT]}\" p=\"\" k s=0 d=0 i\n");
     // Same walk as bash: known separate-form value options consume the
     // next word, `--opt=value` consumes nothing, and after `--` nothing
     // transitions.
-    out.push_str("    local tok\n");
-    out.push_str("    local i\n");
     out.push_str("    for ((i = 2; i < CURRENT; i++)); do\n");
-    out.push_str("        tok=\"${words[i]}\"\n");
-    out.push_str("        if (( skip_next )); then\n");
-    out.push_str("            skip_next=0\n");
+    out.push_str("        k=\"${words[i]}\"\n");
+    out.push_str("        if (( s )); then\n");
+    out.push_str("            s=0\n");
     out.push_str("            continue\n");
     out.push_str("        fi\n");
-    out.push_str("        if (( after_double_dash )); then\n");
+    out.push_str("        if (( d )); then\n");
     out.push_str("            continue\n");
     out.push_str("        fi\n");
-    out.push_str("        if [[ \"$tok\" == \"--\" ]]; then\n");
-    out.push_str("            after_double_dash=1\n");
+    out.push_str("        if [[ \"$k\" == \"--\" ]]; then\n");
+    out.push_str("            d=1\n");
     out.push_str("            continue\n");
     out.push_str("        fi\n");
-    out.push_str("        case \"$path:$tok\" in\n");
+    out.push_str("        case \"$p:$k\" in\n");
     for node in &nodes {
         let parent = join_path(&node.path);
         for child in node.command.subcommands {
@@ -319,38 +353,37 @@ fn render_zsh(spec: &Command) -> String {
             child_path.push(child.name);
             let key = format!("{parent}:{}", child.name);
             out.push_str(&format!(
-                "            {}) path={} ;;\n",
+                "            {}) p={} ;;\n",
                 zsh_pattern(&key),
                 bash_single_quote(&join_path(&child_path))
             ));
         }
         for token in value_option_tokens(node.command) {
             let key = format!("{parent}:{token}");
-            out.push_str(&format!(
-                "            {}) skip_next=1 ;;\n",
-                zsh_pattern(&key)
-            ));
+            out.push_str(&format!("            {}) s=1 ;;\n", zsh_pattern(&key)));
         }
     }
     out.push_str("            (*) ;;\n");
     out.push_str("        esac\n");
     out.push_str("    done\n");
-    out.push_str("    local -a candidates=()\n");
-    out.push_str("    case \"$path\" in\n");
-    for node in &nodes {
-        let key = zsh_pattern(&join_path(&node.path));
-        let options = option_tokens(node.command).join(" ");
-        let subcommands = subcommand_names(node.command).join(" ");
+    out.push_str("    local -a c=()\n");
+    out.push_str("    case \"$p\" in\n");
+    for (paths, options, subcommands) in candidate_groups(&nodes) {
+        let key = paths
+            .iter()
+            .map(|path| zsh_pattern(path))
+            .collect::<Vec<_>>()
+            .join("|");
         out.push_str(&format!(
-            "        {key}) if [[ \"$cur\" == -* ]]; then candidates=({options}); else candidates=({subcommands}); fi ;;\n"
+            "        {key}) if [[ \"$w\" == -* ]]; then c=({options}); else c=({subcommands}); fi ;;\n"
         ));
     }
     out.push_str("    esac\n");
-    out.push_str("    if (( skip_next || after_double_dash )); then\n");
-    out.push_str("        candidates=()\n");
+    out.push_str("    if (( s || d )); then\n");
+    out.push_str("        c=()\n");
     out.push_str("    fi\n");
-    out.push_str("    if (( ${#candidates[@]} )); then\n");
-    out.push_str("        compadd -- \"${candidates[@]}\"\n");
+    out.push_str("    if (( ${#c[@]} )); then\n");
+    out.push_str("        compadd -- \"${c[@]}\"\n");
     out.push_str("    fi\n");
     out.push_str("}\n");
     out.push_str("if (( ${+functions[compdef]} )); then\n");
@@ -376,34 +409,31 @@ fn render_fish(spec: &Command) -> String {
     // options consume the next token, `--opt=value` consumes nothing,
     // and after `--` nothing transitions. It also reports false while an
     // option value is being completed or after `--`.
-    let helper = format!("__{}_completion_path_is", &function_name(spec.name)[1..]);
-    let mut out = format!(
-        "# {} fish completion. Generated from the static command spec; names only.\n",
-        spec.name
-    );
+    let helper = format!("__{}_path_is", &function_name(spec.name)[1..]);
+    let mut out = String::new();
     out.push_str(&format!("function {helper}\n"));
-    out.push_str("    set -l tokens (commandline -opc)\n");
-    out.push_str("    set -l current_token (commandline --current-token)\n");
-    out.push_str("    set -l last_index (count $tokens)\n");
-    out.push_str("    if test $last_index -gt 1\n");
-    out.push_str("        if test \"$tokens[$last_index]\" = \"$current_token\"\n");
-    out.push_str("            set last_index (math $last_index - 1)\n");
+    out.push_str("    set -l t (commandline -opc)\n");
+    out.push_str("    set -l u (commandline --current-token)\n");
+    out.push_str("    set -l n (count $t)\n");
+    out.push_str("    if test $n -gt 1\n");
+    out.push_str("        if test \"$t[$n]\" = \"$u\"\n");
+    out.push_str("            set n (math $n - 1)\n");
     out.push_str("        end\n");
     out.push_str("    end\n");
-    out.push_str("    set -l path \"\"\n");
-    out.push_str("    set -l skip_next 0\n");
-    out.push_str("    set -l after_double_dash 0\n");
+    out.push_str("    set -l p \"\"\n");
+    out.push_str("    set -l s 0\n");
+    out.push_str("    set -l d 0\n");
     out.push_str("    set -l i 2\n");
-    out.push_str("    while test $i -le $last_index\n");
-    out.push_str("        set -l tok $tokens[$i]\n");
-    out.push_str("        if test $skip_next -eq 1\n");
-    out.push_str("            set skip_next 0\n");
-    out.push_str("        else if test $after_double_dash -eq 1\n");
+    out.push_str("    while test $i -le $n\n");
+    out.push_str("        set -l k $t[$i]\n");
+    out.push_str("        if test $s -eq 1\n");
+    out.push_str("            set s 0\n");
+    out.push_str("        else if test $d -eq 1\n");
     out.push_str("            true\n");
-    out.push_str("        else if test \"$tok\" = \"--\"\n");
-    out.push_str("            set after_double_dash 1\n");
+    out.push_str("        else if test \"$k\" = \"--\"\n");
+    out.push_str("            set d 1\n");
     out.push_str("        else\n");
-    out.push_str("            switch \"$path:$tok\"\n");
+    out.push_str("            switch \"$p:$k\"\n");
     for node in &nodes {
         let parent = join_path(&node.path);
         for child in node.command.subcommands {
@@ -411,7 +441,7 @@ fn render_fish(spec: &Command) -> String {
             child_path.push(child.name);
             let key = format!("{parent}:{}", child.name);
             out.push_str(&format!(
-                "                case {}\n                    set path {}\n",
+                "                case {}\n                    set p {}\n",
                 fish_single_quote(&key),
                 fish_single_quote(&join_path(&child_path))
             ));
@@ -419,7 +449,7 @@ fn render_fish(spec: &Command) -> String {
         for token in value_option_tokens(node.command) {
             let key = format!("{parent}:{token}");
             out.push_str(&format!(
-                "                case {}\n                    set skip_next 1\n",
+                "                case {}\n                    set s 1\n",
                 fish_single_quote(&key)
             ));
         }
@@ -430,13 +460,13 @@ fn render_fish(spec: &Command) -> String {
     out.push_str("        end\n");
     out.push_str("        set i (math $i + 1)\n");
     out.push_str("    end\n");
-    out.push_str("    if test $skip_next -eq 1\n");
+    out.push_str("    if test $s -eq 1\n");
     out.push_str("        return 1\n");
     out.push_str("    end\n");
-    out.push_str("    if test $after_double_dash -eq 1\n");
+    out.push_str("    if test $d -eq 1\n");
     out.push_str("        return 1\n");
     out.push_str("    end\n");
-    out.push_str("    test \"$path\" = \"$argv[1]\"\n");
+    out.push_str("    test \"$p\" = \"$argv[1]\"\n");
     out.push_str("end\n");
     for node in &nodes {
         let children = subcommand_names(node.command);
@@ -472,37 +502,34 @@ fn render_fish(spec: &Command) -> String {
 fn render_powershell(spec: &Command) -> String {
     let nodes = collect_nodes(spec);
     let bin = powershell_single_quote(spec.name);
-    let mut out = format!(
-        "# {} PowerShell completion. Generated from the static command spec; names only.\n",
-        spec.name
-    );
+    let mut out = String::new();
     out.push_str(&format!(
         "Register-ArgumentCompleter -CommandName {bin} -ScriptBlock {{\n"
     ));
-    out.push_str("    param($wordToComplete, $commandAst, $cursorPosition)\n");
-    out.push_str("    if ($null -eq $wordToComplete) { $wordToComplete = '' }\n");
-    out.push_str("    $path = ''\n");
-    out.push_str("    $skipNext = $false\n");
-    out.push_str("    $afterDoubleDash = $false\n");
+    out.push_str("    param($w, $a, $z)\n");
+    out.push_str("    if ($null -eq $w) { $w = '' }\n");
+    out.push_str("    $p = ''\n");
+    out.push_str("    $s = $false\n");
+    out.push_str("    $d = $false\n");
     // Walk prior command elements (same walk as bash): a known
     // separate-form value option consumes the next element as its value,
     // `--opt=value` is one element and consumes nothing, and after `--`
     // nothing transitions.
-    out.push_str("    $elements = @($commandAst.CommandElements)\n");
-    out.push_str("    for ($i = 1; $i -lt $elements.Count - 1; $i++) {\n");
-    out.push_str("        $tok = $elements[$i].Text\n");
-    out.push_str("        if ($skipNext) {\n");
-    out.push_str("            $skipNext = $false\n");
+    out.push_str("    $e = @($a.CommandElements)\n");
+    out.push_str("    for ($i = 1; $i -lt $e.Count - 1; $i++) {\n");
+    out.push_str("        $k = $e[$i].Text\n");
+    out.push_str("        if ($s) {\n");
+    out.push_str("            $s = $false\n");
     out.push_str("            continue\n");
     out.push_str("        }\n");
-    out.push_str("        if ($afterDoubleDash) {\n");
+    out.push_str("        if ($d) {\n");
     out.push_str("            continue\n");
     out.push_str("        }\n");
-    out.push_str("        if ($tok -eq '--') {\n");
-    out.push_str("            $afterDoubleDash = $true\n");
+    out.push_str("        if ($k -eq '--') {\n");
+    out.push_str("            $d = $true\n");
     out.push_str("            continue\n");
     out.push_str("        }\n");
-    out.push_str("        switch -CaseSensitive ($path + ':' + $tok) {\n");
+    out.push_str("        switch -CaseSensitive ($p + ':' + $k) {\n");
     for node in &nodes {
         let parent = join_path(&node.path);
         for child in node.command.subcommands {
@@ -510,7 +537,7 @@ fn render_powershell(spec: &Command) -> String {
             child_path.push(child.name);
             let key = format!("{parent}:{}", child.name);
             out.push_str(&format!(
-                "            {} {{ $path = {} }}\n",
+                "            {} {{ $p = {} }}\n",
                 powershell_single_quote(&key),
                 powershell_single_quote(&join_path(&child_path))
             ));
@@ -518,7 +545,7 @@ fn render_powershell(spec: &Command) -> String {
         for token in value_option_tokens(node.command) {
             let key = format!("{parent}:{token}");
             out.push_str(&format!(
-                "            {} {{ $skipNext = $true }}\n",
+                "            {} {{ $s = $true }}\n",
                 powershell_single_quote(&key)
             ));
         }
@@ -526,35 +553,37 @@ fn render_powershell(spec: &Command) -> String {
     out.push_str("            default { }\n");
     out.push_str("        }\n");
     out.push_str("    }\n");
-    out.push_str("    $candidates = @()\n");
-    out.push_str("    switch -CaseSensitive $path {\n");
-    for node in &nodes {
-        let key = powershell_single_quote(&join_path(&node.path));
-        let options = option_tokens(node.command)
+    out.push_str("    $c = @()\n");
+    out.push_str("    switch -CaseSensitive $p {\n");
+    for (paths, options_text, subcommands_text) in candidate_groups(&nodes) {
+        let key = paths
             .iter()
-            .map(|token| powershell_single_quote(token))
+            .map(|path| powershell_single_quote(path))
             .collect::<Vec<_>>()
             .join(", ");
-        let subcommands = subcommand_names(node.command)
-            .iter()
-            .map(|name| powershell_single_quote(name))
+        let options = options_text
+            .split(' ')
+            .filter(|token| !token.is_empty())
+            .map(powershell_single_quote)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let subcommands = subcommands_text
+            .split(' ')
+            .filter(|name| !name.is_empty())
+            .map(powershell_single_quote)
             .collect::<Vec<_>>()
             .join(", ");
         out.push_str(&format!(
-            "        {key} {{\n            if ($wordToComplete.StartsWith('-')) {{\n                $candidates = @({options})\n            }} else {{\n                $candidates = @({subcommands})\n            }}\n        }}\n"
+            "        {key} {{\n            if ($w.StartsWith('-')) {{\n                $c = @({options})\n            }} else {{\n                $c = @({subcommands})\n            }}\n        }}\n"
         ));
     }
     out.push_str("    }\n");
-    out.push_str("    if ($skipNext -or $afterDoubleDash) {\n");
-    out.push_str("        $candidates = @()\n");
+    out.push_str("    if ($s -or $d) {\n");
+    out.push_str("        $c = @()\n");
     out.push_str("    }\n");
-    out.push_str("    foreach ($candidate in $candidates) {\n");
-    out.push_str(
-        "        if ($candidate.StartsWith($wordToComplete, [System.StringComparison]::Ordinal)) {\n",
-    );
-    out.push_str(
-        "            [System.Management.Automation.CompletionResult]::new($candidate, $candidate, 'ParameterValue', $candidate)\n",
-    );
+    out.push_str("    foreach ($x in $c) {\n");
+    out.push_str("        if ($x.StartsWith($w, [System.StringComparison]::Ordinal)) {\n");
+    out.push_str("            [System.Management.Automation.CompletionResult]::new($x, $x)\n");
     out.push_str("        }\n");
     out.push_str("    }\n");
     out.push_str("}\n");
@@ -616,12 +645,9 @@ fn nushell_positional_parameter(positional: &crate::PositionalSpec) -> String {
 
 fn render_nushell(spec: &Command) -> String {
     let nodes = collect_nodes(spec);
-    let mut out = format!(
-        "# {} Nushell completion. Generated from the static command spec; names only.\n",
-        spec.name
-    );
+    let mut out = String::new();
     out.push_str(&format!(
-        "# Load with `use <this-file> *` (name the file something other than `{}`), by saving it into an autoload directory, or with `source <this-file>`.\n",
+        "# Load with `use <this-file> *` or `source <this-file>`; do not name it `{}`.\n",
         spec.name
     ));
     for node in &nodes {

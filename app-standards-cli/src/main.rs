@@ -32,7 +32,7 @@ use std::io::{self, Write as _};
 use std::path::Path;
 use std::process::ExitCode;
 
-use app_standards_command::{Outcome, parse, render_help};
+use app_standards_command::{Outcome, parse};
 use app_standards_themes::{
     Theme, builtin_themes, check_builtin_generated_parity, generate_css, generate_picker_json,
     generate_prepaint_js,
@@ -88,14 +88,23 @@ fn completions(shell: &str) -> u8 {
         "nushell" | "nu" => include_str!(concat!(env!("OUT_DIR"), "/app-standards-completions.nu")),
         _ => {
             eprintln!("error: unknown shell '{}'", sanitize(shell));
-            eprint!(
-                "{}",
-                render_help(&spec::SPEC, &["completions"]).unwrap_or_default()
-            );
+            eprint!("{}", help_text_for(&["completions"]));
             return 2;
         }
     };
     print_stdout(script)
+}
+
+/// Renders one node's help by running the parser's own `--help` outcome
+/// for `path`, so the binary links a single help-rendering path instead
+/// of also linking the standalone `render_help` entry point.
+pub(crate) fn help_text_for(path: &[&str]) -> String {
+    let mut args: Vec<OsString> = path.iter().map(OsString::from).collect();
+    args.push(OsString::from("--help"));
+    match parse(&spec::SPEC, &args) {
+        Ok(Outcome::Help(help)) => help.render(),
+        _ => String::new(),
+    }
 }
 
 pub(crate) fn print_stdout(text: &str) -> u8 {

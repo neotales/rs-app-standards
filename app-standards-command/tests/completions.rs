@@ -180,19 +180,20 @@ fn hostile_specs_are_rejected_without_output() {
 #[test]
 fn bash_structure_for_nested_spec() {
     let script = render(&SPEC, Shell::Bash).expect("valid");
-    assert!(script.starts_with("# mini bash completion."));
+    assert!(script.starts_with("_mini() {"));
     assert!(script.contains("complete -F _mini mini"));
-    assert!(script.contains("':themes') path='themes'"));
-    assert!(script.contains("'themes:check') path='themes check'"));
-    assert!(script.contains("candidates='list check css'"));
+    assert!(script.contains("':themes') p='themes'"));
+    assert!(script.contains("'themes:check') p='themes check'"));
+    assert!(script.contains("c='list check css'"));
+    assert!(script.contains("c='--limit -n --offset --verbose -v --tag --output -o -h --help'"));
+    // Nodes with identical candidate sets share one grouped arm.
     assert!(
-        script
-            .contains("candidates='--limit -n --offset --verbose -v --tag --output -o -h --help'")
+        script.contains("'check'|'echo'|'themes list'|'themes check'|'themes css'|'completions')")
     );
     // Known separate-form value options consume the next word.
-    assert!(script.contains("':--config') skip_next=1"));
-    assert!(script.contains("'themes:--policy') skip_next=1"));
-    assert!(script.contains("if (( skip_next || after_double_dash ))"));
+    assert!(script.contains("':--config') s=1"));
+    assert!(script.contains("'themes:--policy') s=1"));
+    assert!(script.contains("if (( s || d ))"));
 }
 
 #[test]
@@ -200,11 +201,11 @@ fn zsh_structure_for_nested_spec() {
     let script = render(&SPEC, Shell::Zsh).expect("valid");
     assert!(script.starts_with("#compdef mini\n"));
     assert!(script.contains("compdef _mini mini"));
-    assert!(script.contains("'themes:check') path='themes check'"));
-    assert!(script.contains("candidates=(list check css)"));
-    assert!(script.contains("':--config') skip_next=1"));
-    assert!(script.contains("'themes:--policy') skip_next=1"));
-    assert!(script.contains("if (( skip_next || after_double_dash ))"));
+    assert!(script.contains("'themes:check') p='themes check'"));
+    assert!(script.contains("c=(list check css)"));
+    assert!(script.contains("':--config') s=1"));
+    assert!(script.contains("'themes:--policy') s=1"));
+    assert!(script.contains("if (( s || d ))"));
 }
 
 #[test]
@@ -212,15 +213,15 @@ fn fish_structure_for_nested_spec() {
     let script = render(&SPEC, Shell::Fish).expect("valid");
     // A generated walker helper, not fish's token-scanning builtins: the
     // builtins would register option values as subcommands.
-    assert!(script.contains("function __mini_completion_path_is"));
+    assert!(script.contains("function __mini_path_is"));
     assert!(!script.contains("__fish_seen_subcommand_from"));
     assert!(!script.contains("__fish_use_subcommand"));
     assert!(script.contains("(commandline -opc)"));
     assert!(script.contains("(commandline --current-token)"));
-    assert!(script.contains("set after_double_dash 1"));
+    assert!(script.contains("set d 1"));
     assert!(script.contains("case ':--config'"));
     assert!(script.contains("case 'themes:--policy'"));
-    assert!(script.contains("set skip_next 1"));
+    assert!(script.contains("set s 1"));
     assert!(script.contains("-a 'themes'"));
     assert!(script.contains("-a 'check'"));
     assert!(script.contains("-l limit -s n -r"));
@@ -232,13 +233,13 @@ fn fish_structure_for_nested_spec() {
 fn powershell_structure_for_nested_spec() {
     let script = render(&SPEC, Shell::PowerShell).expect("valid");
     assert!(script.contains("Register-ArgumentCompleter -CommandName 'mini'"));
-    assert!(script.contains("':themes' { $path = 'themes' }"));
-    assert!(script.contains("'themes:check' { $path = 'themes check' }"));
-    assert!(script.contains("$candidates = @('list', 'check', 'css')"));
+    assert!(script.contains("':themes' { $p = 'themes' }"));
+    assert!(script.contains("'themes:check' { $p = 'themes check' }"));
+    assert!(script.contains("$c = @('list', 'check', 'css')"));
     assert!(script.contains("[System.StringComparison]::Ordinal"));
-    assert!(script.contains("':--config' { $skipNext = $true }"));
-    assert!(script.contains("'themes:--policy' { $skipNext = $true }"));
-    assert!(script.contains("if ($skipNext -or $afterDoubleDash)"));
+    assert!(script.contains("':--config' { $s = $true }"));
+    assert!(script.contains("'themes:--policy' { $s = $true }"));
+    assert!(script.contains("if ($s -or $d)"));
 }
 
 fn extern_block<'a>(script: &'a str, command: &str) -> &'a str {
@@ -252,7 +253,7 @@ fn extern_block<'a>(script: &'a str, command: &str) -> &'a str {
 #[test]
 fn nushell_extern_signatures_for_nested_spec() {
     let script = render(&SPEC, Shell::Nushell).expect("valid");
-    assert!(script.starts_with("# mini Nushell completion."));
+    assert!(script.starts_with("# Load with `use <this-file> *`"));
     assert!(script.contains("`use <this-file> *`"));
 
     // Root and branch nodes carry only their own options; subcommands are
