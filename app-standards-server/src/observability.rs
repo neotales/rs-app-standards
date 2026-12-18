@@ -323,6 +323,15 @@ pub struct ObservabilityLimits {
     pub max_subscribers: usize,
 }
 
+/// Persisted-metrics availability in the status payload. Counts live in
+/// the metrics payload itself (`/api/observability/metrics`); status only
+/// reports whether the store is attached, so it stays a cheap sync read.
+#[derive(Debug, Clone, Serialize)]
+pub struct MetricsStatus {
+    /// Whether an opened metrics store is attached to this process.
+    pub enabled: bool,
+}
+
 /// Status payload for `GET /api/observability/status`.
 #[derive(Debug, Clone, Serialize)]
 pub struct ObservabilityStatus {
@@ -338,6 +347,8 @@ pub struct ObservabilityStatus {
     pub subscribers: usize,
     /// Fixed caps.
     pub limits: ObservabilityLimits,
+    /// Persisted-metrics availability (see [`MetricsStatus`]).
+    pub metrics: MetricsStatus,
 }
 
 /// What a stream client is sent on (re)connect: hello state, an optional
@@ -958,8 +969,10 @@ impl ObservabilityState {
         }
     }
 
-    /// The status payload (enabled servers only).
-    pub fn status(&self) -> ObservabilityStatus {
+    /// The status payload (enabled servers only). `metrics_enabled` reports
+    /// whether a persisted metrics store is attached (see
+    /// [`crate::metrics`]); counts come from the metrics route itself.
+    pub fn status(&self, metrics_enabled: bool) -> ObservabilityStatus {
         let ring = self.ring.lock().unwrap();
         ObservabilityStatus {
             enabled: true,
@@ -972,6 +985,9 @@ impl ObservabilityState {
                 ring_bytes: RING_MAX_BYTES,
                 ring_max_age_secs: RING_MAX_AGE_SECS,
                 max_subscribers: MAX_SUBSCRIBERS,
+            },
+            metrics: MetricsStatus {
+                enabled: metrics_enabled,
             },
         }
     }
@@ -1051,7 +1067,7 @@ fn obs_disabled(trace: Option<&str>) -> HttpResponse<Body> {
 /// Resolves the enabled observability state, or the `503 obs_disabled`
 /// refusal. Checked after Host (and Origin, for mutations) so disabled
 /// servers fail closed without minting anything.
-fn require_enabled(
+pub(crate) fn require_enabled(
     state: &ServiceState,
     trace: Option<&str>,
 ) -> Result<Arc<ObservabilityState>, HttpResponse<Body>> {
@@ -1061,7 +1077,7 @@ fn require_enabled(
     }
 }
 
-fn check_host(
+pub(crate) fn check_host(
     state: &ServiceState,
     headers: &HeaderMap,
     trace: Option<&str>,
@@ -1087,7 +1103,7 @@ fn check_origin_required(
 }
 
 /// Reads must carry a valid Origin when they carry one at all.
-fn check_origin_if_present(
+pub(crate) fn check_origin_if_present(
     state: &ServiceState,
     headers: &HeaderMap,
     trace: Option<&str>,
@@ -1101,7 +1117,7 @@ fn check_origin_if_present(
 }
 
 /// The server-issued session check every route except minting requires.
-fn check_session(
+pub(crate) fn check_session(
     obs: &ObservabilityState,
     headers: &HeaderMap,
     trace: Option<&str>,
@@ -1172,7 +1188,11 @@ fn validate_body(body: &[u8], known: &[&str]) -> Result<ParsedBody, InvalidReque
     Ok(ParsedBody { pairs })
 }
 
-fn json_success(trace_id: &Option<String>, value: Value, status: StatusCode) -> HttpResponse<Body> {
+pub(crate) fn json_success(
+    trace_id: &Option<String>,
+    value: Value,
+    status: StatusCode,
+) -> HttpResponse<Body> {
     let mut response = Json(value).with_status(status);
     if let Some(trace_id) = trace_id {
         response = response.with_header(TRACE_ID_HEADER, trace_id.clone());
@@ -1302,7 +1322,8 @@ pub async fn status_handler(state: Arc<ServiceState>, request: AxumRequest) -> H
     if let Err(errors) = parse_after_query(request.uri().query(), false) {
         return invalid_query_response(trace, &errors);
     }
-    let value = serde_json::to_value(obs.status()).unwrap_or(Value::Null);
+    let value = serde_json::to_value(obs.status(crate::metrics::metrics_enabled(&state)))
+        .unwrap_or(Value::Null);
     json_success(&trace_id, value, StatusCode::OK)
 }
 

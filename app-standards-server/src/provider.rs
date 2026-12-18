@@ -269,6 +269,8 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
         trace_id,
     } = run;
     let config = state.config.clone();
+    state.ensure_metrics_flush_task();
+    let turn_started = Instant::now();
     // Sanitized lifecycle event for the opt-in log tail: static message and
     // outcome code only — never the prompt, ids, or provider detail.
     state.emit_log(
@@ -323,6 +325,10 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
 
     macro_rules! fail_turn {
         ($child:expr, $code:literal) => {{
+            state.record_chat_turn_terminal(
+                $code,
+                turn_started.elapsed().as_secs_f64() * 1_000.0,
+            );
             state.emit_log(
                 crate::observability::LogLevel::Warn,
                 "app_standards_server::provider",
@@ -432,6 +438,10 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
                 if !send_event!("delta", json!({"text": text})) {
                     // Client disconnected: kill the provider, mark cancelled
                     // via the guard drop, and stop. No error event is sent.
+                    state.record_chat_turn_terminal(
+                        "cancelled",
+                        turn_started.elapsed().as_secs_f64() * 1_000.0,
+                    );
                     state.emit_log(
                         crate::observability::LogLevel::Warn,
                         "app_standards_server::provider",
@@ -471,6 +481,7 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
     stderr_task.abort();
     match status {
         Some(s) if s.success() && (saw_text || saw_finish) => {
+            state.record_chat_turn_terminal("ok", turn_started.elapsed().as_secs_f64() * 1_000.0);
             state.emit_log(
                 crate::observability::LogLevel::Info,
                 "app_standards_server::provider",
@@ -497,6 +508,10 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
                 .await;
         }
         Some(s) if s.success() => {
+            state.record_chat_turn_terminal(
+                "malformed_provider_output",
+                turn_started.elapsed().as_secs_f64() * 1_000.0,
+            );
             state.emit_log(
                 crate::observability::LogLevel::Warn,
                 "app_standards_server::provider",
@@ -511,6 +526,10 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
             );
         }
         _ => {
+            state.record_chat_turn_terminal(
+                "provider_error",
+                turn_started.elapsed().as_secs_f64() * 1_000.0,
+            );
             state.emit_log(
                 crate::observability::LogLevel::Error,
                 "app_standards_server::provider",

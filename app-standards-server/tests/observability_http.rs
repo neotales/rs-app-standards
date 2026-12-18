@@ -73,6 +73,7 @@ fn setup(obs_enabled: bool) -> TestSetup {
         conversation_ttl: Duration::from_secs(3_600),
         obs_enabled,
         obs_capture_level: CaptureLevel::Info,
+        metrics: None,
     };
     let state = ServiceState::new(config.clone());
     let app = build_app(config, Arc::clone(&state));

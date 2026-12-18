@@ -9,14 +9,20 @@
 //!
 //! Optionally (operator env only) streams bounded, sanitized,
 //! server-generated application log events over SSE under
-//! `/api/observability/*` — see [`crate::observability`].
+//! `/api/observability/*` — see [`crate::observability`] — and, behind a
+//! second operator gate with an explicit database path, persists bounded
+//! application metrics to a local SQLite sample store served at
+//! `/api/observability/metrics` — see [`crate::metrics`].
 //!
 //! Built directly on the published `laravel-rust` 0.4.0 with default
-//! features disabled. No database, no SQLx, no sibling Vaelx adapters.
+//! features disabled. No SQLx and no sibling Vaelx adapters anywhere; the
+//! only database is the opt-in metrics store, on the published
+//! `neotales-dbapi`/`neotales-migration` 0.1.x foundation crates.
 
 pub mod api;
 pub mod config;
 pub mod handlers;
+pub mod metrics;
 pub mod observability;
 pub mod provider;
 pub mod security;

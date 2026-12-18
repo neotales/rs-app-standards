@@ -125,6 +125,8 @@ pub struct ServiceState {
     conversations: Mutex<HashMap<String, Arc<Conversation>>>,
     active_turns: Mutex<usize>,
     observability: Option<Arc<crate::observability::ObservabilityState>>,
+    metrics: Mutex<Option<Arc<crate::metrics::MetricsStore>>>,
+    metrics_flush_spawned: std::sync::atomic::AtomicBool,
 }
 
 /// Why a fresh turn could not be admitted.
@@ -165,6 +167,8 @@ impl ServiceState {
             conversations: Mutex::new(HashMap::new()),
             active_turns: Mutex::new(0),
             observability,
+            metrics: Mutex::new(None),
+            metrics_flush_spawned: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -193,6 +197,97 @@ impl ServiceState {
             .into_iter()
             .collect();
         obs.emit(level, target, message, &fields, trace_id);
+    }
+
+    /// Attaches an opened metrics store (opening is async and happens in
+    /// `main`/tests before serving). Returns `false` when a store is
+    /// already attached — the first store wins; a second open was the
+    /// caller's mistake, not a silent swap.
+    pub fn attach_metrics(&self, store: Arc<crate::metrics::MetricsStore>) -> bool {
+        let mut slot = self.metrics.lock().unwrap();
+        if slot.is_some() {
+            return false;
+        }
+        *slot = Some(store);
+        true
+    }
+
+    /// The attached metrics store, when metrics are enabled and opened.
+    pub fn metrics(&self) -> Option<Arc<crate::metrics::MetricsStore>> {
+        self.metrics.lock().unwrap().clone()
+    }
+
+    /// Records one admitted fresh chat turn: the `chat.turns` counter with
+    /// `outcome=admitted`, plus the active-turns gauge sampled just after
+    /// admission (the count already includes this turn). No-op when
+    /// metrics are disabled. Admission happens before the provider runs,
+    /// so an admitted turn whose provider then fails is counted here
+    /// *and* under its terminal outcome — completions are the terminal
+    /// outcomes, admissions are intent.
+    pub fn record_chat_turn_admitted(&self) {
+        let Some(store) = self.metrics() else {
+            return;
+        };
+        store.record_counter("chat.turns", &[("outcome", "admitted")], 1.0);
+        store.record_gauge("chat.active_turns", &[], self.active_turn_count() as f64);
+    }
+
+    /// Records one replayed duplicate turn (no provider run, no duration).
+    pub fn record_chat_turn_replayed(&self) {
+        if let Some(store) = self.metrics() {
+            store.record_counter("chat.turns.replayed", &[], 1.0);
+        }
+    }
+
+    /// Records one terminal chat outcome with its provider-run duration in
+    /// milliseconds: the `chat.turns` counter and the `chat.turn.duration`
+    /// histogram, both with `outcome=<stable code>`, plus the active-turns
+    /// gauge sampled before the turn guard is dropped. Called exactly
+    /// once per fresh turn by the producer's terminal paths. `outcome`
+    /// must be a stable terminal code (`ok`, `timeout`, …); anything else
+    /// is dropped by the recorder's allowlist and counted there.
+    pub fn record_chat_turn_terminal(&self, outcome: &str, duration_ms: f64) {
+        let Some(store) = self.metrics() else {
+            return;
+        };
+        store.record_counter("chat.turns", &[("outcome", outcome)], 1.0);
+        store.record_histogram("chat.turn.duration", &[("outcome", outcome)], duration_ms);
+        store.record_gauge("chat.active_turns", &[], self.active_turn_count() as f64);
+    }
+
+    /// Spawns the background metrics flush loop the first time it is
+    /// called with a store attached (idempotent; no-op when metrics are
+    /// disabled or no tokio runtime is current). The loop holds only a
+    /// weak reference, so it exits once the state is dropped. Metrics
+    /// reads also flush, so this loop is a persistence backstop for
+    /// operators who never open the metrics page.
+    pub fn ensure_metrics_flush_task(self: &Arc<Self>) {
+        if self.metrics().is_none() {
+            return;
+        }
+        if tokio::runtime::Handle::try_current().is_err() {
+            return;
+        }
+        if self
+            .metrics_flush_spawned
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            return;
+        }
+        let weak = Arc::downgrade(self);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(crate::metrics::FLUSH_INTERVAL_SECS)).await;
+                let Some(state) = weak.upgrade() else {
+                    break;
+                };
+                let Some(store) = state.metrics() else {
+                    break;
+                };
+                store.sample_gauges(&state);
+                let _ = store.flush().await;
+            }
+        });
     }
 
     /// Looks up a conversation by browser id, enforcing the idle TTL on
@@ -417,6 +512,7 @@ mod tests {
             conversation_ttl: ttl,
             obs_enabled: false,
             obs_capture_level: crate::observability::CaptureLevel::Info,
+            metrics: None,
         })
     }
 

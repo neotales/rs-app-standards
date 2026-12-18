@@ -95,6 +95,19 @@ pub enum ProviderKind {
     },
 }
 
+/// Opt-in persisted application metrics configuration (see
+/// [`crate::metrics`]). Constructed only from the operator environment in
+/// `main` (or directly by tests, which may use `:memory:`): the browser can
+/// never choose the database path. `main` requires an explicit absolute path
+/// outside the served UI tree and requires log streaming to also be enabled
+/// (metrics ride the observability session guards).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MetricsConfig {
+    /// SQLite database file path (created when absent; its parent directory
+    /// must already exist). Never logged or returned to the browser.
+    pub db_path: PathBuf,
+}
+
 /// Complete server configuration, built from the operator environment in
 /// `main` or directly by tests. Never populated from request data.
 #[derive(Debug, Clone)]
@@ -122,6 +135,13 @@ pub struct ChatConfig {
     /// any client-side viewer filter; changeable at runtime through the
     /// session-guarded level route).
     pub obs_capture_level: crate::observability::CaptureLevel,
+    /// Opt-in persisted metrics (`/api/observability/metrics`). `None` (the
+    /// default) means the metrics route answers `503 metrics_disabled` (or
+    /// `503 obs_disabled` when observability itself is off) and no database
+    /// file is touched. Attaching the opened store is separate:
+    /// `ServiceState::new` leaves the slot empty and `main`/tests call
+    /// `attach_metrics` after the async open + migration succeeds.
+    pub metrics: Option<MetricsConfig>,
 }
 
 impl ChatConfig {

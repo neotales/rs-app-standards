@@ -112,6 +112,11 @@ pub fn register_routes(route: &mut Router, state: Arc<ServiceState>) {
         let state = Arc::clone(&obs_state);
         async move { crate::observability::level_handler(state, request).await }
     });
+    let obs_state = Arc::clone(&state);
+    route.get("/api/observability/metrics", move |request: AxumRequest| {
+        let state = Arc::clone(&obs_state);
+        async move { crate::metrics::metrics_handler(state, request).await }
+    });
 
     let static_state = Arc::clone(&state);
     route.get("/", move |request: AxumRequest| {
@@ -259,6 +264,7 @@ async fn chat_turn(state: Arc<ServiceState>, request: AxumRequest) -> HttpRespon
 
     match state.admit_turn(&conversation, &parsed.turn_id, &parsed.text) {
         AdmitOutcome::Replay(events) => {
+            state.record_chat_turn_replayed();
             state.emit_log(
                 crate::observability::LogLevel::Debug,
                 "app_standards_server::provider",
@@ -293,6 +299,7 @@ async fn chat_turn(state: Arc<ServiceState>, request: AxumRequest) -> HttpRespon
             too_many_active_turns(trace)
         }
         AdmitOutcome::Fresh(guard) => {
+            state.record_chat_turn_admitted();
             let trace_for_header = trace_id.clone();
             let conversation_id = conversation.id.clone();
             let turn_id = parsed.turn_id.clone();

@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use app_standards_server::config::{
     AGENT_FILE, CONVERSATION_TTL_SECS, ChatConfig, DEFAULT_PORT, DEFAULT_TURN_TIMEOUT_SECS,
-    MAX_TURN_TIMEOUT_SECS, MIN_TURN_TIMEOUT_SECS, ProviderKind,
+    MAX_TURN_TIMEOUT_SECS, MIN_TURN_TIMEOUT_SECS, MetricsConfig, ProviderKind,
 };
 use app_standards_server::provider::deny_all_effective;
 use app_standards_server::state::ServiceState;
@@ -33,6 +33,8 @@ Configuration (environment, operator-side only):
   APP_STANDARDS_CHAT_TURN_TIMEOUT_SECS  Per-turn deadline seconds (default 120)
   APP_STANDARDS_OBS_ENABLED            Enable local log streaming (default off)
   APP_STANDARDS_OBS_LEVEL              Initial capture level (default info)
+  APP_STANDARDS_OBS_METRICS_ENABLED    Enable persisted metrics (default off; requires OBS_ENABLED)
+  APP_STANDARDS_OBS_METRICS_DB         Metrics SQLite file path (required when metrics on)
 
 The server binds 127.0.0.1 only. See app-standards-server/README.md.
 ";
@@ -67,6 +69,35 @@ fn check_scratch(scratch: &Path, ui_dir: &Path) -> Result<(), String> {
         return Err("scratch directory must not contain the served UI directory".to_owned());
     }
     Ok(())
+}
+
+/// Validates the operator metrics database path: an explicit absolute file
+/// path whose parent directory exists, outside the served UI tree, and not
+/// the filesystem root. The file itself is created by the SQLite open; an
+/// existing directory at the path refuses startup. The path is never echoed
+/// in the returned message.
+fn require_metrics_db(path: &Path, ui_dir: &Path) -> Result<PathBuf, String> {
+    let invalid = || "metrics database configuration is invalid".to_owned();
+    if !path.is_absolute() {
+        return Err(invalid());
+    }
+    let file_name = path.file_name().ok_or_else(invalid)?;
+    if file_name.is_empty() || file_name == ".." {
+        return Err(invalid());
+    }
+    let parent = path.parent().ok_or_else(invalid)?;
+    let canonical_parent = parent.canonicalize().map_err(|_| invalid())?;
+    if !canonical_parent.is_dir() {
+        return Err(invalid());
+    }
+    let resolved = canonical_parent.join(file_name);
+    if resolved == Path::new("/") || resolved.starts_with(ui_dir) {
+        return Err(invalid());
+    }
+    if resolved.exists() && !resolved.is_file() {
+        return Err(invalid());
+    }
+    Ok(resolved)
 }
 
 /// Verifies, through the real CLI, that the seeded `chat` agent resolves to
@@ -261,6 +292,32 @@ fn main() -> ExitCode {
         },
     };
 
+    // Opt-in persisted metrics: a second, separate gate. It requires log
+    // streaming (the session guards are shared) and an explicit operator
+    // database path. Anything else fails closed before serving.
+    let metrics_enabled = match env_var("APP_STANDARDS_OBS_METRICS_ENABLED") {
+        None => false,
+        Some(v) => match v.trim().to_ascii_lowercase().as_str() {
+            "1" | "true" | "on" | "yes" => true,
+            "0" | "false" | "off" | "no" => false,
+            _ => return fail("metrics configuration is invalid"),
+        },
+    };
+    let metrics = if metrics_enabled {
+        if !obs_enabled {
+            return fail("metrics configuration is invalid");
+        }
+        let Some(db_raw) = env_var("APP_STANDARDS_OBS_METRICS_DB") else {
+            return fail("metrics configuration is invalid");
+        };
+        match require_metrics_db(&PathBuf::from(db_raw), &ui_dir) {
+            Ok(db_path) => Some(MetricsConfig { db_path }),
+            Err(e) => return fail(&e),
+        }
+    } else {
+        None
+    };
+
     let config = ChatConfig {
         port,
         ui_dir,
@@ -270,10 +327,39 @@ fn main() -> ExitCode {
         conversation_ttl: Duration::from_secs(CONVERSATION_TTL_SECS),
         obs_enabled,
         obs_capture_level,
+        metrics,
     };
     let state = ServiceState::new(config.clone());
     if obs_enabled && state.observability().is_none() {
         return fail("observability could not be initialised");
+    }
+    if let Some(metrics_config) = &config.metrics {
+        let boot_id = state
+            .observability()
+            .map(|obs| obs.boot_id().to_owned())
+            .unwrap_or_default();
+        // Connect + migrate on a short-lived runtime before serving; the
+        // pool's worker threads outlive it (verified by the reopen test).
+        // Any failure is a startup refusal, never a half-enabled route.
+        let runtime = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => runtime,
+            Err(_) => return fail("metrics database could not be opened"),
+        };
+        let opened = runtime.block_on(app_standards_server::metrics::MetricsStore::open_async(
+            metrics_config.db_path.clone(),
+            boot_id,
+        ));
+        match opened {
+            Ok(store) => {
+                if !state.attach_metrics(store) {
+                    return fail("metrics database could not be opened");
+                }
+            }
+            Err(_) => return fail("metrics database could not be opened"),
+        }
     }
     app_standards_server::build_app_builder(config, state).run()
 }
