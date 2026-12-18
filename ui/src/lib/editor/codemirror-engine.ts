@@ -187,9 +187,14 @@ export class CodemirrorEngine implements EditorHandle {
 	}
 
 	async #init(content: string): Promise<void> {
-		const op = this.#opSeq;
+		// Initialization is not an operation a queued switch can
+		// supersede: switches await `ready` and apply afterwards, so
+		// only destruction (never a queued setDocument/resetDocument)
+		// may stop the mount. Each of those increments #opSeq when it
+		// runs, which previously invalidated this captured token and
+		// left the editor permanently unmounted.
 		const state = await this.#stateFor(this.#path, content);
-		if (!this.#isCurrent(op)) return;
+		if (this.#destroyed) return;
 		this.#view = new EditorView({
 			state,
 			parent: this.#host
@@ -422,8 +427,12 @@ export class CodemirrorEngine implements EditorHandle {
 
 	setDocument(path: string, content: string): Promise<void> {
 		const run = async () => {
-			const op = ++this.#opSeq;
 			await this.ready.catch(() => undefined);
+			// Take the operation token only once initialization has
+			// settled, so switches queued before `ready` apply after
+			// the mount instead of invalidating it. Destruction in
+			// the meantime still wins via #destroyed in #isCurrent.
+			const op = ++this.#opSeq;
 			if (!this.#isCurrent(op) || !this.#view) return;
 			this.#suppress = true;
 			try {
@@ -467,8 +476,8 @@ export class CodemirrorEngine implements EditorHandle {
 
 	resetDocument(path: string, content: string): Promise<void> {
 		const run = async () => {
-			const op = ++this.#opSeq;
 			await this.ready.catch(() => undefined);
+			const op = ++this.#opSeq;
 			if (!this.#isCurrent(op) || !this.#view) return;
 			// Fresh state (and fresh history): undo must not resurrect
 			// discarded edits after a reset.

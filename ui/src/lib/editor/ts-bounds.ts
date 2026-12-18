@@ -53,3 +53,28 @@ export function boundSnapshot(
 	}
 	return bounded;
 }
+
+/**
+ * Cached Monaco models to dispose when reconciling to a fresh
+ * bounded snapshot: sibling-only models (created by a sync, never
+ * activated in the editor) that fell out of the snapshot. Models
+ * that have been the editor's active model are kept — disposing
+ * them would lose their undo stacks — as is the current active
+ * path even when oversized/excluded. Sibling-only models carry no
+ * edits (only the active model is ever edited), so disposing one
+ * loses nothing: it is recreated from the current draft on demand.
+ */
+export function siblingModelsToDispose(
+	cachedPaths: Iterable<string>,
+	boundedPaths: Iterable<string>,
+	visitedPaths: ReadonlySet<string>,
+	activePath: string
+): string[] {
+	const bounded = new Set(boundedPaths);
+	const stale: string[] = [];
+	for (const path of cachedPaths) {
+		if (path === activePath || visitedPaths.has(path) || bounded.has(path)) continue;
+		stale.push(path);
+	}
+	return stale;
+}

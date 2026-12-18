@@ -563,6 +563,11 @@ export function editorPaletteMonacoTheme(palette: EditorPalette): MonacoPaletteT
 			'editorSuggestWidget.foreground': tokens.foreground,
 			'editorSuggestWidget.selectedBackground': tokens.selectionBackground,
 			'editorSuggestWidget.selectedForeground': tokens.foreground,
+			// Selected-row match highlight must also clear 4.5:1 on
+			// the selection background (palette foreground is
+			// validated against it); unselected matches keep the
+			// property role against the widget surface.
+			'editorSuggestWidget.focusHighlightForeground': tokens.foreground,
 			'editorSuggestWidget.highlightForeground': tokens.property,
 			'editorHoverWidget.background': tokens.surface,
 			'editorHoverWidget.foreground': tokens.foreground,

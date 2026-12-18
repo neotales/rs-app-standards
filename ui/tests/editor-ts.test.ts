@@ -10,6 +10,7 @@ import {
 	type TsIntelligenceProvider
 } from '#lib/editor/ts-intelligence.js';
 import { lintTsEditorState, tsHoverTextAt } from '#lib/editor/codemirror-adapter.js';
+import { siblingModelsToDispose } from '#lib/editor/ts-bounds.js';
 
 const SEARCH = `export interface Note { path: string; text: string }
 export function searchFiles(notes: Note[], query: string): string[] {
@@ -106,6 +107,25 @@ note.pa`;
 		expect(Object.keys(capped)).toHaveLength(64);
 		expect(capped['src/sibling69.ts']).toBeUndefined();
 		expect(capped['src/sibling0.ts']).toBeDefined();
+	});
+
+	it('excludes an oversized active file from the intelligence snapshot', () => {
+		const big = 'x'.repeat(MAX_TS_FILE_CHARS + 1);
+		expect(boundSnapshot({ 'src/big.ts': big }, 'src/big.ts')).toEqual({});
+	});
+
+	it('reconciles sibling-only Monaco models without touching visited or active ones', () => {
+		expect(
+			siblingModelsToDispose(['a.ts', 'b.ts', 'c.ts'], ['a.ts'], new Set(['a.ts']), 'a.ts')
+		).toEqual(['b.ts', 'c.ts']);
+		// Visited (previously active) models keep their undo stacks.
+		expect(siblingModelsToDispose(['a.ts', 'b.ts'], [], new Set(['b.ts']), 'a.ts')).toEqual([]);
+		// The active path is protected even when oversized/excluded.
+		expect(siblingModelsToDispose(['active.ts', 'sib.ts'], [], new Set(), 'active.ts')).toEqual([
+			'sib.ts'
+		]);
+		// Bounded siblings are kept.
+		expect(siblingModelsToDispose(['x.ts'], ['x.ts'], new Set(), 'a.ts')).toEqual([]);
 	});
 
 	it('keeps the active file in a >64-file project when reserved', () => {

@@ -21,13 +21,13 @@ vi.mock('../src/lib/editor/ts-intelligence.js', () => ({
 
 const { CodemirrorEngine } = await import('#lib/editor/codemirror-engine.js');
 
-function makeEngine() {
+function makeEngine(path = 'src/main.ts', content = 'const main = 1;\n') {
 	const host = document.createElement('div');
 	document.body.append(host);
 	const engine = new CodemirrorEngine({
 		host,
-		path: 'src/main.ts',
-		content: 'const main = 1;\n',
+		path,
+		content,
 		caretOffset: 0,
 		finePointer: false,
 		callbacks: {
@@ -47,6 +47,28 @@ afterEach(() => {
 });
 
 describe('CodeMirror engine lifecycle races', () => {
+	it('mounts initialization, then applies switches queued before ready', async () => {
+		// JSON init awaits the real schema-service import, so the
+		// switches below are genuinely queued before `ready`.
+		const { host, engine } = makeEngine('config/workspace.json', '{"notebook":"x"}\n');
+		const switching = engine.setDocument('src/main.ts', 'const switched = 1;\n');
+		const resetting = engine.resetDocument('src/lib/search.ts', 'export const reset = 3;\n');
+		await engine.ready;
+		await Promise.all([switching, resetting]);
+		await engine.flush();
+		expect(host.querySelector('.cm-content')?.textContent).toContain('reset');
+		engine.destroy();
+	});
+
+	it('destroy before ready leaves no mounted view and queued work resolves', async () => {
+		const { host, engine } = makeEngine('config/workspace.json', '{"notebook":"x"}\n');
+		const switching = engine.setDocument('src/main.ts', 'const x = 1;\n');
+		engine.destroy();
+		await expect(switching).resolves.toBeUndefined();
+		await engine.ready;
+		expect(host.childNodes).toHaveLength(0);
+	});
+
 	it('disposes a TS provider created by a late import after destroy', async () => {
 		const { host, engine } = makeEngine();
 		// Destroy before the lazy ts-intelligence import resolves.

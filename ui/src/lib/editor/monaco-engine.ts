@@ -28,9 +28,12 @@
  * registry (`theme.ts`), applied by redefining the Monaco theme.
  * Both paths only redefine the theme, so document, caret,
  * selection, focus, and undo survive every switch.
- * Per-path models are cached (text, caret, and undo survive file
- * switches within this engine); `resetDocument` swaps in a fresh
- * model so discarded edits cannot be undone back.
+ * Models for files opened in this engine are cached (text,
+ * caret, and undo survive file switches within this engine);
+ * sibling-only intelligence models are reconciled to the bounded
+ * snapshot on every sync (see `#syncSiblingModels`).
+ * `resetDocument` swaps in a fresh model so discarded edits
+ * cannot be undone back.
  */
 import * as monaco from 'monaco-editor';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
@@ -38,7 +41,7 @@ import JsonWorker from 'monaco-editor/language/json/json.worker?worker';
 import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
 import { bindMonacoValidation, registerMonacoSchemaProviders } from './monaco-adapter.js';
 import { monacoLanguageIdForPath } from './languages.js';
-import { boundSnapshot } from './ts-bounds.js';
+import { boundSnapshot, siblingModelsToDispose } from './ts-bounds.js';
 import { documentUriForPath, schemaFormatForPath } from './schema.js';
 import { editorPaletteMonacoTheme, type EditorPalette } from './theme.js';
 import type { SchemaProviders } from './schema-service.js';
@@ -328,9 +331,15 @@ function applyFollowMonacoTheme(themeName: string): void {
 			'editorSuggestWidget.background': elevated,
 			'editorSuggestWidget.foreground': foreground,
 			'editorSuggestWidget.selectedBackground': selection,
-			// Without an explicit selected foreground Monaco falls
-			// back to a washed-out inheriting colour on the tint.
+			// Without explicit selected/match foregrounds Monaco
+			// falls back to washed-out inheriting colours on the
+			// tint (selected match measured ~1.1:1). The editor
+			// foreground is validated against the tint surfaces it
+			// renders on; the accent text marks matches on
+			// unselected rows against the widget background.
 			'editorSuggestWidget.selectedForeground': foreground,
+			'editorSuggestWidget.focusHighlightForeground': foreground,
+			'editorSuggestWidget.highlightForeground': cursor,
 			'editorHoverWidget.background': elevated,
 			'editorHoverWidget.foreground': foreground,
 			'editorMarkerNavigationError.background': toHexColor(
@@ -375,6 +384,12 @@ export interface MonacoEngineOptions {
 interface ModelEntry {
 	model: monaco.editor.ITextModel;
 	binding: monaco.IDisposable | null;
+	/**
+	 * True once this model has been the editor's active model.
+	 * Visited models are retained (their undo stacks live there);
+	 * sibling-only models are reconciled against each snapshot.
+	 */
+	visited: boolean;
 }
 
 /** Monaco-backed `EditorHandle` with per-path model caching. */
@@ -509,7 +524,15 @@ export class MonacoEngine implements EditorHandle {
 	 * Sibling values refresh on every active-model edit and every
 	 * model request; creating a sibling never fires editor content
 	 * callbacks because only the editor's own model is listened to.
-	 * Bounded like the worker service (64 files, 256 KB each).
+	 * Bounded like the worker service (64 files, 256 KB each), and
+	 * reconciled on every sync: sibling-only models (never the
+	 * editor's active model, hence never edited, hence no undo to
+	 * lose) that fall out of the bounded snapshot are disposed and
+	 * recreated from the current draft on demand. Models that have
+	 * been active are retained for the session so their undo stacks
+	 * survive file switches; an oversized active file is excluded
+	 * from sibling snapshots but always gets a normal model (it is
+	 * the editor's own document and must stay editable).
 	 */
 	#syncSiblingModels(): void {
 		const files = this.#callbacks.getWorkspaceFiles?.();
@@ -529,20 +552,35 @@ export class MonacoEngine implements EditorHandle {
 				monacoLanguageIdForPath(path),
 				monaco.Uri.parse(documentUriForPath(path))
 			);
-			this.#models.set(path, { model, binding: null });
+			this.#models.set(path, { model, binding: null, visited: false });
+		}
+		const visited = new Set(
+			[...this.#models.entries()].filter(([, entry]) => entry.visited).map(([path]) => path)
+		);
+		for (const path of siblingModelsToDispose(
+			this.#models.keys(),
+			Object.keys(bounded),
+			visited,
+			this.#path
+		)) {
+			this.#models.get(path)?.model.dispose();
+			this.#models.delete(path);
 		}
 	}
 
 	async #modelFor(path: string, content: string): Promise<ModelEntry> {
 		this.#syncSiblingModels();
 		const cached = this.#models.get(path);
-		if (cached) return cached;
+		if (cached) {
+			cached.visited = true;
+			return cached;
+		}
 		const model = monaco.editor.createModel(
 			content,
 			monacoLanguageIdForPath(path),
 			monaco.Uri.parse(documentUriForPath(path))
 		);
-		const entry: ModelEntry = { model, binding: null };
+		const entry: ModelEntry = { model, binding: null, visited: true };
 		this.#models.set(path, entry);
 		const format = schemaFormatForPath(path);
 		if (format) {
