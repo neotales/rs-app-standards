@@ -3,8 +3,8 @@
 First web slice of the reference app: a searchable sample workspace with
 editable files and live theme switching, built with SvelteKit as separate
 reloadable views — Workspace (`/`), Logs (`/logs`), Diagnostics
-(`/diagnostics`), Chat (`/chat`), Components (`/components/forms` and
-`/components/lists`), and Appearance (`/appearance`) — linked
+(`/diagnostics`), Chat (`/chat`), Components (`/components/forms`,
+`/components/lists`, and `/components/ai`), and Appearance (`/appearance`) — linked
 from one slim header (a navigation sheet on narrow screens). Editor saves
 and the theme preference stay in the browser's local storage. There is no
 sign-in: the top-right menu is a browser-local profile only.
@@ -45,7 +45,7 @@ on the first 404 instead of retrying.
 
 Static hosting needs an SPA fallback so direct loads and reloads of
 `/logs`, `/diagnostics`, `/chat`, `/components/forms`, `/components/lists`,
-and `/appearance` reach the app (the
+`/components/ai`, and `/appearance` reach the app (the
 build also prerenders each route to a `.html` file). Missing asset files
 and `/api/*` must stay plain 404s, never the HTML shell. The nginx
 equivalent of the tested rules is:
@@ -137,14 +137,18 @@ every build instead of 404ing.
   accent rule; inactive labels are `--vael-text-secondary` at full
   opacity), and the current file row carries a persistent 3px accent
   marker (space reserved on every row) on top of `aria-current`.
-- Component pages (`/components/forms`, `/components/lists`): two
-  bookmarkable working pages grouping the shared shadcn-svelte controls
-  over sample notebook data, so every seasonal theme renders real
-  controls in real states. Both present the shared appearance picker
-  bound to the shell (no separate skin controls and no page-local theme
-  state), so switching theme mid-edit restyles the page with drafts,
-  selection, and scroll intact, and later unified themes flow through
-  the same picker. **Forms** is a coherent editable notebook entry:
+- Component pages (`/components/forms`, `/components/lists`,
+  `/components/ai`): three bookmarkable working pages grouping the
+  shared shadcn-svelte controls over sample notebook data, so every
+  seasonal theme renders real controls in real states. All three present
+  the shared appearance picker bound to the shell (no separate skin
+  controls and no page-local theme state), so switching theme mid-edit
+  restyles the page with drafts, selection, and scroll intact, and later
+  unified themes flow through the same picker. The shared
+  `ComponentPageHeader` carries the sibling navigation between the three
+  pages (the current page marked with `aria-current="page"`), wrapping
+  on narrow screens; the single Components header entry above marks all
+  three pages current and records the closed `components` view outcome. **Forms** is a coherent editable notebook entry:
   labelled title/place inputs, a category select, a textarea, a filing
   radio group, a sharing switch, read-only and disabled reference
   fields, inline validation (with focus moving to the first invalid
@@ -156,9 +160,16 @@ every build instead of 404ing.
   avatar fallbacks and plain status text, a per-row dropdown (view,
   filing change, delete behind a destructive confirmation), a detail
   sheet, an empty state with search/reset actions, and index reset.
-  The single Components header entry (icon-only between `md` and `lg`
+  **AI elements** is a labelled local demo (“Local demo · no model
+  connected”), not live chat: questions are answered on this page only,
+  from the bundled sample files, with streamed answers (Stop keeps the
+  revealed text), cited source lines, follow-up prompts, edit/regenerate,
+  and clear behind confirmation. Prompts and drafts stay in the tab —
+  nothing is sent anywhere, stored, or written to the activity log (the
+  log records only the closed `components` view outcome). The single
+  Components header entry (icon-only between `md` and `lg`
   so the top navigation never overflows at 768px) lands on Forms, and
-  each page links clearly to its sibling.
+  each page links clearly to its siblings.
 - Account menu (top-right, 44px trigger with a 32px portrait): a local
   profile is not an account — there is no sign-in and nothing leaves the
   browser. **Profile** (dialog) edits the display name (applied on Save)
@@ -288,7 +299,7 @@ build time from `../app-standards-themes/src/builtins/generated.css`
 (tabs, select, sheet, dialog, command, input-group, buttons, inputs, tables) are
 real shadcn-svelte nova primitives from the CLI in
 `src/lib/components/ui/` — including radio groups, switches, avatars,
-dropdown menus, and alert dialogs, exercised together on the two
+dropdown menus, and alert dialogs, exercised together on the three
 component pages. The appearance picker (`ThemePicker.svelte`) is
 built on the Dialog + Command primitives; keyboard users can search,
 arrow through the list, and confirm with Enter, while Esc closes without
@@ -385,6 +396,7 @@ reported as `data-vael-skin` on the shell and on `<html>`):
 | `component-delete-dialog`     | Destructive entry-deletion confirmation (Lists page)         |
 | `component-reset-dialog`      | Index reset confirmation (Lists page)                        |
 | `component-empty`             | Empty state for a filtered-out index (Lists page)            |
+| `ai-elements`                 | AI elements demo page (`/components/ai`, local only)         |
 
 ### Local avatar portraits
 

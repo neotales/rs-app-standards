@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { axe } from 'vitest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import AiElementsRoute from '#lib/components/ai-elements/AiElementsRoute.svelte';
 import FormsRoute from '#lib/components/component-pages/FormsRoute.svelte';
 import ListsRoute from '#lib/components/component-pages/ListsRoute.svelte';
 import {
@@ -265,5 +266,48 @@ describe('lists component page', () => {
 	it('has no axe violations', async () => {
 		const { container } = render(ListsRoute);
 		expect((await axe(container)).violations).toEqual([]);
+	});
+});
+
+describe('component page sibling navigation', () => {
+	afterEach(() => {
+		cleanup();
+		localStorage.clear();
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+	});
+
+	const siblings: Array<{ name: string; href: string }> = [
+		{ name: 'Forms', href: '/components/forms' },
+		{ name: 'Lists & dialogs', href: '/components/lists' },
+		{ name: 'AI elements', href: '/components/ai' }
+	];
+
+	function expectSiblingNav(currentName: string): void {
+		// One page heading only (shared header, no duplicate page header)
+		// and the shared theme picker on every component page.
+		expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+		expect(screen.getByRole('button', { name: /Appearance:/ })).toBeTruthy();
+		for (const sibling of siblings) {
+			const link = screen.getByRole('link', { name: sibling.name });
+			expect(link.getAttribute('href')).toBe(sibling.href);
+			expect(link.getAttribute('aria-current')).toBe(sibling.name === currentName ? 'page' : null);
+		}
+	}
+
+	it('links Forms to Lists and AI with Forms current', () => {
+		render(FormsRoute);
+		expectSiblingNav('Forms');
+	});
+
+	it('links Lists to Forms and AI with Lists current', () => {
+		render(ListsRoute);
+		expectSiblingNav('Lists & dialogs');
+	});
+
+	it('links AI elements to Forms and Lists with AI current and the local-demo label', () => {
+		render(AiElementsRoute);
+		expectSiblingNav('AI elements');
+		expect(screen.getByText('Local demo · no model connected')).toBeTruthy();
 	});
 });

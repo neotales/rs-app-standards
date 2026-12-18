@@ -548,6 +548,15 @@ describe('sample workspace page', () => {
 		}
 	});
 
+	it('marks Components current on the AI elements page', () => {
+		const { container } = renderShell({ pathname: '/components/ai' });
+		const components = [...container.querySelectorAll('nav[aria-label="Primary"] a')].find(
+			(link) => link.getAttribute('href') === '/components/forms'
+		);
+		expect(components?.textContent?.trim()).toBe('Components');
+		expect(components?.getAttribute('aria-current')).toBe('page');
+	});
+
 	it('keeps the editor mounted with draft and caret when navigating away and back', async () => {
 		const { container, rerender } = renderShell();
 		await fireEvent.input(editor(), { target: { value: 'draft kept across views\n' } });

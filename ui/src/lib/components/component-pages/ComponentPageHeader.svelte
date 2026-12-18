@@ -8,7 +8,7 @@
 		type ThemePreference
 	} from '#lib/theme.js';
 	import { APP_SHELL_CONTEXT, type AppShellContext } from '#lib/shell-context.js';
-	import { getContext } from 'svelte';
+	import { getContext, type Snippet } from 'svelte';
 
 	interface Props {
 		/** Page heading. */
@@ -16,13 +16,22 @@
 		/** One plain sentence describing the working page. */
 		description: string;
 		/** Which component page is showing, for the sibling links. */
-		current: 'forms' | 'lists';
+		current: 'forms' | 'lists' | 'ai';
+		/** Extra page actions shown beside the theme picker (AI page badge/clear). */
+		actions?: Snippet;
 		/** Theme value/onChange overrides (tests); default to the shell. */
 		themeValue?: string;
 		onThemeChange?: (value: string) => void;
 	}
 
-	let { title, description, current, themeValue: themeValueProp, onThemeChange }: Props = $props();
+	let {
+		title,
+		description,
+		current,
+		actions,
+		themeValue: themeValueProp,
+		onThemeChange
+	}: Props = $props();
 
 	const shell = getContext<AppShellContext | undefined>(APP_SHELL_CONTEXT);
 	// Fallback used only when no shell is present (standalone tests);
@@ -55,6 +64,7 @@
 			<h1 class="text-xl leading-7 font-semibold">{title}</h1>
 			<p class="max-w-xl text-sm leading-6 text-muted-foreground">{description}</p>
 		</div>
+		{@render actions?.()}
 		<ThemePicker value={themeValue} onChange={handleThemeChange} />
 	</div>
 
@@ -76,6 +86,15 @@
 			aria-current={current === 'lists' ? 'page' : undefined}
 		>
 			Lists &amp; dialogs
+		</Button>
+		<Button
+			variant={current === 'ai' ? 'secondary' : 'ghost'}
+			size="sm"
+			href="/components/ai"
+			class="h-11 min-h-11 px-3"
+			aria-current={current === 'ai' ? 'page' : undefined}
+		>
+			AI elements
 		</Button>
 	</nav>
 </div>

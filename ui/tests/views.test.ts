@@ -74,12 +74,15 @@ describe('local activity log', () => {
 				{ seq: 2, tsMs: 2000, kind: 'workspace.saved:README.md', outcome: 'ok' },
 				{ seq: 3, tsMs: 3000, kind: 'chat.turn_finished', outcome: 'show me the prompt' },
 				{ seq: 4, tsMs: 4000, kind: 'view.opened', outcome: 'logs' },
+				// The closed components outcome (component-page navigation)
+				// is part of the vocabulary and survives reload.
+				{ seq: 5, tsMs: 5000, kind: 'view.opened', outcome: 'components' },
 				'not an entry'
 			])
 		);
 		const activity = new ActivityController();
 		activity.load();
-		expect(activity.entries.map((entry) => entry.seq)).toEqual([1, 4]);
+		expect(activity.entries.map((entry) => entry.seq)).toEqual([1, 4, 5]);
 		expect(JSON.stringify(activity.entries)).not.toContain('README');
 		expect(JSON.stringify(activity.entries)).not.toContain('prompt');
 	});

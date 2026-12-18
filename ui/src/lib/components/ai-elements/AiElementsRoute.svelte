@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ComponentPageHeader from '#lib/components/component-pages/ComponentPageHeader.svelte';
 	import AiMessage from '#lib/components/ai-elements/AiMessage.svelte';
 	import { MAX_PROMPT_CHARS, EXAMPLE_PROMPTS } from '#lib/components/ai-elements/engine.js';
 	import {
@@ -138,28 +139,30 @@
 	aria-label="AI elements"
 	class="flex min-h-0 flex-1 flex-col bg-background"
 >
-	<header class="hairline-b flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-		<div class="min-w-0">
-			<h1 class="text-xl leading-7 font-semibold">AI elements</h1>
-			<p class="text-sm text-muted-foreground">
-				Notebook assistant — answered from the bundled sample files.
-			</p>
-		</div>
-		<p
-			class="shrink-0 rounded-full border border-[var(--vael-border-default)] px-2.5 py-1 text-xs font-medium"
+	<header class="hairline-b shrink-0 px-4 py-3">
+		<ComponentPageHeader
+			title="AI elements"
+			description="Notebook assistant — answered from the bundled sample files."
+			current="ai"
 		>
-			Local demo · no model connected
-		</p>
-		<Button
-			variant="ghost"
-			size="sm"
-			class="ml-auto h-11 min-h-11 shrink-0 px-2"
-			disabled={controller.busy || controller.messages.length === 0}
-			onclick={() => (clearOpen = true)}
-		>
-			<Trash2 />
-			Clear conversation
-		</Button>
+			{#snippet actions()}
+				<p
+					class="shrink-0 rounded-full border border-[var(--vael-border-default)] px-2.5 py-1 text-xs font-medium"
+				>
+					Local demo · no model connected
+				</p>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="h-11 min-h-11 shrink-0 px-2"
+					disabled={controller.busy || controller.messages.length === 0}
+					onclick={() => (clearOpen = true)}
+				>
+					<Trash2 />
+					Clear conversation
+				</Button>
+			{/snippet}
+		</ComponentPageHeader>
 	</header>
 
 	<div class="flex min-h-0 flex-1">
