@@ -154,10 +154,14 @@ every build instead of 404ing.
   evicted beyond the budget (their text and caret survive in the
   controller drafts and the model is recreated on reopen; only
   the evicted file's Monaco undo history resets), and a JS/TS
-  file over 256 KB is switched to the plain-text language so the
-  TS worker never analyzes it — it stays editable with edits,
-  caret, and undo intact, and regains analysis when moved back
-  under the limit. Switching engines or palettes still
+  file over 256 KB is edited in a separate plain-text model at a
+  distinct URI while its worker model is disposed — language
+  switching alone would leave Monaco 0.58's synced worker mirror
+  in place, so the model is truly replaced: the file stays
+  editable (text and caret preserved, undo resets at the
+  threshold crossing), cross-file imports of it stop resolving
+  in both engines while oversized, and analysis returns when it
+  shrinks back under the limit. Switching engines or palettes still
   preserves drafts, caret, and selection. (VaelJS `vael:*` symbol
   intelligence is not wired in: the installed vjs LSP only covers
   Vael-specific symbols, and bundling its type exports needs separate

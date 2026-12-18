@@ -402,7 +402,17 @@ interface ModelEntry {
 	visited: boolean;
 	/** Monotonic last-used sequence for LRU budget eviction. */
 	lastUsed: number;
+	/**
+	 * `worker`: the canonical-URI TS/JS model the language service
+	 * sees. `oversized`: a plain-text editing model at a distinct
+	 * URI for a JS/TS file over the size budget — the worker model
+	 * is disposed, so nothing of this file is worker-visible.
+	 */
+	kind: 'worker' | 'oversized';
 }
+
+/** URI prefix for oversized editing models (never resolvable to a worker model). */
+const OVERSIZED_URI_PREFIX = 'inmemory://app-standards-oversized/';
 
 /** Monaco-backed `EditorHandle` with per-path model caching. */
 export class MonacoEngine implements EditorHandle {
@@ -416,6 +426,8 @@ export class MonacoEngine implements EditorHandle {
 	#palette: EditorPalette | null;
 	#editor: monaco.editor.IStandaloneCodeEditor | null = null;
 	#models = new Map<string, ModelEntry>();
+	/** Plain-text editing models for oversized JS/TS files (not worker-visible). */
+	#oversizedModels = new Map<string, ModelEntry>();
 	#modelSeq = 0;
 	#providers: SchemaProviders | null = null;
 	#providersPromise: Promise<SchemaProviders> | null = null;
@@ -472,10 +484,11 @@ export class MonacoEngine implements EditorHandle {
 			const offset = position ? model.getOffsetAt(position) : this.#caretOffset;
 			this.#caretOffset = offset;
 			this.#callbacks.onContent(model.getValue(), offset);
-			// Typing/pasting can cross the size budget: re-evaluate
-			// worker eligibility before the sibling sync enforces it.
-			const activeEntry = this.#models.get(this.#path);
-			if (activeEntry) this.#applyLanguageForSize(this.#path, activeEntry);
+			// Typing/pasting can cross the size budget: swap models
+			// (disposing the worker mirror when oversized) before
+			// the sibling sync enforces the budget.
+			const activeEntry = this.#models.get(this.#path) ?? this.#oversizedModels.get(this.#path);
+			if (activeEntry) this.#swapIfSizeCrossed(this.#path, activeEntry, offset);
 			this.#syncSiblingModels();
 		});
 		this.#cursorListener = this.#editor.onDidChangeCursorSelection((event) => {
@@ -552,10 +565,12 @@ export class MonacoEngine implements EditorHandle {
 	 * (their drafts live in the controller and their caret offset
 	 * with it, so reopening recreates the model from the draft;
 	 * only that file's Monaco undo history resets). An oversized
-	 * (>256 KB) JS/TS model — active or visited — is switched to
-	 * the plain-text language so the TS worker never analyzes it;
-	 * it stays fully editable and regains its language (and
-	 * analysis) when back under the limit.
+	 * (>256 KB) JS/TS file is edited in a separate plain-text
+	 * model at a distinct URI while its worker model is disposed
+	 * (see `#swapIfSizeCrossed`) — language-switching alone does
+	 * not exclude a synced mirror from Monaco 0.58's TS worker.
+	 * Cross-file imports of an oversized file stop resolving
+	 * while it is over the limit, in both engines.
 	 */
 	#syncSiblingModels(): Set<string> {
 		const files = this.#callbacks.getWorkspaceFiles?.();
@@ -578,7 +593,21 @@ export class MonacoEngine implements EditorHandle {
 				monacoLanguageIdForPath(path),
 				monaco.Uri.parse(documentUriForPath(path))
 			);
-			this.#models.set(path, { model, binding: null, visited: false, lastUsed: ++this.#modelSeq });
+			this.#models.set(path, {
+				model,
+				binding: null,
+				visited: false,
+				lastUsed: ++this.#modelSeq,
+				kind: 'worker'
+			});
+		}
+		// Defensive sweep: a worker model that somehow grew past
+		// the size budget outside the active-edit path (programmatic
+		// setValue) is swapped to an oversized editing model.
+		for (const [path, entry] of [...this.#models.entries()]) {
+			if (isJsTsPath(path) && entry.model.getValueLength() > MAX_TS_FILE_CHARS) {
+				this.#swapIfSizeCrossed(path, entry, this.#caretOffset);
+			}
 		}
 		const visited = new Set(
 			[...this.#models.entries()].filter(([, entry]) => entry.visited).map(([path]) => path)
@@ -627,25 +656,64 @@ export class MonacoEngine implements EditorHandle {
 	}
 
 	/**
-	 * Exclude oversized JS/TS models from the TS worker by
-	 * switching their language to plain text (public
-	 * `setModelLanguage`); restore the real language when back
-	 * under the limit. Text, caret, and undo live in the model and
-	 * are unaffected by the language switch itself.
+	 * Move a JS/TS model across the size budget by swapping models:
+	 * worker model (canonical URI, TS/JS language) <-> oversized
+	 * editing model (plain text, distinct oversized URI). The old
+	 * model is disposed, so Monaco 0.58's synced TS-worker mirror
+	 * is really gone — language-switching alone keeps the mirror.
+	 * Text comes from the outgoing model; if it was the editor's
+	 * model, caret position is restored on the new one. Undo does
+	 * not survive the swap (fresh model, fresh stack) — unavoidable
+	 * in Monaco's public API and documented in the README policy.
+	 * Returns the entry now representing the path.
 	 */
-	#applyLanguageForSize(path: string, entry: ModelEntry): void {
-		if (!isJsTsPath(path)) return;
-		const desired =
-			entry.model.getValueLength() > MAX_TS_FILE_CHARS
-				? 'plaintext'
-				: monacoLanguageIdForPath(path);
-		if (entry.model.getLanguageId() === desired) return;
-		try {
-			monaco.editor.setModelLanguage(entry.model, desired);
-		} catch {
-			// Language switching is best-effort exclusion; editing
-			// continues either way.
+	#swapIfSizeCrossed(path: string, entry: ModelEntry, caretOffset: number): ModelEntry {
+		if (!isJsTsPath(path)) return entry;
+		const oversized = entry.model.getValueLength() > MAX_TS_FILE_CHARS;
+		if (oversized === (entry.kind === 'oversized')) return entry;
+		const wasEditorModel = this.#editor?.getModel() === entry.model;
+		const position = wasEditorModel ? this.#editor?.getPosition() : null;
+		// setModel drops DOM focus in headless and real browsers
+		// alike; restore it so typing/undo continues across the swap.
+		const hadFocus = wasEditorModel && (this.#editor?.hasTextFocus() ?? false);
+		const text = entry.model.getValue();
+		entry.binding?.dispose();
+		entry.model.dispose();
+		if (entry.kind === 'oversized') this.#oversizedModels.delete(path);
+		else this.#models.delete(path);
+		const next: ModelEntry = oversized
+			? {
+					model: monaco.editor.createModel(
+						text,
+						'plaintext',
+						monaco.Uri.parse(`${OVERSIZED_URI_PREFIX}${path}`)
+					),
+					binding: null,
+					visited: entry.visited,
+					lastUsed: entry.visited ? ++this.#modelSeq : entry.lastUsed,
+					kind: 'oversized'
+				}
+			: {
+					model: monaco.editor.createModel(
+						text,
+						monacoLanguageIdForPath(path),
+						monaco.Uri.parse(documentUriForPath(path))
+					),
+					binding: null,
+					visited: entry.visited,
+					lastUsed: entry.visited ? ++this.#modelSeq : entry.lastUsed,
+					kind: 'worker'
+				};
+		if (oversized) this.#oversizedModels.set(path, next);
+		else this.#models.set(path, next);
+		if (wasEditorModel && this.#editor) {
+			this.#editor.setModel(next.model);
+			if (position) this.#editor.setPosition(position);
+			else
+				this.#editor.setPosition(next.model.getPositionAt(clampOffset(caretOffset, text.length)));
+			if (hadFocus) this.#editor.focus();
 		}
+		return next;
 	}
 
 	async #modelFor(path: string, content: string): Promise<ModelEntry> {
@@ -658,11 +726,45 @@ export class MonacoEngine implements EditorHandle {
 		const freshBounded = new Set(
 			Object.keys(boundSnapshot(this.#callbacks.getWorkspaceFiles?.() ?? {}, path))
 		);
+		const oversized = isJsTsPath(path) && content.length > MAX_TS_FILE_CHARS;
+		if (oversized) {
+			const existing = this.#oversizedModels.get(path);
+			if (existing) {
+				existing.visited = true;
+				existing.lastUsed = ++this.#modelSeq;
+				return existing;
+			}
+			const worker = this.#models.get(path);
+			if (worker) {
+				worker.binding?.dispose();
+				worker.model.dispose();
+				this.#models.delete(path);
+			}
+			const entry: ModelEntry = {
+				model: monaco.editor.createModel(
+					content,
+					'plaintext',
+					monaco.Uri.parse(`${OVERSIZED_URI_PREFIX}${path}`)
+				),
+				binding: null,
+				visited: true,
+				lastUsed: ++this.#modelSeq,
+				kind: 'oversized'
+			};
+			this.#oversizedModels.set(path, entry);
+			return entry;
+		}
+		// Under the limit: an oversized editing model for this path
+		// is superseded by a fresh worker model built from `content`.
+		const oversizedEntry = this.#oversizedModels.get(path);
+		if (oversizedEntry) {
+			oversizedEntry.model.dispose();
+			this.#oversizedModels.delete(path);
+		}
 		const cached = this.#models.get(path);
 		if (cached) {
 			cached.visited = true;
 			cached.lastUsed = ++this.#modelSeq;
-			this.#applyLanguageForSize(path, cached);
 			this.#enforceModelBudget(freshBounded, path);
 			return cached;
 		}
@@ -671,8 +773,13 @@ export class MonacoEngine implements EditorHandle {
 			monacoLanguageIdForPath(path),
 			monaco.Uri.parse(documentUriForPath(path))
 		);
-		const entry: ModelEntry = { model, binding: null, visited: true, lastUsed: ++this.#modelSeq };
-		this.#applyLanguageForSize(path, entry);
+		const entry: ModelEntry = {
+			model,
+			binding: null,
+			visited: true,
+			lastUsed: ++this.#modelSeq,
+			kind: 'worker'
+		};
 		this.#models.set(path, entry);
 		// The just-activated model must never be its own eviction
 		// victim even though #path still names the previous file.
@@ -766,10 +873,10 @@ export class MonacoEngine implements EditorHandle {
 				if (entry.model.getValue() !== content) {
 					entry.model.setValue(content);
 				}
-				// A programmatic resize (reset/save) can cross the
-				// size budget in either direction.
-				this.#applyLanguageForSize(path, entry);
-				this.#editor.setModel(entry.model);
+				// A programmatic resize can cross the size budget
+				// in either direction; swap models if it did.
+				const current = this.#swapIfSizeCrossed(path, entry, this.#caretOffset);
+				this.#editor.setModel(current.model);
 				this.#editor.updateOptions({ ariaLabel: `Editing ${path}` });
 			} finally {
 				this.#suppress = false;
@@ -793,6 +900,11 @@ export class MonacoEngine implements EditorHandle {
 				monaco.editor.setModelMarkers(existing.model, MARKER_OWNER, []);
 				existing.model.dispose();
 				this.#models.delete(path);
+			}
+			const existingOversized = this.#oversizedModels.get(path);
+			if (existingOversized) {
+				existingOversized.model.dispose();
+				this.#oversizedModels.delete(path);
 			}
 			const entry = await this.#modelFor(path, content);
 			this.#suppress = true;
@@ -831,6 +943,10 @@ export class MonacoEngine implements EditorHandle {
 			entry.model.dispose();
 		}
 		this.#models.clear();
+		for (const entry of this.#oversizedModels.values()) {
+			entry.model.dispose();
+		}
+		this.#oversizedModels.clear();
 		for (const disposable of providerDisposables) disposable.dispose();
 		providerDisposables = [];
 		providersRegistered = false;
