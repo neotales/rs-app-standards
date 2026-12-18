@@ -112,6 +112,7 @@
 							variant={selected ? 'secondary' : 'ghost'}
 							aria-current={selected ? 'true' : undefined}
 							class="h-auto min-h-11 w-full justify-start gap-2 rounded-[var(--vael-radius-md)] px-2 py-2 text-left whitespace-normal"
+							style="padding-left: calc(0.5rem + {directory.depth} * 1.5rem)"
 							onclick={() => selectDirectory(directory.path)}
 						>
 							<FileTypeIcon

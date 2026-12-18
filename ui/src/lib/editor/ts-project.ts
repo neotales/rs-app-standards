@@ -16,7 +16,7 @@
 import ts from 'typescript';
 import { TS_DEFAULT_LIB_FILE, TS_LIB_TEXTS } from './ts-lib-files.js';
 import type { TsCompletion, TsDiagnostic } from './ts-intelligence.js';
-import { MAX_TS_FILE_CHARS, MAX_TS_FILES } from './ts-intelligence.js';
+import { boundSnapshot } from './ts-bounds.js';
 
 const ROOT = '/workspace';
 const LIB_ROOT = '/libs';
@@ -30,14 +30,6 @@ function virtualPath(path: string): string {
 function workspacePath(fileName: string): string | null {
 	if (!fileName.startsWith(`${ROOT}/`)) return null;
 	return fileName.slice(ROOT.length + 1);
-}
-
-function contentVersion(content: string): string {
-	let hash = 5381;
-	for (let i = 0; i < content.length; i += 1) {
-		hash = ((hash << 5) + hash + content.charCodeAt(i)) >>> 0;
-	}
-	return `${content.length}:${hash.toString(36)}`;
 }
 
 const COMPILER_OPTIONS: ts.CompilerOptions = {
@@ -66,13 +58,17 @@ const MODULE_SUFFIXES = ['', '.ts', '.tsx', '.d.ts', '.js', '.jsx', '.mjs', '.mt
 export class TsProject {
 	#files = new Map<string, string>();
 	#versions = new Map<string, string>();
+	#versionSeq = 0;
 	#service: ts.LanguageService;
 
-	constructor(files: Readonly<Record<string, string>>) {
-		this.update(files);
+	constructor(files: Readonly<Record<string, string>>, activePath?: string) {
+		this.update(files, activePath);
 		const host: ts.LanguageServiceHost = {
 			getScriptFileNames: () => [...this.#files.keys()].map(virtualPath),
-			getScriptVersion: (fileName) => this.#versions.get(fileName) ?? '0',
+			getScriptVersion: (fileName) => {
+				const path = workspacePath(fileName);
+				return path === null ? '0' : (this.#versions.get(path) ?? '0');
+			},
 			getScriptSnapshot: (fileName) => {
 				// Snapshots must cover the bundled libs too: the
 				// language service reads every file (default lib and
@@ -108,18 +104,34 @@ export class TsProject {
 		this.#service = ts.createLanguageService(host, ts.createDocumentRegistry());
 	}
 
-	/** Replace the snapshot texts (bounded like the client side). */
-	update(files: Readonly<Record<string, string>>): void {
-		this.#files.clear();
-		this.#versions.clear();
-		let count = 0;
-		for (const [path, content] of Object.entries(files)) {
-			if (count >= MAX_TS_FILES) break;
-			if (typeof content !== 'string' || content.length > MAX_TS_FILE_CHARS) continue;
+	/**
+	 * Replace the snapshot texts (bounded like the client side, with
+	 * the active file reserved first). Script versions are monotonic
+	 * per exact content change: a changed text always gets a fresh
+	 * version (hashes collide — equal-length edits such as
+	 * `value1rx` → `value30x` hash identically under djb2 and used to
+	 * leave the language service serving stale state), unchanged
+	 * texts keep theirs, and a removed-then-readded path gets a new
+	 * version even when its text matches the pre-removal one.
+	 */
+	update(files: Readonly<Record<string, string>>, activePath?: string): void {
+		const bounded = boundSnapshot(files, activePath);
+		const next = new Map<string, string>();
+		for (const [path, content] of Object.entries(bounded)) {
 			if (path.startsWith('/') || path.includes('..')) continue;
-			this.#files.set(path, content);
-			this.#versions.set(virtualPath(path), contentVersion(content));
-			count += 1;
+			next.set(path, content);
+		}
+		for (const path of [...this.#files.keys()]) {
+			if (!next.has(path)) {
+				this.#files.delete(path);
+				this.#versions.delete(path);
+			}
+		}
+		for (const [path, content] of next) {
+			if (this.#files.get(path) !== content) {
+				this.#files.set(path, content);
+				this.#versions.set(path, String(++this.#versionSeq));
+			}
 		}
 	}
 

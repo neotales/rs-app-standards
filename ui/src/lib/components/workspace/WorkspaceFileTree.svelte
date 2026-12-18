@@ -208,7 +208,7 @@
 						<ul
 							id="{idPrefix}-folder-{subfolder.path.replaceAll('/', '-')}-children"
 							aria-label={`${subfolder.path} folder contents`}
-							class="ml-3 flex flex-col gap-0.5 border-l border-[var(--vael-border-default)] pl-1.5"
+							class="ml-5 flex flex-col gap-0.5 border-l border-[var(--vael-border-default)] pl-2"
 						>
 							{@render folderRows(subfolder)}
 							{#each subfolder.files as file (file.path)}

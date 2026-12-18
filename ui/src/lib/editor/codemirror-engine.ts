@@ -163,7 +163,9 @@ export class CodemirrorEngine implements EditorHandle {
 	#providers: SchemaProviders | null = null;
 	#providersPromise: Promise<SchemaProviders> | null = null;
 	#tsProvider: TsIntelligenceProvider | null = null;
-	#tsPromise: Promise<TsIntelligenceProvider> | null = null;
+	#tsPromise: Promise<TsIntelligenceProvider | null> | null = null;
+	/** Monotonic operation token; destroy and each switch supersede prior work. */
+	#opSeq = 0;
 	#suppress = false;
 	#destroyed = false;
 	#pendingJump: { offset: number; end: number } | null = null;
@@ -179,9 +181,15 @@ export class CodemirrorEngine implements EditorHandle {
 		this.ready = this.#init(options.content);
 	}
 
+	/** True while `op` is the newest operation on a live engine. */
+	#isCurrent(op: number): boolean {
+		return !this.#destroyed && op === this.#opSeq;
+	}
+
 	async #init(content: string): Promise<void> {
+		const op = this.#opSeq;
 		const state = await this.#stateFor(this.#path, content);
-		if (this.#destroyed) return;
+		if (!this.#isCurrent(op)) return;
 		this.#view = new EditorView({
 			state,
 			parent: this.#host
@@ -193,14 +201,15 @@ export class CodemirrorEngine implements EditorHandle {
 		this.#providersPromise ??= import('./schema-service.js').then((mod) =>
 			mod.createSchemaProviders()
 		);
-		this.#providers = await this.#providersPromise;
-		return this.#providers;
+		const providers = await this.#providersPromise;
+		if (!this.#destroyed) this.#providers = providers;
+		return providers;
 	}
 
 	#providerFor(path: string): Promise<SchemaProvider | null> {
 		const format = schemaFormatForPath(path);
 		if (format === null) return Promise.resolve(null);
-		return this.#loadProviders().then((providers) => providers[format]);
+		return this.#loadProviders().then((providers) => (this.#destroyed ? null : providers[format]));
 	}
 
 	/**
@@ -219,13 +228,19 @@ export class CodemirrorEngine implements EditorHandle {
 		) {
 			return Promise.resolve(null);
 		}
-		this.#tsPromise ??= import('./ts-intelligence.js').then((mod) =>
-			mod.createTsIntelligenceProvider()
-		);
-		return this.#tsPromise.then((provider) => {
+		// A provider created after destroy is disposed immediately
+		// and reported as unavailable, so a late dynamic import can
+		// never leak a live worker or resurrect a dead engine.
+		this.#tsPromise ??= import('./ts-intelligence.js').then((mod) => {
+			const provider = mod.createTsIntelligenceProvider();
+			if (this.#destroyed) {
+				provider.dispose();
+				return null;
+			}
 			this.#tsProvider = provider;
 			return provider;
 		});
+		return this.#tsPromise;
 	}
 
 	#extensionsFor(
@@ -407,8 +422,9 @@ export class CodemirrorEngine implements EditorHandle {
 
 	setDocument(path: string, content: string): Promise<void> {
 		const run = async () => {
+			const op = ++this.#opSeq;
 			await this.ready.catch(() => undefined);
-			if (this.#destroyed || !this.#view) return;
+			if (!this.#isCurrent(op) || !this.#view) return;
 			this.#suppress = true;
 			try {
 				if (path === this.#path) {
@@ -422,10 +438,13 @@ export class CodemirrorEngine implements EditorHandle {
 					let state = this.#states.get(path);
 					if (!state) {
 						state = await this.#stateFor(path, content);
+						if (!this.#isCurrent(op) || !this.#view) return;
 						this.#states.set(path, state);
 					} else if (state.doc.toString() !== content) {
 						const provider = await this.#providerFor(path);
+						if (!this.#isCurrent(op)) return;
 						const tsProvider = provider === null ? await this.#tsProviderFor(path) : null;
+						if (!this.#isCurrent(op) || !this.#view) return;
 						state = State.create({
 							doc: content,
 							selection: { anchor: clampOffset(this.#caretOffset, content.length) },
@@ -433,13 +452,14 @@ export class CodemirrorEngine implements EditorHandle {
 						});
 						this.#states.set(path, state);
 					}
+					if (!this.#isCurrent(op) || !this.#view) return;
 					this.#view.setState(state);
 					this.#path = path;
 				}
 			} finally {
 				this.#suppress = false;
 			}
-			this.#applyPendingJump();
+			if (this.#isCurrent(op)) this.#applyPendingJump();
 		};
 		this.#chain = this.#chain.then(run, run);
 		return this.#chain;
@@ -447,13 +467,15 @@ export class CodemirrorEngine implements EditorHandle {
 
 	resetDocument(path: string, content: string): Promise<void> {
 		const run = async () => {
+			const op = ++this.#opSeq;
 			await this.ready.catch(() => undefined);
-			if (this.#destroyed || !this.#view) return;
+			if (!this.#isCurrent(op) || !this.#view) return;
 			// Fresh state (and fresh history): undo must not resurrect
 			// discarded edits after a reset.
 			if (path !== this.#path) this.#states.set(this.#path, this.#view.state);
 			this.#states.delete(path);
 			const state = await this.#stateFor(path, content);
+			if (!this.#isCurrent(op) || !this.#view) return;
 			this.#states.set(path, state);
 			this.#suppress = true;
 			try {
@@ -461,6 +483,7 @@ export class CodemirrorEngine implements EditorHandle {
 			} finally {
 				this.#suppress = false;
 			}
+			if (!this.#isCurrent(op)) return;
 			this.#path = path;
 			this.#caretOffset = 0;
 			this.#applyPendingJump();
@@ -476,6 +499,7 @@ export class CodemirrorEngine implements EditorHandle {
 
 	destroy(): void {
 		this.#destroyed = true;
+		this.#opSeq += 1;
 		this.#tsProvider?.dispose();
 		this.#tsProvider = null;
 		this.#view?.destroy();

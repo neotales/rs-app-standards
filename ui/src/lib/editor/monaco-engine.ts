@@ -37,7 +37,8 @@ import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 import JsonWorker from 'monaco-editor/language/json/json.worker?worker';
 import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
 import { bindMonacoValidation, registerMonacoSchemaProviders } from './monaco-adapter.js';
-import { editorLanguageForPath, monacoLanguageIdForPath } from './languages.js';
+import { monacoLanguageIdForPath } from './languages.js';
+import { boundSnapshot } from './ts-bounds.js';
 import { documentUriForPath, schemaFormatForPath } from './schema.js';
 import { editorPaletteMonacoTheme, type EditorPalette } from './theme.js';
 import type { SchemaProviders } from './schema-service.js';
@@ -88,9 +89,12 @@ function installWorkerEnvironment(): void {
 function configureTypeScriptDefaults(): void {
 	try {
 		// monaco-editor 0.58 types `languages.typescript` as a
-		// deprecated placeholder; the runtime namespace still carries
-		// the defaults objects and enums, so read them structurally.
-		const services = monaco.languages.typescript as unknown as {
+		// deprecated placeholder without the defaults objects; the
+		// live services object is `monaco.typescript` (falling back
+		// to the languages namespace on other builds). Reading the
+		// placeholder silently skipped every option below, which is
+		// why bundled imports were flagged for their `.ts` extensions.
+		interface TsServicesLike {
 			typescriptDefaults?: {
 				setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
 				setCompilerOptions?: (options: Record<string, unknown>) => void;
@@ -103,7 +107,12 @@ function configureTypeScriptDefaults(): void {
 			ModuleKind?: { ESNext: number };
 			ModuleResolutionKind?: { Bundler: number };
 			JsxEmit?: { Preserve: number };
+		}
+		const candidate = monaco as unknown as {
+			typescript?: TsServicesLike;
+			languages?: { typescript?: TsServicesLike };
 		};
+		const services = candidate.typescript ?? candidate.languages?.typescript ?? {};
 		const diagnostics = {
 			noSemanticValidation: false,
 			noSyntaxValidation: false,
@@ -319,6 +328,9 @@ function applyFollowMonacoTheme(themeName: string): void {
 			'editorSuggestWidget.background': elevated,
 			'editorSuggestWidget.foreground': foreground,
 			'editorSuggestWidget.selectedBackground': selection,
+			// Without an explicit selected foreground Monaco falls
+			// back to a washed-out inheriting colour on the tint.
+			'editorSuggestWidget.selectedForeground': foreground,
 			'editorHoverWidget.background': elevated,
 			'editorHoverWidget.foreground': foreground,
 			'editorMarkerNavigationError.background': toHexColor(
@@ -502,22 +514,11 @@ export class MonacoEngine implements EditorHandle {
 	#syncSiblingModels(): void {
 		const files = this.#callbacks.getWorkspaceFiles?.();
 		if (!files || this.#destroyed) return;
-		let synced = 0;
-		for (const [path, content] of Object.entries(files)) {
-			if (synced >= 64) break;
-			if (path === this.#path || typeof content !== 'string' || content.length > 256 * 1024) {
-				continue;
-			}
-			const language = editorLanguageForPath(path);
-			if (
-				language !== 'javascript' &&
-				language !== 'jsx' &&
-				language !== 'typescript' &&
-				language !== 'tsx'
-			) {
-				continue;
-			}
-			synced += 1;
+		// Same bounded snapshot as the CodeMirror worker service:
+		// active file reserved, JS/TS siblings only, 64-file cap.
+		const bounded = boundSnapshot(files, this.#path);
+		for (const [path, content] of Object.entries(bounded)) {
+			if (path === this.#path) continue;
 			const existing = this.#models.get(path);
 			if (existing) {
 				if (existing.model.getValue() !== content) existing.model.setValue(content);

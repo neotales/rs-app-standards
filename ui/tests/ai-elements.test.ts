@@ -238,6 +238,31 @@ describe('ai elements page', () => {
 		expect(screen.getByRole('button', { name: 'src/lib/search.ts' })).toBeTruthy();
 	});
 
+	it('narrow-screen sheet carries the full file tree, preview, and insert', async () => {
+		const fetchFn = vi.fn(async () => new Response(''));
+		vi.stubGlobal('fetch', fetchFn);
+		const { buildAnswer, controller } = renderAi();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Open bundled sample files' }));
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'src/lib/search.ts' }));
+		expect(await within(dialog).findByText(/Literal search: the query is plain text/)).toBeTruthy();
+
+		await fireEvent.click(
+			within(dialog).getByRole('button', { name: 'Insert src/lib/search.ts into question' })
+		);
+		const composer = screen.getByLabelText(
+			'Question for the notebook assistant'
+		) as HTMLTextAreaElement;
+		expect(composer.value).toContain('src/lib/search.ts');
+		expect(buildAnswer).not.toHaveBeenCalled();
+		expect(controller.messages).toHaveLength(0);
+		expect(fetchFn).not.toHaveBeenCalled();
+		await vi.waitFor(() => {
+			expect(screen.queryByRole('dialog')).toBeNull();
+		});
+	});
+
 	it('sends on Enter, streams an answer with sources, and never calls the network', async () => {
 		const fetchFn = vi.fn(async () => new Response(''));
 		vi.stubGlobal('fetch', fetchFn);

@@ -64,10 +64,8 @@ export interface TsIntelligenceProvider {
 	dispose(): void;
 }
 
-/** Files larger than this are excluded from the intelligence snapshot. */
-export const MAX_TS_FILE_CHARS = 256 * 1024;
-/** At most this many workspace files enter one intelligence snapshot. */
-export const MAX_TS_FILES = 64;
+export { MAX_TS_FILE_CHARS, MAX_TS_FILES, boundSnapshot } from './ts-bounds.js';
+import { boundSnapshot } from './ts-bounds.js';
 
 interface WorkerResponse {
 	id: number;
@@ -75,22 +73,6 @@ interface WorkerResponse {
 	completions?: TsCompletion[];
 	hover?: string | null;
 	diagnostics?: TsDiagnostic[];
-}
-
-/**
- * Bound a snapshot for the worker: oversized files drop out (editing
- * them keeps working, without intelligence) and the file count is
- * capped, so a hostile or accidental giant workspace can never make
- * the worker chew unbounded input.
- */
-export function boundSnapshot(files: Readonly<Record<string, string>>): Record<string, string> {
-	const bounded: Record<string, string> = {};
-	for (const [path, content] of Object.entries(files)) {
-		if (Object.keys(bounded).length >= MAX_TS_FILES) break;
-		if (typeof content !== 'string' || content.length > MAX_TS_FILE_CHARS) continue;
-		bounded[path] = content;
-	}
-	return bounded;
 }
 
 type WorkerFactory = () => Worker;
@@ -155,7 +137,7 @@ export function createTsIntelligenceProvider(
 		empty: T
 	): Promise<T> {
 		if (disposed || unavailable) return Promise.resolve(empty);
-		const bounded = boundSnapshot(files);
+		const bounded = boundSnapshot(files, activePath);
 		if (!(activePath in bounded)) return Promise.resolve(empty);
 		const instance = ensureWorker();
 		if (instance === null) return Promise.resolve(empty);

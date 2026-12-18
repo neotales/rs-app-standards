@@ -9,10 +9,11 @@
 	} from '#lib/components/ai-elements/controller.svelte.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { SAMPLE_FILES } from '#lib/workspace/files.js';
-	import { SendHorizontal, Square, Trash2, X } from '@lucide/svelte';
+	import { Files, SendHorizontal, Square, Trash2, X } from '@lucide/svelte';
 	import { onDestroy, onMount, tick } from 'svelte';
 
 	interface Props {
@@ -28,6 +29,8 @@
 	let draft = $state('');
 	/** Bundled file shown in the tree preview panel (local only). */
 	let previewPath = $state<string | null>(null);
+	/** Narrow-screen bundled-files sheet (the aside is desktop-only). */
+	let filesSheetOpen = $state(false);
 	let editingEarlier = $state(false);
 	let clearOpen = $state(false);
 	let composerElement = $state<HTMLTextAreaElement | null>(null);
@@ -150,9 +153,79 @@
 		if (previewFile === null) return;
 		const separator = draft === '' || draft.endsWith(' ') || draft.endsWith('\n') ? '' : ' ';
 		draft = `${draft}${separator}${previewFile.path}`.slice(0, MAX_PROMPT_CHARS);
-		focusComposer();
+		filesSheetOpen = false;
+		void tick().then(focusComposer);
+	}
+
+	function summarizePreview(): void {
+		if (previewFile === null) return;
+		filesSheetOpen = false;
+		sendPrompt(`Summarize ${previewFile.path}`);
 	}
 </script>
+
+{#snippet filePanel(treeIdPrefix: string)}
+	<h2 class="text-sm font-semibold">Bundled sample files</h2>
+	<p class="mt-1 text-xs leading-5 text-muted-foreground">
+		The only sources answers come from. Choose a file to preview it here.
+	</p>
+	<div class="mt-2">
+		<WorkspaceFileTree
+			files={SAMPLE_FILES}
+			selectedPath={previewPath}
+			idPrefix={treeIdPrefix}
+			ariaLabel="Sample file tree"
+			onActivateFile={(path) => (previewPath = path)}
+		/>
+	</div>
+	{#if previewFile === null}
+		<p class="mt-3 text-xs leading-5 text-muted-foreground">
+			Select a file in the tree to preview its bundled text.
+		</p>
+	{:else}
+		<div class="hairline mt-3 rounded-[var(--vael-radius-md)] p-3" data-vael-part="ai-file-preview">
+			<h3 class="font-mono text-xs font-medium break-all">{previewFile.path}</h3>
+			<p class="mt-0.5 text-xs text-muted-foreground">
+				{previewLineCount} lines · bundled text, read only
+			</p>
+			<pre
+				class="mt-2 max-h-56 overflow-auto bg-[var(--vael-bg-sunken)] p-2 font-mono text-[11px] leading-4 whitespace-pre">{previewFile.content}</pre>
+			<div class="mt-3 flex flex-wrap gap-2">
+				<Button
+					size="sm"
+					class="h-11 min-h-11 px-3"
+					disabled={controller.busy}
+					aria-label={`Summarize ${previewFile.path}`}
+					onclick={summarizePreview}
+				>
+					Summarize
+				</Button>
+				<Button
+					variant="outline"
+					size="sm"
+					class="h-11 min-h-11 px-3"
+					aria-label={`Insert ${previewFile.path} into question`}
+					onclick={insertPreviewPath}
+				>
+					Insert path
+				</Button>
+			</div>
+		</div>
+	{/if}
+	<Separator class="my-4" />
+	<h2 class="text-sm font-semibold">How answers are made</h2>
+	<p class="mt-1 text-xs leading-5 text-muted-foreground">
+		Your question is searched as plain text in the files above. Answers quote matching lines,
+		summarize a file’s headings, exports, and keys, or copy a function’s code exactly — each with
+		its source line. Nothing is sent to a network, stored, or executed; prompts and drafts stay in
+		this tab.
+	</p>
+	<Separator class="my-4" />
+	<p class="text-xs leading-5 text-muted-foreground">
+		This page makes no network requests. Clearing the conversation removes the transcript; reloading
+		the page starts again.
+	</p>
+{/snippet}
 
 <section
 	data-vael-part="ai-elements"
@@ -171,6 +244,16 @@
 				>
 					Local demo · no model connected
 				</p>
+				<Button
+					variant="outline"
+					size="sm"
+					class="h-11 min-h-11 shrink-0 px-3 lg:hidden"
+					aria-label="Open bundled sample files"
+					onclick={() => (filesSheetOpen = true)}
+				>
+					<Files />
+					Sample files
+				</Button>
 				<Button
 					variant="ghost"
 					size="sm"
@@ -301,72 +384,24 @@
 			aria-label="Bundled sample files"
 			class="hairline-l hidden w-[300px] shrink-0 flex-col overflow-y-auto p-4 lg:flex"
 		>
-			<h2 class="text-sm font-semibold">Bundled sample files</h2>
-			<p class="mt-1 text-xs leading-5 text-muted-foreground">
-				The only sources answers come from. Choose a file to preview it here.
-			</p>
-			<div class="mt-2">
-				<WorkspaceFileTree
-					files={SAMPLE_FILES}
-					selectedPath={previewPath}
-					idPrefix="ai"
-					ariaLabel="Sample file tree"
-					onActivateFile={(path) => (previewPath = path)}
-				/>
-			</div>
-			{#if previewFile === null}
-				<p class="mt-3 text-xs leading-5 text-muted-foreground">
-					Select a file in the tree to preview its bundled text.
-				</p>
-			{:else}
-				<div
-					class="hairline mt-3 rounded-[var(--vael-radius-md)] p-3"
-					data-vael-part="ai-file-preview"
-				>
-					<h3 class="font-mono text-xs font-medium break-all">{previewFile.path}</h3>
-					<p class="mt-0.5 text-xs text-muted-foreground">
-						{previewLineCount} lines · bundled text, read only
-					</p>
-					<pre
-						class="mt-2 max-h-56 overflow-auto bg-[var(--vael-bg-sunken)] p-2 font-mono text-[11px] leading-4 whitespace-pre">{previewFile.content}</pre>
-					<div class="mt-3 flex flex-wrap gap-2">
-						<Button
-							size="sm"
-							class="h-11 min-h-11 px-3"
-							disabled={controller.busy}
-							aria-label={`Summarize ${previewFile.path}`}
-							onclick={() => sendPrompt(`Summarize ${previewFile.path}`)}
-						>
-							Summarize
-						</Button>
-						<Button
-							variant="outline"
-							size="sm"
-							class="h-11 min-h-11 px-3"
-							aria-label={`Insert ${previewFile.path} into question`}
-							onclick={insertPreviewPath}
-						>
-							Insert path
-						</Button>
-					</div>
-				</div>
-			{/if}
-			<Separator class="my-4" />
-			<h2 class="text-sm font-semibold">How answers are made</h2>
-			<p class="mt-1 text-xs leading-5 text-muted-foreground">
-				Your question is searched as plain text in the files above. Answers quote matching lines,
-				summarize a file’s headings, exports, and keys, or copy a function’s code exactly — each
-				with its source line. Nothing is sent to a network, stored, or executed; prompts and drafts
-				stay in this tab.
-			</p>
-			<Separator class="my-4" />
-			<p class="text-xs leading-5 text-muted-foreground">
-				This page makes no network requests. Clearing the conversation removes the transcript;
-				reloading the page starts again.
-			</p>
+			{@render filePanel('ai')}
 		</aside>
 	</div>
 </section>
+
+<Sheet.Root bind:open={filesSheetOpen}>
+	<Sheet.Content side="right" class="w-[85vw] max-w-[340px] gap-0 p-0">
+		<Sheet.Header class="hairline-b px-4 py-3">
+			<Sheet.Title>Bundled sample files</Sheet.Title>
+			<Sheet.Description class="sr-only">
+				Preview a bundled file or insert its path into your question
+			</Sheet.Description>
+		</Sheet.Header>
+		<div class="min-h-0 flex-1 overflow-y-auto p-4">
+			{@render filePanel('ai-sheet')}
+		</div>
+	</Sheet.Content>
+</Sheet.Root>
 
 <AlertDialog.Root bind:open={clearOpen}>
 	<AlertDialog.Content>

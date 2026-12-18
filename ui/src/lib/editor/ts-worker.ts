@@ -23,8 +23,8 @@ let project: TsProject | null = null;
 self.onmessage = (event: MessageEvent<TsWorkerRequest>) => {
 	const { id, kind, files, activePath, offset } = event.data;
 	try {
-		if (project === null) project = new TsProject(files);
-		else project.update(files);
+		if (project === null) project = new TsProject(files, activePath);
+		else project.update(files, activePath);
 		if (kind === 'completions') {
 			const completions = project.completions(activePath, offset ?? 0);
 			self.postMessage({ id, kind, completions });

@@ -47,7 +47,10 @@ describe('layouts examples', () => {
 		expect(screen.queryByRole('button', { name: /^src\/lib\/search\.ts$/ })).toBeNull();
 		expect(screen.queryByRole('button', { name: /^README\.md$/ })).toBeNull();
 
-		await fireEvent.click(screen.getByRole('button', { name: /src\/lib/ }));
+		// Nested directories are visibly indented by their true depth.
+		const libDirectory = screen.getByRole('button', { name: /^src\/lib \d/ });
+		expect(libDirectory.getAttribute('style')).toContain('calc(3.5rem)');
+		await fireEvent.click(libDirectory);
 		expect(screen.getByRole('button', { name: /^src\/lib\/search\.ts$/ })).toBeTruthy();
 		expect(screen.queryByRole('button', { name: /^src\/main\.ts$/ })).toBeNull();
 

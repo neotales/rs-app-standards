@@ -88,6 +88,57 @@ note.pa`;
 		const bounded = boundSnapshot({ 'src/big.ts': big, 'src/small.ts': 'ok' });
 		expect(Object.keys(bounded)).toEqual(['src/small.ts']);
 	});
+
+	it('reserves the active file before filtering and capping at 64', () => {
+		const unrelated: Record<string, string> = {};
+		for (let i = 0; i < 80; i += 1) unrelated[`docs/note${i}.md`] = `# ${i}`;
+		for (let i = 0; i < 80; i += 1) unrelated[`data/file${i}.json`] = '{}';
+		unrelated['src/main.ts'] = 'export const main = 1;';
+		const bounded = boundSnapshot(unrelated, 'src/main.ts');
+		expect(bounded['src/main.ts']).toBe('export const main = 1;');
+		expect(Object.keys(bounded)).toEqual(['src/main.ts']);
+
+		const siblings: Record<string, string> = {};
+		for (let i = 0; i < 70; i += 1) siblings[`src/sibling${i}.ts`] = `export const s${i} = ${i};`;
+		siblings['src/active.ts'] = 'import { s69 } from "./sibling69.js";';
+		const capped = boundSnapshot(siblings, 'src/active.ts');
+		expect(capped['src/active.ts']).toBeDefined();
+		expect(Object.keys(capped)).toHaveLength(64);
+		expect(capped['src/sibling69.ts']).toBeUndefined();
+		expect(capped['src/sibling0.ts']).toBeDefined();
+	});
+
+	it('keeps the active file in a >64-file project when reserved', () => {
+		const files: Record<string, string> = {};
+		for (let i = 0; i < 70; i += 1) files[`src/sibling${i}.ts`] = `export const s${i} = ${i};`;
+		files['src/active.ts'] = 'const bad: number = "nope";\n';
+		const project = new TsProject(files, 'src/active.ts');
+		expect(project.diagnostics('src/active.ts').length).toBeGreaterThan(0);
+	});
+
+	it('never serves stale state after an equal-length hash-colliding edit', () => {
+		// These two equal-length contents collide under the old djb2
+		// content hash (same length, same hash), so hash-versioned
+		// snapshots served the first text forever. Monotonic versions
+		// on exact content change must surface the second.
+		const first = 'const value1rx = 1;\nvalue1rx;\n';
+		const second = 'const value30x = 1;\nvalue30x;\n';
+		expect(first).toHaveLength(second.length);
+		const project = new TsProject({ 'src/main.ts': first });
+		const at = first.indexOf('\nvalue') + 2;
+		expect(project.hover('src/main.ts', at)).toContain('value1rx');
+
+		project.update({ 'src/main.ts': second });
+		const afterCollision = project.hover('src/main.ts', at);
+		expect(afterCollision).toContain('value30x');
+		expect(afterCollision).not.toContain('value1rx');
+
+		// Removal then re-add of the colliding other text is also new.
+		project.update({});
+		expect(project.hover('src/main.ts', at)).toBeNull();
+		project.update({ 'src/main.ts': first });
+		expect(project.hover('src/main.ts', at)).toContain('value1rx');
+	});
 });
 
 class FakeWorker {

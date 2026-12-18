@@ -28,6 +28,10 @@ describe('workspace file tree', () => {
 		// Visible file text is the basename; folders are separate rows.
 		const searchRow = screen.getByRole('button', { name: 'src/lib/search.ts' });
 		expect(searchRow.querySelector('.truncate')?.textContent).toBe('search.ts');
+		// True nesting is visible: src/lib sits inside src's indented
+		// child list, not level with src.
+		const libFolder = screen.getByRole('button', { name: 'src/lib folder' });
+		expect(libFolder.closest('li')?.parentElement?.className).toContain('ml-5');
 		expect(screen.getByRole('button', { name: 'src/lib folder' })).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'config folder' })).toBeTruthy();
 
