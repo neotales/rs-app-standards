@@ -87,14 +87,39 @@
 // No window-level Escape handler: Escape dismisses only the top
 	// dialog/drawer (bits-ui), never the whole chat view. Focus returns
 	// to the triggering control when a dialog/sheet closes.
+	let conflictAlertEl = $state<HTMLDivElement | null>(null);
+	let suppressSheetRefocus = false;
 	function handleSheetOpenChange(next: boolean): void {
 		sidebarOpen = next;
-		if (!next) {
+		if (!next && !suppressSheetRefocus) {
 			void tick().then(() => {
 				document.getElementById('chat-conversations-trigger')?.focus();
 			});
 		}
+		suppressSheetRefocus = false;
 	}
+
+	// A failure raised from inside the conversations sheet (e.g. a
+	// deletion that did not occur) must not stay hidden behind the
+	// drawer: close the sheet and move focus to the alert in the main
+	// view, where the retained record can be reopened and inspected.
+	// svelte-ignore state_referenced_locally
+	let lastConflict: string | null = controller.storageConflict;
+	$effect(() => {
+		const conflict = controller.storageConflict;
+		if (conflict !== null && conflict !== lastConflict) {
+			lastConflict = conflict;
+			if (sidebarOpen) {
+				suppressSheetRefocus = true;
+				sidebarOpen = false;
+				void tick().then(() => {
+					conflictAlertEl?.focus();
+				});
+			}
+		} else if (conflict === null) {
+			lastConflict = null;
+		}
+	});
 </script>
 
 <svelte:window onresize={handleResize} />
@@ -204,9 +229,11 @@
 
 			{#if controller.storageConflict !== null}
 				<div
+					bind:this={conflictAlertEl}
+					tabindex="-1"
 					role="alert"
 					data-vael-part="status-alert"
-					class="hairline-b flex shrink-0 items-center gap-2 bg-[var(--vael-status-danger-tint)] px-3 py-2 text-sm text-[var(--vael-status-danger)]"
+					class="hairline-b flex shrink-0 items-center gap-2 bg-[var(--vael-status-danger-tint)] px-3 py-2 text-sm text-[var(--vael-status-danger)] focus-visible:outline-2 focus-visible:outline-[var(--vael-status-danger)]"
 				>
 					<p class="min-w-0 flex-1">{controller.storageConflict}</p>
 					<Button

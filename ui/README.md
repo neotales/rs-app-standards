@@ -514,7 +514,10 @@ every build instead of 404ing.
   requests at all.
   - **History and privacy.** Before anything is written, the view asks
     whether to save history in this browser or keep the session private
-    (per mode, synced across tabs); until a choice is made, nothing is
+    (per mode, synced across tabs — the choice is stored inside the
+    same per-mode envelope as the counters below, so a transition and
+    its revision commit atomically or not at all, and a failed commit
+    fails closed locally without claiming to have saved); until a choice is made, nothing is
     stored. Saving uses one versioned localStorage key per mode
     (`server` and `local` histories never mix), bounded at 20
     conversations, 100 messages per conversation (oldest pairs dropped),

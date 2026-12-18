@@ -371,7 +371,14 @@ describe('ChatController persistence', () => {
 		await chat.setHistoryChoice('ephemeral');
 		await chat.send('hello');
 		expect(chat.messages).toHaveLength(2);
-		expect(localStorage.getItem(LOCAL_KEY)).toBeNull();
+		// The choice is recorded in an empty envelope; no message text is stored.
+		const envelope = JSON.parse(localStorage.getItem(LOCAL_KEY) ?? '{}') as {
+			choice?: unknown;
+			conversations?: unknown[];
+		};
+		expect(envelope.choice).toBe('ephemeral');
+		expect(envelope.conversations).toEqual([]);
+		expect(localStorage.getItem(LOCAL_KEY) ?? '').not.toContain('hello');
 		const reloaded = new ChatController({ engine: 'local' });
 		reloaded.configure('static');
 		expect(reloaded.historyChoice).toBe('ephemeral');
@@ -555,7 +562,11 @@ describe('chat pane history flows', () => {
 		await fireEvent.keyDown(composer, { key: 'Enter' });
 		await vi.waitFor(() => expect(chat.busy).toBe(false));
 		expect(chat.messages).toHaveLength(2);
-		expect(localStorage.getItem(LOCAL_KEY)).toBeNull();
+		expect(
+			(JSON.parse(localStorage.getItem(LOCAL_KEY) ?? '{}') as { conversations?: unknown[] })
+				.conversations
+		).toEqual([]);
+		expect(localStorage.getItem(LOCAL_KEY) ?? '').not.toContain('hello');
 	});
 
 	it('renames and deletes from the sidebar with confirmation, then clears all', async () => {
@@ -1566,8 +1577,18 @@ describe('privacy revision quarantine and deletion failure propagation', () => {
 		]);
 		expect(loadHistoryChoice('server')).toBe('ephemeral');
 		expect(loadHistoryChoice('local')).toBe('save');
-		expect(localStorage.getItem(chatHistoryChoiceStorageKey('server'))).toBe('ephemeral');
-		expect(localStorage.getItem(chatHistoryChoiceStorageKey('local'))).toBe('save');
+		// Choices live in the authoritative per-mode envelopes; the
+		// legacy choice keys are never written by transitions.
+		const serverEnvelope = JSON.parse(localStorage.getItem(SERVER_KEY) ?? '{}') as {
+			choice?: unknown;
+		};
+		const localEnvelope = JSON.parse(localStorage.getItem(LOCAL_KEY) ?? '{}') as {
+			choice?: unknown;
+		};
+		expect(serverEnvelope.choice).toBe('ephemeral');
+		expect(localEnvelope.choice).toBe('save');
+		expect(localStorage.getItem(chatHistoryChoiceStorageKey('server'))).toBeNull();
+		expect(localStorage.getItem(chatHistoryChoiceStorageKey('local'))).toBeNull();
 		expect(localStorage.getItem(CHAT_HISTORY_CHOICE_KEY)).toBeNull();
 		serverChat.dispose();
 		localChat.dispose();
@@ -1583,8 +1604,130 @@ describe('privacy revision quarantine and deletion failure propagation', () => {
 		migrated.configure('server');
 		expect(migrated.historyChoice).toBe('ephemeral');
 		await migrated.setHistoryChoice('save');
-		expect(localStorage.getItem(chatHistoryChoiceStorageKey('server'))).toBe('save');
+		// Migration commits into the envelope atomically; legacy key untouched.
+		expect(
+			(JSON.parse(localStorage.getItem(SERVER_KEY) ?? '{}') as { choice?: unknown }).choice
+		).toBe('save');
 		expect(loadHistoryChoice('server')).toBe('save');
 		migrated.dispose();
+	});
+
+	it('failed envelope writes never commit a privacy transition; delayed writer cannot backfill after recovery', async () => {
+		const backing = new Map<string, string>();
+		let failEnvelope = false;
+		const storage = {
+			getItem: (k: string) => backing.get(k) ?? null,
+			setItem: (k: string, v: string) => {
+				if (failEnvelope && k === LOCAL_KEY) throw new Error('quota');
+				backing.set(k, v);
+			},
+			removeItem: (k: string) => void backing.delete(k)
+		};
+		const selective = new SelectiveLocks();
+		const tab1 = makeLocal({
+			storage,
+			locks: selective,
+			localIntervalMs: 20,
+			localWordsPerTick: 1
+		});
+		tab1.configure('static');
+		await tab1.setHistoryChoice('save');
+		await tab1.send('alpha original topic');
+		const rawBefore = backing.get(LOCAL_KEY) ?? '';
+		expect(JSON.parse(rawBefore).choice).toBe('save');
+
+		// Delayed writer: tab1's persists are held at the gate while it streams.
+		selective.hold();
+		const streaming = tab1.send('beta delayed writer text');
+		await vi.waitFor(() => expect(tab1.messages[1]?.text.length ?? 0).toBeGreaterThan(0));
+
+		const tab2 = makeLocal({ storage });
+		tab2.configure('static');
+		failEnvelope = true;
+		// Both transition legs fail on the envelope write: nothing commits,
+		// honestly reported, and no choice key claims otherwise.
+		expect(await tab2.setHistoryChoice('ephemeral')).toBe(false);
+		expect(tab2.storageError).toBeTruthy();
+		expect(backing.get(LOCAL_KEY)).toBe(rawBefore);
+		expect(backing.get(chatHistoryChoiceStorageKey('local')) ?? null).toBeNull();
+		expect(await tab2.setHistoryChoice('save')).toBe(false);
+		expect(tab2.historyChoice).toBe('ephemeral'); // fail-closed local, not committed
+		expect(backing.get(LOCAL_KEY)).toBe(rawBefore);
+		// Re-syncing against the still-uncommitted stored value must not
+		// revert the locally applied fail-closed ephemeral choice.
+		tab2.syncFromStorage();
+		expect(tab2.historyChoice).toBe('ephemeral');
+		await tab2.send('local only while storage fails');
+		expect(backing.get(LOCAL_KEY)).toBe(rawBefore);
+
+		// Writes recover: both legs now commit atomically (revision advances twice).
+		failEnvelope = false;
+		expect(await tab2.setHistoryChoice('ephemeral')).toBe(true);
+		expect(await tab2.setHistoryChoice('save')).toBe(true);
+		const recovered = loadHistory('local', storage);
+		expect(recovered.choice).toBe('save');
+		expect(recovered.privacyRevision).toBeGreaterThanOrEqual(2);
+
+		selective.release();
+		await streaming;
+		const raw = backing.get(LOCAL_KEY) ?? '';
+		expect(raw).toContain('alpha original topic');
+		expect(raw).not.toContain('beta delayed writer text');
+		expect(tab1.activeConversation?.origin).toBe('private');
+		expect(tab1.storageConflict).toContain('kept private in this tab');
+
+		expect(await tab1.promoteConversation(tab1.activeId ?? '')).toBe(true);
+		expect(backing.get(LOCAL_KEY) ?? '').toContain('beta delayed writer text');
+		tab1.dispose();
+		tab2.dispose();
+	});
+
+	it('failed deletion in the conversations sheet closes it and focuses the alert', async () => {
+		const backing = new Map<string, string>();
+		let fail = false;
+		const storage = {
+			getItem: (k: string) => backing.get(k) ?? null,
+			setItem: (k: string, v: string) => {
+				if (fail && k === LOCAL_KEY) throw new Error('quota');
+				backing.set(k, v);
+			},
+			removeItem: (k: string) => void backing.delete(k)
+		};
+		const chat = makeLocal({ storage });
+		chat.configure('static');
+		await chat.setHistoryChoice('save');
+		await chat.send('sheet failure topic');
+		render(ChatRoute, { props: { chat, mode: 'static' as const } });
+
+		fail = true;
+		await fireEvent.click(screen.getByRole('button', { name: 'Open conversations' }));
+		const sheet = document.querySelector('[data-slot="sheet-content"]');
+		expect(sheet).toBeTruthy();
+		await fireEvent.click(
+			within(sheet as HTMLElement).getByRole('button', {
+				name: 'Delete conversation sheet failure topic'
+			})
+		);
+		const dialog = await screen.findByRole('alertdialog');
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete conversation' }));
+
+		await vi.waitFor(() => expect(screen.getByText(/Deletion did not occur/)).toBeTruthy());
+		await vi.waitFor(() =>
+			expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull()
+		);
+		await vi.waitFor(() =>
+			expect(document.activeElement?.textContent).toContain('Deletion did not occur')
+		);
+		// The record was retained and is discoverable again in the sheet.
+		expect(chat.conversations.some((c) => c.title === 'sheet failure topic')).toBe(true);
+		await fireEvent.click(screen.getByRole('button', { name: 'Open conversations' }));
+		const reopened = document.querySelector('[data-slot="sheet-content"]');
+		expect(reopened).toBeTruthy();
+		expect(
+			within(reopened as HTMLElement).getByRole('button', {
+				name: 'Open conversation: sheet failure topic'
+			})
+		).toBeTruthy();
+		chat.dispose();
 	});
 });

@@ -3,7 +3,7 @@
 	import { ChatController } from '#lib/chat/controller.svelte.js';
 	import ChatPane from '#lib/components/chat/ChatPane.svelte';
 	import { APP_SHELL_CONTEXT, type AppShellContext } from '#lib/shell-context.js';
-	import { getContext } from 'svelte';
+	import { getContext, untrack } from 'svelte';
 
 	interface Props {
 		/** Chat state override (tests); defaults to shell context. */
@@ -26,8 +26,11 @@
 	// (the pane runs the labelled local demo), server streams real turns
 	// and never falls back to the demo on a provider error. Configuring
 	// also loads that mode's saved history and choice, once per mode.
+	// Untracked: configure reads/writes controller state, and re-running it
+	// from this effect would re-adopt the stored choice over a locally
+	// applied fail-closed choice whose commit failed.
 	$effect(() => {
-		controller.configure(effectiveMode);
+		untrack(() => controller.configure(effectiveMode));
 	});
 
 	function goHome(): void | Promise<void> {

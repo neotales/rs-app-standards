@@ -37,9 +37,13 @@
  * change too, so even a private→save roundtrip that lands while a
  * writer is delayed is detectable: locally changed conversations with
  * uncertain provenance are quarantined to private until explicitly
- * promoted. The choice itself lives under an independent per-mode key
- * (migrated read-only from the legacy shared key), so per-mode locks
- * never contend on a shared read-modify-write. Legacy v1 envelopes
+ * promoted. The choice is persisted **inside the same envelope** as
+ * generation + privacyRevision, so a privacy transition and its
+ * revision commit in one atomic locked write — a failed envelope write
+ * commits neither, and no separate choice key can claim a transition
+ * that never durably happened. Legacy per-mode/shared choice keys are
+ * read-only migration fallbacks when the envelope has no choice yet.
+ * Legacy v1 envelopes
  * (with `deletedIds` tombstones) are still read and migrated on the
  * next v2 write; tabs running older builds do not participate in
  * generations and must be reloaded. The storage key suffix stays `v1`
@@ -269,6 +273,12 @@ export interface LoadHistoryResult {
 	/** Privacy-choice revision (0 for absent/legacy v1 envelopes). */
 	privacyRevision: number;
 	/**
+	 * Effective choice: the envelope's authoritative `choice` when it
+	 * carries one, otherwise the legacy per-mode/shared key migration
+	 * fallback, otherwise null (undecided).
+	 */
+	choice: ChatHistoryChoice | null;
+	/**
 	 * Legacy v1 tombstone ids, applied as a filter on load. Always empty
 	 * for v2 envelopes; generation-based merges supersede tombstones.
 	 */
@@ -288,6 +298,30 @@ function sanitizeGeneration(value: unknown): number | null {
 	return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
 }
 
+function validChoice(value: unknown): ChatHistoryChoice | null {
+	return value === 'save' || value === 'ephemeral' ? value : null;
+}
+
+/**
+ * Legacy choice keys (per-mode, then shared), read-only migration input.
+ * Never throws; corrupt values resolve to null (undecided).
+ */
+function readLegacyChoice(
+	mode: ChatHistoryMode,
+	storage: ChatHistoryStorage
+): ChatHistoryChoice | null {
+	try {
+		const perMode = storage.getItem(chatHistoryChoiceStorageKey(mode));
+		if (perMode !== null) return validChoice(perMode);
+		const legacy = storage.getItem(LEGACY_CHOICE_KEY);
+		if (legacy === null) return null;
+		const parsed = JSON.parse(legacy) as Record<string, unknown>;
+		return validChoice(parsed[mode]);
+	} catch {
+		return null;
+	}
+}
+
 /** Read one mode's history. Never throws; corrupt data yields an error. */
 export function loadHistory(
 	mode: ChatHistoryMode,
@@ -297,6 +331,7 @@ export function loadHistory(
 		conversations: [],
 		generation: 0,
 		privacyRevision: 0,
+		choice: null,
 		deletedIds: [],
 		error: CHAT_HISTORY_STORAGE_ERROR
 	};
@@ -304,7 +339,14 @@ export function loadHistory(
 	try {
 		const raw = storage.getItem(historyKey(mode));
 		if (raw === null)
-			return { conversations: [], generation: 0, privacyRevision: 0, deletedIds: [], error: null };
+			return {
+				conversations: [],
+				generation: 0,
+				privacyRevision: 0,
+				choice: readLegacyChoice(mode, storage),
+				deletedIds: [],
+				error: null
+			};
 		// Reject oversized values before parsing (bounded work on untrusted data).
 		if (raw.length > CHAT_HISTORY_MAX_RAW_CHARS) return emptyError;
 		let parsed: unknown;
@@ -322,6 +364,7 @@ export function loadHistory(
 		}
 		let generation = 0;
 		let privacyRevision = 0;
+		let choice: ChatHistoryChoice | null = readLegacyChoice(mode, storage);
 		let deletedIds: string[] = [];
 		if (envelope.version === 2) {
 			const parsedGeneration = sanitizeGeneration(envelope.generation);
@@ -331,6 +374,11 @@ export function loadHistory(
 				const parsedPrivacy = sanitizeGeneration(envelope.privacyRevision);
 				if (parsedPrivacy === null) return emptyError;
 				privacyRevision = parsedPrivacy;
+			}
+			if (envelope.choice !== undefined && envelope.choice !== null) {
+				const parsedChoice = validChoice(envelope.choice);
+				if (parsedChoice === null) return emptyError;
+				choice = parsedChoice;
 			}
 		} else if (envelope.version === 1) {
 			// Legacy: generation starts at 0; tombstones still filter.
@@ -345,7 +393,7 @@ export function loadHistory(
 			.filter((item): item is StoredConversation => item !== null && !tombstoned.has(item.id))
 			.sort((a, b) => b.updatedAt - a.updatedAt)
 			.slice(0, CHAT_HISTORY_LIMITS.maxConversations);
-		return { conversations, generation, privacyRevision, deletedIds, error: null };
+		return { conversations, generation, privacyRevision, choice, deletedIds, error: null };
 	} catch {
 		return emptyError;
 	}
@@ -372,7 +420,8 @@ export function saveHistory(
 	conversations: readonly StoredConversation[],
 	storage: ChatHistoryStorage | null = defaultStorage(),
 	generation = 0,
-	privacyRevision = 0
+	privacyRevision = 0,
+	choice: ChatHistoryChoice | null = null
 ): string | null {
 	if (storage === null) return CHAT_HISTORY_STORAGE_ERROR;
 	try {
@@ -389,6 +438,7 @@ export function saveHistory(
 				mode,
 				generation: gen,
 				privacyRevision: privacy,
+				choice,
 				conversations: kept
 			});
 		let json = render();
@@ -420,7 +470,8 @@ export function clearHistory(
 	mode: ChatHistoryMode,
 	storage: ChatHistoryStorage | null = defaultStorage(),
 	generation = 0,
-	privacyRevision = 0
+	privacyRevision = 0,
+	choice: ChatHistoryChoice | null = null
 ): string | null {
 	if (storage === null) return CHAT_HISTORY_STORAGE_ERROR;
 	try {
@@ -431,6 +482,7 @@ export function clearHistory(
 				mode,
 				generation: sanitizeGeneration(generation) ?? 0,
 				privacyRevision: sanitizeGeneration(privacyRevision) ?? 0,
+				choice,
 				conversations: []
 			})
 		);
@@ -442,8 +494,10 @@ export function clearHistory(
 
 /**
  * The saved per-mode choice, or null when the user has not chosen yet.
- * Reads the independent per-mode key first; falls back (read-only) to
- * the legacy shared key so existing choices migrate transparently.
+ * The envelope's `choice` field is authoritative when present; legacy
+ * per-mode/shared keys are read-only migration fallbacks. A corrupt
+ * envelope falls back to the legacy keys for display purposes only —
+ * locked writes still fail closed on the corrupt envelope read.
  */
 export function loadHistoryChoice(
 	mode: ChatHistoryMode,
@@ -451,23 +505,34 @@ export function loadHistoryChoice(
 ): ChatHistoryChoice | null {
 	if (storage === null) return null;
 	try {
-		const perMode = storage.getItem(chatHistoryChoiceStorageKey(mode));
-		if (perMode !== null) {
-			return perMode === 'save' || perMode === 'ephemeral' ? perMode : null;
+		const raw = storage.getItem(historyKey(mode));
+		if (raw !== null && raw.length <= CHAT_HISTORY_MAX_RAW_CHARS) {
+			try {
+				const parsed = JSON.parse(raw) as Record<string, unknown>;
+				if (
+					parsed !== null &&
+					typeof parsed === 'object' &&
+					!Array.isArray(parsed) &&
+					parsed.mode === mode &&
+					(parsed.version === 1 || parsed.version === 2)
+				) {
+					const envelopeChoice = validChoice(parsed.choice);
+					if (envelopeChoice !== null) return envelopeChoice;
+				}
+			} catch {
+				// Corrupt envelope: fall through to legacy keys below.
+			}
 		}
-		const legacy = storage.getItem(LEGACY_CHOICE_KEY);
-		if (legacy === null) return null;
-		const parsed = JSON.parse(legacy) as Record<string, unknown>;
-		const value = parsed[mode];
-		return value === 'save' || value === 'ephemeral' ? value : null;
+		return readLegacyChoice(mode, storage);
 	} catch {
 		return null;
 	}
 }
 
 /**
- * Persist the per-mode choice under its independent key (no shared
- * read-modify-write, so per-mode locks never contend on choice storage).
+ * Legacy choice-key writer (per-mode key). The controller no longer
+ * uses this for transitions — the envelope is authoritative — but it
+ * remains the migration/seeding surface for older stored choices.
  * Returns null on success or an error string.
  */
 export function saveHistoryChoice(

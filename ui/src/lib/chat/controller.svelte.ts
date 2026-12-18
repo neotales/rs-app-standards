@@ -14,7 +14,6 @@ import {
 	loadHistory,
 	loadHistoryChoice,
 	saveHistory,
-	saveHistoryChoice,
 	trimMessages,
 	type ChatHistoryChoice,
 	type ChatHistoryMode,
@@ -284,6 +283,12 @@ export class ChatController {
 	#baseGeneration = 0;
 	#basePrivacyRevision = 0;
 	#pendingPersists = 0;
+	/**
+	 * Stored choice value at a failed ephemeral commit: while storage
+	 * still holds exactly this value, adoption must not revert the
+	 * locally applied fail-closed ephemeral. Undefined = no override.
+	 */
+	#failedChoiceBase: ChatHistoryChoice | null | undefined = undefined;
 	#baseRecords = new SvelteMap<string, StoredConversation>();
 	#coordinationFailed = false;
 	#writeChain: Promise<void> = Promise.resolve();
@@ -521,11 +526,27 @@ export class ChatController {
 		}
 	}
 
+	/**
+	 * Whether a stored choice may replace the in-memory one. A failed
+	 * ephemeral commit sticks locally (fail closed) while storage still
+	 * holds the exact value it failed against; any other stored value
+	 * is a genuine new commit from another tab and adopts normally.
+	 */
+	#shouldAdoptChoice(stored: ChatHistoryChoice): boolean {
+		if (stored === this.historyChoice) {
+			this.#failedChoiceBase = undefined;
+			return false;
+		}
+		if (this.#failedChoiceBase !== undefined && stored === this.#failedChoiceBase) return false;
+		this.#failedChoiceBase = undefined;
+		return true;
+	}
+
 	/** Adopt another tab's stored choice, if it differs. Returns changed. */
 	#adoptStoredChoice(): boolean {
 		if (this.#coordinationFailed) return false;
 		const stored = loadHistoryChoice(this.mode, this.#storage);
-		if (stored === null || stored === this.historyChoice) return false;
+		if (stored === null || !this.#shouldAdoptChoice(stored)) return false;
 		this.#applyChoiceTransition(stored);
 		return true;
 	}
@@ -794,12 +815,19 @@ export class ChatController {
 			this.#failCoordination();
 			return false;
 		}
-		const previousStored = loadHistoryChoice(this.mode, this.#storage) ?? this.historyChoice;
+		const storedBefore = loadHistoryChoice(this.mode, this.#storage);
+		const previousStored = storedBefore ?? this.historyChoice;
 		const ok = await this.#lockedChoice(choice);
 		if (!ok) {
-			if (choice === 'ephemeral') this.#applyChoiceTransition('ephemeral');
+			if (choice === 'ephemeral') {
+				// Fail closed locally without claiming a commit: remember
+				// the stored value adoption must not revert us to.
+				this.#failedChoiceBase = storedBefore;
+				this.#applyChoiceTransition('ephemeral');
+			}
 			return false;
 		}
+		this.#failedChoiceBase = undefined;
 		this.#applyChoiceTransition(choice);
 		if (choice === 'save') {
 			if (previousStored === null) {
@@ -895,39 +923,42 @@ export class ChatController {
 
 	// -- locked write operations ----------------------------------------------
 
-	/** Locked choice write; advances generation on a real change. */
+	/**
+	 * Locked choice write as ONE atomic envelope update: choice +
+	 * generation + privacyRevision commit in a single `setItem`, or not
+	 * at all. A failed write therefore never leaves a committed choice
+	 * key describing a transition whose revision never advanced — the
+	 * exact hole that let a private→save roundtrip evade delayed-writer
+	 * detection. Advances generation/privacyRevision only on a real
+	 * change from a previously committed choice; a same-choice write
+	 * merely embeds the choice into the envelope (legacy migration).
+	 */
 	async #lockedChoice(choice: ChatHistoryChoice): Promise<boolean> {
 		const result = await this.#withLock(async () => {
-			const previous = loadHistoryChoice(this.mode, this.#storage);
-			const error = saveHistoryChoice(this.mode, choice, this.#storage);
+			const loaded = loadHistory(this.mode, this.#storage);
+			if (loaded.error) {
+				this.storageError = CHAT_HISTORY_UNVERIFIED_ERROR;
+				return false;
+			}
+			const previous = loaded.choice;
+			const advancing = previous !== null && previous !== choice;
+			const error = saveHistory(
+				this.mode,
+				loaded.conversations,
+				this.#storage,
+				loaded.generation + (advancing ? 1 : 0),
+				loaded.privacyRevision + (advancing ? 1 : 0),
+				choice
+			);
 			if (error !== null) {
 				this.storageError = error;
 				return false;
 			}
-			if (previous !== null && previous !== choice) {
-				const loaded = loadHistory(this.mode, this.#storage);
-				if (!loaded.error) {
-					const writeError = saveHistory(
-						this.mode,
-						loaded.conversations,
-						this.#storage,
-						loaded.generation + 1,
-						loaded.privacyRevision + 1
-					);
-					if (writeError !== null) {
-						this.storageError = writeError;
-						return false;
-					}
-					const after = loadHistory(this.mode, this.#storage);
-					// Do not adopt the new privacy revision into base: the
-					// mismatch is the durable signal that quarantines
-					// provenance-uncertain conversations on next persist/sync.
-					if (!after.error) this.#setBase(after, false);
-				}
-				// Corrupt envelope: the choice write still stands (the
-				// safe direction), generation advance is skipped and
-				// normal writes keep failing closed on the corrupt read.
-			}
+			const after = loadHistory(this.mode, this.#storage);
+			// Do not adopt the new privacy revision into base: the
+			// mismatch is the durable signal that quarantines
+			// provenance-uncertain conversations on next persist/sync.
+			if (!after.error) this.#setBase(after, false);
 			return true;
 		});
 		return result.ok && result.value;
@@ -952,7 +983,14 @@ export class ChatController {
 			const effectiveIds = ids === 'ALL' ? loaded.conversations.map((c) => c.id) : ids;
 			const idSet = new SvelteSet(effectiveIds);
 			const remaining = loaded.error ? [] : loaded.conversations.filter((c) => !idSet.has(c.id));
-			const error = saveHistory(this.mode, remaining, this.#storage, generation, privacyRevision);
+			const error = saveHistory(
+				this.mode,
+				remaining,
+				this.#storage,
+				generation,
+				privacyRevision,
+				loaded.error ? this.historyChoice : loaded.choice
+			);
 			this.storageError = error;
 			if (error === null) {
 				for (const id of effectiveIds) this.#localDeletedIds.delete(id);
@@ -986,7 +1024,8 @@ export class ChatController {
 				next,
 				this.#storage,
 				loaded.generation,
-				loaded.privacyRevision
+				loaded.privacyRevision,
+				loaded.choice
 			);
 			this.storageError = error;
 			if (error === null) {
@@ -1388,16 +1427,19 @@ export class ChatController {
 	async #persistLocked(): Promise<void> {
 		const activeIdAtStart = this.activeId;
 		const result = await this.#withLock(async () => {
-			const storedChoice = loadHistoryChoice(this.mode, this.#storage);
-			if (storedChoice && storedChoice !== this.historyChoice) {
-				this.#applyChoiceTransition(storedChoice);
-			}
-			if (this.historyChoice !== 'save') return 'choice';
 			const loaded = loadHistory(this.mode, this.#storage);
 			if (loaded.error) {
 				this.storageError = CHAT_HISTORY_UNVERIFIED_ERROR;
 				return 'corrupt';
 			}
+			// The envelope choice is authoritative (legacy keys only
+			// migrate into it); adopt it through the unified transition,
+			// unless it is still the value a failed local ephemeral
+			// commit failed against (fail-closed override above).
+			if (loaded.choice && this.#shouldAdoptChoice(loaded.choice)) {
+				this.#applyChoiceTransition(loaded.choice);
+			}
+			if (this.historyChoice !== 'save') return 'choice';
 			// Durable privacy revision moved since our base snapshot
 			// (including a private→save roundtrip while a writer was
 			// delayed): locally changed conversations have uncertain
@@ -1453,7 +1495,8 @@ export class ChatController {
 				[...resultMap.values()],
 				this.#storage,
 				loaded.generation,
-				loaded.privacyRevision
+				loaded.privacyRevision,
+				loaded.choice
 			);
 			this.storageError = error;
 			this.conversations = nextConversations;
