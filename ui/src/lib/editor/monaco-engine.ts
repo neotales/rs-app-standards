@@ -1,0 +1,442 @@
+/**
+ * Monaco engine: explicit, lazy, desktop-only (fine pointer).
+ *
+ * This module is loaded with a dynamic `import()` only after the
+ * user picks Monaco in the editor picker, and the picker (plus
+ * `effectiveEngine`) refuses Monaco without a fine pointer — so the
+ * Monaco chunk and its workers are never requested on touch.
+ * `MonacoEnvironment.getWorker` is installed before the first editor
+ * is created and returns real same-origin Vite worker chunks; it
+ * never throws on an unknown label.
+ *
+ * Schema intelligence runs on the main thread through the same
+ * in-process services as CodeMirror (see `monaco-adapter.ts`);
+ * Monaco's built-in worker-based JSON features are switched off so
+ * markers, suggestions, and hovers have a single source. Theming
+ * resolves `--vael-*` token values at runtime via `getComputedStyle`
+ * and re-applies on theme attribute changes without remounting.
+ * Per-path models are cached (text, caret, and undo survive file
+ * switches within this engine); `resetDocument` swaps in a fresh
+ * model so discarded edits cannot be undone back.
+ */
+import * as monaco from 'monaco-editor';
+import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
+import JsonWorker from 'monaco-editor/language/json/json.worker?worker';
+import { bindMonacoValidation, registerMonacoSchemaProviders } from './monaco-adapter.js';
+import { documentUriForPath, schemaFormatForPath } from './schema.js';
+import type { SchemaProviders } from './schema-service.js';
+import { clampOffset, type EditorCallbacks, type EditorHandle } from './types.js';
+
+const THEME_NAME = 'vael-workspace';
+const MARKER_OWNER = 'workspace-schema';
+
+let environmentInstalled = false;
+let providersRegistered = false;
+let providerDisposables: monaco.IDisposable[] = [];
+
+function installWorkerEnvironment(): void {
+	if (environmentInstalled) return;
+	environmentInstalled = true;
+	const target = self as unknown as {
+		MonacoEnvironment?: { getWorker: (id: string, label: string) => Worker };
+	};
+	target.MonacoEnvironment = {
+		getWorker(_id: string, label: string): Worker {
+			if (label === 'json') return new JsonWorker();
+			return new EditorWorker();
+		}
+	};
+}
+
+/** Switch off Monaco's built-in JSON worker features (ours replace them). */
+function disableBuiltinJsonFeatures(): void {
+	try {
+		const languages = monaco.languages as unknown as {
+			json?: {
+				jsonDefaults?: {
+					setModeConfiguration?: (config: Record<string, unknown>) => void;
+					setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
+				};
+			};
+		};
+		const defaults = languages.json?.jsonDefaults;
+		defaults?.setModeConfiguration?.({
+			completionItems: false,
+			hovers: false,
+			documentHighlights: false,
+			documentSymbols: false,
+			diagnostics: false
+		});
+		defaults?.setDiagnosticsOptions?.({ validate: false });
+	} catch {
+		// Older/leaner builds: our providers still register alongside.
+	}
+}
+
+function cssVar(name: string): string {
+	return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+/**
+ * Convert a computed CSS colour to a `#rrggbb` string. Computed
+ * custom properties normalize hex (including 3-digit shorthand) and
+ * may arrive as `rgb(...)`; both forms convert. Never throws.
+ */
+function toHexColor(color: string, fallback: string): string {
+	const trimmed = color.trim().toLowerCase();
+	const short = trimmed.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/);
+	if (short) return `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`;
+	if (/^#[0-9a-f]{6}$/.test(trimmed)) return trimmed;
+	const match = trimmed.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/);
+	if (match) {
+		const part = (n: string) => Number.parseInt(n, 10).toString(16).padStart(2, '0');
+		return `#${part(match[1])}${part(match[2])}${part(match[3])}`;
+	}
+	const fallbackMatch = fallback.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/);
+	if (fallbackMatch) {
+		const part = (n: string) => Number.parseInt(n, 10).toString(16).padStart(2, '0');
+		return `#${part(fallbackMatch[1])}${part(fallbackMatch[2])}${part(fallbackMatch[3])}`;
+	}
+	const zero = (0).toString(16).padStart(2, '0');
+	return `#${zero}${zero}${zero}`;
+}
+
+function isDarkNow(): boolean {
+	const root = document.documentElement;
+	const mode = root.getAttribute('data-theme');
+	if (mode === 'dark' || mode === 'light') return mode === 'dark';
+	return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+}
+
+/** (Re)define the workspace Monaco theme from current `--vael-*` values. */
+function applyMonacoTheme(): void {
+	const dark = isDarkNow();
+	const background = toHexColor(cssVar('--vael-bg-surface'), 'rgb(31, 31, 36)');
+	const sunken = toHexColor(cssVar('--vael-bg-sunken'), 'rgb(19, 19, 22)');
+	const elevated = toHexColor(cssVar('--vael-bg-elevated'), 'rgb(38, 38, 44)');
+	const foreground = toHexColor(cssVar('--vael-text-primary'), 'rgb(245, 245, 247)');
+	const muted = toHexColor(cssVar('--vael-text-muted'), 'rgb(163, 163, 173)');
+	const selection = toHexColor(cssVar('--vael-accent-tint'), 'rgb(43, 27, 77)');
+	const cursor = toHexColor(cssVar('--vael-accent-text'), 'rgb(192, 132, 252)');
+	const border = toHexColor(cssVar('--vael-border-subtle'), 'rgb(46, 46, 53)');
+	const chart1 = toHexColor(cssVar('--vael-chart-1'), 'rgb(245, 158, 11)');
+	const chart2 = toHexColor(cssVar('--vael-chart-2'), 'rgb(74, 222, 128)');
+	const chart3 = toHexColor(cssVar('--vael-chart-3'), 'rgb(165, 180, 252)');
+	const chart5 = toHexColor(cssVar('--vael-chart-5'), 'rgb(192, 132, 252)');
+	monaco.editor.defineTheme(THEME_NAME, {
+		base: dark ? 'vs-dark' : 'vs',
+		inherit: true,
+		// Token rule colours are bare hex (no leading '#') in Monaco.
+		rules: [
+			{ token: 'string', foreground: chart2.slice(1) },
+			{ token: 'number', foreground: chart1.slice(1) },
+			{ token: 'keyword', foreground: chart5.slice(1) },
+			{ token: 'type', foreground: chart3.slice(1) },
+			{ token: 'comment', foreground: muted.slice(1), fontStyle: 'italic' }
+		],
+		colors: {
+			'editor.background': background,
+			'editor.foreground': foreground,
+			'editorCursor.foreground': cursor,
+			'editor.lineHighlightBackground': `${sunken}66`,
+			'editor.selectionBackground': selection,
+			'editorLineNumber.foreground': muted,
+			'editorLineNumber.activeForeground': foreground,
+			'editorIndentGuide.background1': border,
+			'editorWidget.background': elevated,
+			'editorWidget.foreground': foreground,
+			'editorSuggestWidget.background': elevated,
+			'editorSuggestWidget.foreground': foreground,
+			'editorSuggestWidget.selectedBackground': selection,
+			'editorHoverWidget.background': elevated,
+			'editorHoverWidget.foreground': foreground,
+			'editorMarkerNavigationError.background': toHexColor(
+				cssVar('--vael-status-danger'),
+				'rgb(248, 113, 113)'
+			),
+			'editorGutter.background': sunken
+		}
+	});
+	monaco.editor.setTheme(THEME_NAME);
+}
+
+function languageIdFor(path: string): string {
+	const format = schemaFormatForPath(path);
+	if (format) return format;
+	const lower = path.toLowerCase();
+	if (lower.endsWith('.json')) return 'json';
+	if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return 'yaml';
+	return 'plaintext';
+}
+
+export interface MonacoEngineOptions {
+	host: HTMLElement;
+	path: string;
+	content: string;
+	caretOffset: number;
+	callbacks: EditorCallbacks;
+}
+
+interface ModelEntry {
+	model: monaco.editor.ITextModel;
+	binding: monaco.IDisposable | null;
+}
+
+/** Monaco-backed `EditorHandle` with per-path model caching. */
+export class MonacoEngine implements EditorHandle {
+	/** Resolves once the editor exists (or rejects if mounting failed). */
+	readonly ready: Promise<void>;
+
+	#host: HTMLElement;
+	#path: string;
+	#caretOffset: number;
+	#callbacks: EditorCallbacks;
+	#editor: monaco.editor.IStandaloneCodeEditor | null = null;
+	#models = new Map<string, ModelEntry>();
+	#providers: SchemaProviders | null = null;
+	#providersPromise: Promise<SchemaProviders> | null = null;
+	#suppress = false;
+	#destroyed = false;
+	#pendingJump: { offset: number; end: number } | null = null;
+	#chain: Promise<void> = Promise.resolve();
+	#observer: MutationObserver | null = null;
+	#mediaQuery: MediaQueryList | null = null;
+	#mediaListener: (() => void) | null = null;
+	#contentListener: monaco.IDisposable | null = null;
+	#cursorListener: monaco.IDisposable | null = null;
+
+	constructor(options: MonacoEngineOptions) {
+		this.#host = options.host;
+		this.#path = options.path;
+		this.#caretOffset = options.caretOffset;
+		this.#callbacks = options.callbacks;
+		this.ready = this.#init(options.content);
+	}
+
+	async #init(content: string): Promise<void> {
+		installWorkerEnvironment();
+		disableBuiltinJsonFeatures();
+		applyMonacoTheme();
+		const entry = await this.#modelFor(this.#path, content);
+		if (this.#destroyed) return;
+		this.#editor = monaco.editor.create(this.#host, {
+			model: entry.model,
+			theme: THEME_NAME,
+			automaticLayout: true,
+			minimap: { enabled: false },
+			scrollBeyondLastLine: false,
+			fontFamily: 'var(--vael-font-mono)',
+			fontSize: 13,
+			lineHeight: 24,
+			padding: { top: 12, bottom: 12 },
+			renderLineHighlight: 'all',
+			guides: { indentation: false },
+			ariaLabel: `Editing ${this.#path}`,
+			tabSize: 2,
+			insertSpaces: true
+		});
+		this.#contentListener = this.#editor.onDidChangeModelContent(() => {
+			if (this.#destroyed || this.#suppress || !this.#editor) return;
+			const model = this.#editor.getModel();
+			const position = this.#editor.getPosition();
+			if (!model) return;
+			const offset = position ? model.getOffsetAt(position) : this.#caretOffset;
+			this.#caretOffset = offset;
+			this.#callbacks.onContent(model.getValue(), offset);
+		});
+		this.#cursorListener = this.#editor.onDidChangeCursorSelection((event) => {
+			if (this.#destroyed || this.#suppress || !this.#editor) return;
+			const model = this.#editor.getModel();
+			if (!model) return;
+			const offset = model.getOffsetAt(event.selection.getStartPosition());
+			this.#caretOffset = offset;
+			this.#callbacks.onCaret(offset);
+		});
+		this.#observer = new MutationObserver(() => {
+			if (!this.#destroyed) applyMonacoTheme();
+		});
+		this.#observer.observe(document.documentElement, {
+			attributes: true,
+			attributeFilter: ['data-vael-theme', 'data-theme']
+		});
+		this.#mediaQuery = window.matchMedia?.('(prefers-color-scheme: dark)') ?? null;
+		this.#mediaListener = () => {
+			if (!this.#destroyed && !document.documentElement.hasAttribute('data-theme')) {
+				applyMonacoTheme();
+			}
+		};
+		this.#mediaQuery?.addEventListener?.('change', this.#mediaListener);
+		const position = entry.model.getPositionAt(
+			clampOffset(this.#caretOffset, entry.model.getValueLength())
+		);
+		this.#editor.setPosition(position);
+		this.#applyPendingJump();
+	}
+
+	async #loadProviders(): Promise<SchemaProviders> {
+		this.#providersPromise ??= import('./schema-service.js').then((mod) =>
+			mod.createSchemaProviders()
+		);
+		this.#providers = await this.#providersPromise;
+		if (!providersRegistered) {
+			providersRegistered = true;
+			providerDisposables = [
+				...registerMonacoSchemaProviders(monaco, 'json', this.#providers.json),
+				...registerMonacoSchemaProviders(monaco, 'yaml', this.#providers.yaml)
+			];
+		}
+		return this.#providers;
+	}
+
+	async #modelFor(path: string, content: string): Promise<ModelEntry> {
+		const cached = this.#models.get(path);
+		if (cached) return cached;
+		const model = monaco.editor.createModel(
+			content,
+			languageIdFor(path),
+			monaco.Uri.parse(documentUriForPath(path))
+		);
+		const entry: ModelEntry = { model, binding: null };
+		this.#models.set(path, entry);
+		const format = schemaFormatForPath(path);
+		if (format) {
+			const providers = await this.#loadProviders();
+			if (!this.#destroyed) {
+				entry.binding = bindMonacoValidation(monaco, model, providers[format], MARKER_OWNER, 300);
+			}
+		}
+		return entry;
+	}
+
+	#applyPendingJump(): void {
+		if (!this.#pendingJump || !this.#editor || this.#destroyed) return;
+		const { offset, end } = this.#pendingJump;
+		this.#pendingJump = null;
+		this.jumpTo(offset, end);
+	}
+
+	focus(): void {
+		if (this.#editor && !this.#destroyed) this.#editor.focus();
+	}
+
+	jumpTo(offset: number, end: number = offset): void {
+		const editor = this.#editor;
+		const model = editor?.getModel();
+		if (!editor || !model || this.#destroyed) {
+			this.#pendingJump = { offset, end };
+			return;
+		}
+		const length = model.getValueLength();
+		const start = model.getPositionAt(clampOffset(offset, length));
+		const finish = model.getPositionAt(clampOffset(end, length));
+		this.#caretOffset = clampOffset(offset, length);
+		editor.setSelection({
+			startLineNumber: start.lineNumber,
+			startColumn: start.column,
+			endLineNumber: finish.lineNumber,
+			endColumn: finish.column
+		});
+		editor.revealPositionInCenter(start);
+		editor.focus();
+	}
+
+	getCaret(): number {
+		const editor = this.#editor;
+		const model = editor?.getModel();
+		const position = editor?.getPosition();
+		if (!editor || !model || !position) return this.#caretOffset;
+		return model.getOffsetAt(position);
+	}
+
+	getSelection(): { start: number; end: number } {
+		const editor = this.#editor;
+		const model = editor?.getModel();
+		const selection = editor?.getSelection();
+		if (!editor || !model || !selection) {
+			return { start: this.#caretOffset, end: this.#caretOffset };
+		}
+		return {
+			start: model.getOffsetAt(selection.getStartPosition()),
+			end: model.getOffsetAt(selection.getEndPosition())
+		};
+	}
+
+	setDocument(path: string, content: string): Promise<void> {
+		const run = async () => {
+			await this.ready.catch(() => undefined);
+			if (this.#destroyed || !this.#editor) return;
+			const entry = await this.#modelFor(path, content);
+			if (this.#destroyed || !this.#editor) return;
+			this.#suppress = true;
+			try {
+				if (entry.model.getValue() !== content) {
+					entry.model.setValue(content);
+				}
+				this.#editor.setModel(entry.model);
+				this.#editor.updateOptions({ ariaLabel: `Editing ${path}` });
+			} finally {
+				this.#suppress = false;
+			}
+			this.#path = path;
+			this.#applyPendingJump();
+		};
+		this.#chain = this.#chain.then(run, run);
+		return this.#chain;
+	}
+
+	resetDocument(path: string, content: string): Promise<void> {
+		const run = async () => {
+			await this.ready.catch(() => undefined);
+			if (this.#destroyed || !this.#editor) return;
+			// Fresh model (and fresh undo stack): undo must not
+			// resurrect discarded edits after a reset.
+			const existing = this.#models.get(path);
+			if (existing) {
+				existing.binding?.dispose();
+				monaco.editor.setModelMarkers(existing.model, MARKER_OWNER, []);
+				existing.model.dispose();
+				this.#models.delete(path);
+			}
+			const entry = await this.#modelFor(path, content);
+			this.#suppress = true;
+			try {
+				this.#editor.setModel(entry.model);
+				this.#editor.updateOptions({ ariaLabel: `Editing ${path}` });
+				this.#editor.setPosition(entry.model.getPositionAt(0));
+			} finally {
+				this.#suppress = false;
+			}
+			this.#path = path;
+			this.#caretOffset = 0;
+			this.#applyPendingJump();
+		};
+		this.#chain = this.#chain.then(run, run);
+		return this.#chain;
+	}
+
+	async flush(): Promise<void> {
+		await this.ready.catch(() => undefined);
+		await this.#chain;
+	}
+
+	destroy(): void {
+		this.#destroyed = true;
+		this.#contentListener?.dispose();
+		this.#cursorListener?.dispose();
+		this.#observer?.disconnect();
+		if (this.#mediaQuery && this.#mediaListener) {
+			this.#mediaQuery.removeEventListener?.('change', this.#mediaListener);
+		}
+		this.#editor?.dispose();
+		this.#editor = null;
+		for (const entry of this.#models.values()) {
+			entry.binding?.dispose();
+			entry.model.dispose();
+		}
+		this.#models.clear();
+		for (const disposable of providerDisposables) disposable.dispose();
+		providerDisposables = [];
+		providersRegistered = false;
+		this.#host.replaceChildren();
+	}
+}

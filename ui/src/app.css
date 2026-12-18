@@ -1,0 +1,96 @@
+@import 'tailwindcss';
+@import '../../app-standards-themes/src/builtins/generated.css';
+
+/*
+ * shadcn-svelte semantic tokens, bound to the shared --vael-* theme
+ * tokens. There is no starter palette here: every colour below comes
+ * from the generated Astra sheet imported above, and switching the
+ * data-vael-theme / data-theme attributes on <html> re-themes the
+ * whole app without touching any component state.
+ */
+@custom-variant dark {
+	&:where([data-theme='dark'], [data-theme='dark'] *) {
+		@slot;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		&:where(:root:not([data-theme]) *) {
+			@slot;
+		}
+	}
+}
+
+@theme inline {
+	--color-background: var(--vael-bg-canvas);
+	--color-foreground: var(--vael-text-primary);
+	--color-card: var(--vael-bg-surface);
+	--color-card-foreground: var(--vael-text-primary);
+	--color-popover: var(--vael-bg-elevated);
+	--color-popover-foreground: var(--vael-text-primary);
+	--color-primary: var(--vael-accent-solid);
+	--color-primary-foreground: var(--vael-text-on-accent);
+	--color-secondary: var(--vael-bg-elevated);
+	--color-secondary-foreground: var(--vael-text-secondary);
+	--color-muted: var(--vael-bg-sunken);
+	--color-muted-foreground: var(--vael-text-muted);
+	--color-accent: var(--vael-accent-tint);
+	--color-accent-foreground: var(--vael-text-primary);
+	--color-destructive: var(--vael-status-danger);
+	--color-border: var(--vael-border-default);
+	--color-input: var(--vael-border-default);
+	--color-ring: var(--vael-focus-ring);
+	--color-chart-1: var(--vael-chart-1);
+	--color-chart-2: var(--vael-chart-2);
+	--color-chart-3: var(--vael-chart-3);
+	--color-chart-4: var(--vael-chart-4);
+	--color-chart-5: var(--vael-chart-5);
+	--font-sans: var(--vael-font-sans);
+	--font-mono: var(--vael-font-mono);
+	--radius-sm: var(--vael-radius-sm);
+	--radius-md: var(--vael-radius-md);
+	--radius-lg: var(--vael-radius-lg);
+	--radius-xl: var(--vael-radius-lg);
+}
+
+@layer base {
+	* {
+		border-color: var(--vael-border-default);
+	}
+
+	body {
+		background-color: var(--vael-bg-canvas);
+		color: var(--vael-text-primary);
+		font-family: var(--vael-font-sans);
+	}
+
+	/* Theme and skin motion is opt-in only under no-preference. */
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			animation-duration: 0.01ms !important;
+			animation-iteration-count: 1 !important;
+			scroll-behavior: auto !important;
+			transition-duration: 0.01ms !important;
+		}
+	}
+}
+
+@layer utilities {
+	/* Hairline dividers from the theme tokens (2px on high-contrast). */
+	.hairline-r {
+		border-right: var(--vael-border-width) var(--vael-border-style) var(--vael-border-subtle);
+	}
+
+	.hairline-l {
+		border-left: var(--vael-border-width) var(--vael-border-style) var(--vael-border-subtle);
+	}
+
+	.hairline-b {
+		border-bottom: var(--vael-border-width) var(--vael-border-style) var(--vael-border-subtle);
+	}
+
+	.hairline-t {
+		border-top: var(--vael-border-width) var(--vael-border-style) var(--vael-border-subtle);
+	}
+}
