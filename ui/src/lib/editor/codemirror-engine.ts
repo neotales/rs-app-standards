@@ -17,9 +17,17 @@
  * schema covers get completions, hover, and linting, through the
  * lazily loaded schema services. On touch pointers completions do
  * not auto-open while typing (`activateOnTyping: false`).
+ *
+ * Syntax languages come from the shared path mapping
+ * (`languages.ts`): JSON and YAML keep their dedicated parsers,
+ * and the JavaScript family (JS/JSX/TS/TSX and the
+ * `mjs`/`cjs`/`mts`/`cts` module extensions) is highlighted by
+ * `@codemirror/lang-javascript`, so TypeScript files are coloured
+ * like the JSON/YAML examples instead of rendering as plain text.
  */
 import { completionKeymap } from '@codemirror/autocomplete';
 import { history, historyKeymap, defaultKeymap } from '@codemirror/commands';
+import { javascript as cmJavascript } from '@codemirror/lang-javascript';
 import { json as cmJson } from '@codemirror/lang-json';
 import { yaml as cmYaml } from '@codemirror/lang-yaml';
 import { tags } from '@lezer/highlight';
@@ -28,6 +36,7 @@ import type { EditorState, Extension } from '@codemirror/state';
 import { EditorState as State } from '@codemirror/state';
 import { EditorView, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view';
 import { codemirrorSchemaExtensions } from './codemirror-adapter.js';
+import { editorLanguageForPath } from './languages.js';
 import { documentUriForPath, schemaFormatForPath } from './schema.js';
 import type { SchemaProvider, SchemaProviders } from './schema-service.js';
 import { editorPaletteCssVar, type EditorPalette, type EditorPaletteTokenName } from './theme.js';
@@ -47,8 +56,14 @@ function editorColor(token: EditorPaletteTokenName, fallback: string): string {
  * application themes). Booleans, nulls, and atoms share the
  * literal role, which is distinct from keywords in both JSON and
  * YAML; YAML keys use the property role here just as JSON keys do.
+ * The JavaScript/TypeScript tag families (module, definition, and
+ * control keywords; line and block comments; integer and float
+ * numbers) are subtags of these roles in Lezer's hierarchy, so
+ * they inherit the same colours; class names take the type role
+ * and regexp literals and string escapes take the string role,
+ * matching the Monaco theme rules.
  */
-const vaelHighlightStyle = HighlightStyle.define([
+export const vaelHighlightStyle = HighlightStyle.define([
 	{ tag: tags.propertyName, color: editorColor('property', 'var(--vael-text-primary)') },
 	{ tag: tags.name, color: editorColor('variable', 'var(--vael-text-primary)') },
 	{ tag: tags.variableName, color: editorColor('variable', 'var(--vael-text-primary)') },
@@ -61,17 +76,49 @@ const vaelHighlightStyle = HighlightStyle.define([
 	{ tag: tags.keyword, color: editorColor('keyword', 'var(--vael-chart-5)') },
 	{ tag: tags.meta, color: editorColor('keyword', 'var(--vael-chart-5)') },
 	{ tag: tags.typeName, color: editorColor('type', 'var(--vael-chart-3)') },
+	{ tag: tags.className, color: editorColor('type', 'var(--vael-chart-3)') },
+	{ tag: tags.namespace, color: editorColor('type', 'var(--vael-chart-3)') },
 	{ tag: tags.tagName, color: editorColor('type', 'var(--vael-chart-3)') },
 	{ tag: tags.annotation, color: editorColor('type', 'var(--vael-chart-3)') },
 	{ tag: tags.link, color: editorColor('type', 'var(--vael-chart-3)') },
 	{ tag: tags.punctuation, color: editorColor('punctuation', 'var(--vael-text-muted)') },
 	{ tag: tags.operator, color: editorColor('operator', 'var(--vael-text-secondary)') },
+	{ tag: tags.escape, color: editorColor('string', 'var(--vael-chart-2)') },
+	{ tag: tags.regexp, color: editorColor('string', 'var(--vael-chart-2)') },
+	{ tag: tags.invalid, color: editorColor('error', 'var(--vael-status-danger)') },
 	{
 		tag: tags.comment,
 		color: editorColor('comment', 'var(--vael-text-muted)'),
 		fontStyle: 'italic'
 	}
 ]);
+
+/**
+ * The CodeMirror syntax extension for a workspace path, from the
+ * shared language mapping (`languages.ts`): JSON and YAML keep
+ * their dedicated parsers, and the JavaScript family is served by
+ * `@codemirror/lang-javascript` with the `typescript` and `jsx`
+ * options for the TS/TSX variants. Plain-text files get no
+ * language extension.
+ */
+export function codemirrorLanguageForPath(path: string): Extension | undefined {
+	switch (editorLanguageForPath(path)) {
+		case 'json':
+			return cmJson();
+		case 'yaml':
+			return cmYaml();
+		case 'javascript':
+			return cmJavascript();
+		case 'jsx':
+			return cmJavascript({ jsx: true });
+		case 'typescript':
+			return cmJavascript({ typescript: true });
+		case 'tsx':
+			return cmJavascript({ typescript: true, jsx: true });
+		case 'plaintext':
+			return undefined;
+	}
+}
 
 function isDarkAtMount(): boolean {
 	const root = document.documentElement;
@@ -151,8 +198,7 @@ export class CodemirrorEngine implements EditorHandle {
 	}
 
 	#extensionsFor(path: string, provider: SchemaProvider | null): Extension[] {
-		const format = schemaFormatForPath(path);
-		const language = format === 'json' ? cmJson() : format === 'yaml' ? cmYaml() : undefined;
+		const language = codemirrorLanguageForPath(path);
 		const extensions: Extension[] = [
 			lineNumbers(),
 			highlightActiveLine(),
