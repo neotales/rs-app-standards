@@ -169,16 +169,20 @@ every build instead of 404ing.
   skin pairing any more): Christmas (`winter-yuletide`), Halloween,
   St Patrick's, Easter (`spring-easter`), Storybook, and Pixel Chronicle,
   alongside the fourteen ordinary themes and `system` (plain full-bleed
-  shell, no art). Christmas is fully realised first: a snow-capped
-  hanging sign in local Berkshire Swash (OFL, see
-  `static/fonts/OFL-BerkshireSwash.txt`) over the winter-panorama masthead
-  backdrop, a stitched cranberry ribbon route bar with a paper tab for the
-  current route, brass-framed fir panels with holly at the joints, the
-  fireplace companion at the foot of the navigator rail, a woven status
-  strip, fir/brass portals, and — under Follow — a candlelit paper editor
-  in both engines (`christmas-paper-follow`, in
-  `src/lib/editor/follow-palettes.json`; an explicit editor palette still
-  overrides it). The other five expressive themes carry their bespoke
+  shell, no art). Christmas is fully realised first: a dedicated
+  ~155px masthead row with the full winter panorama (sleigh team, tree,
+  village, snowman) contained between a chained, snow-capped hanging sign
+  in local Berkshire Swash (OFL, see `static/fonts/OFL-BerkshireSwash.txt`)
+  and the theme/account controls, a separate full-width stitched
+  cranberry ribbon row below with a paper tab for the current route,
+  thick wooden-framed fir panels (300px navigator rail) with holly sprigs
+  at the joints, the fireplace companion at the foot of the rail, a
+  parchment current-file tab on the editor toolbar, a woven status strip
+  (the concise local-mode label lives there, out of the artwork), fir/brass
+  portals, near-proof editor type size via `--vael-editor-font-size`, and
+  — under Follow — a candlelit paper editor in both engines
+  (`christmas-paper-follow`, in `src/lib/editor/follow-palettes.json`; an
+  explicit editor palette still overrides it). The other five expressive themes carry their bespoke
   palettes, scene/companion art, and Layer 1 structure in the shared
   shell slots today; richer per-world layouts (side gate, valley path,
   orchard contents, book spine, right-hand files with bottom dock) are
@@ -207,7 +211,7 @@ every build instead of 404ing.
   Halloween 11,681 bytes, St Patrick’s 12,147 bytes, Easter
   12,660 bytes, Storybook 13,376 bytes, and Pixel Chronicle 14,083 bytes
   against the 15 KiB per-theme limit; each theme's Layer 1 CSS block is
-  within the 6 KiB gzip limit (Christmas, the richest, is 2,475 bytes).
+  within the 6 KiB gzip limit (Christmas, the richest, is 3,932 bytes).
 - Logs view (`/logs`): in the server build, the full-height log dock
   tails the local server's opt-in application log
   stream when the server enables it (`APP_STANDARDS_OBS_ENABLED=1`, see
@@ -351,6 +355,7 @@ the effective theme is reported as `data-vael-theme`/`data-theme` on
 | ----------------------------- | ------------------------------------------------------------- |
 | `shell`                       | Root app shell                                                |
 | `app-header`                  | Header bar                                                    |
+| `masthead`                    | Header sign/ribbon grid wrapper (contents in ordinary themes) |
 | `navigator`                   | Files/search navigator (one per rendered instance)            |
 | `editor`                      | Editor toolbar + editing surface                              |
 | `editor-surface`              | Editing surface carrying the editor palette variables         |

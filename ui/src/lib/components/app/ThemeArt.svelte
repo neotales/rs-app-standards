@@ -65,7 +65,7 @@
 				height="420"
 				fetchpriority="low"
 				decoding="async"
-				class="h-full w-full object-cover object-[50%_30%] {pixelated
+				class="h-full w-full object-contain object-[50%_42%] {pixelated
 					? 'image-rendering-pixelated'
 					: ''}"
 			/>

@@ -37,7 +37,7 @@ describe('sample workspace page', () => {
 		renderShell();
 		expect(editor().getAttribute('aria-label')).toBe('Editing README.md');
 		expect(editor().value).toContain('# fieldnotes');
-		expect(screen.getByText('Local server mode · chat and logs stay on this machine')).toBeTruthy();
+		expect(screen.getByText('Local server mode')).toBeTruthy();
 	});
 
 	it('has no axe violations', async () => {

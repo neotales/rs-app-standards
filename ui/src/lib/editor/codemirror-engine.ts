@@ -227,7 +227,7 @@ export class CodemirrorEngine implements EditorHandle {
 						backgroundColor: editorColor('background', 'var(--vael-bg-surface)'),
 						color: editorColor('foreground', 'var(--vael-text-primary)'),
 						height: '100%',
-						fontSize: '13px'
+						fontSize: 'var(--vael-editor-font-size, 13px)'
 					},
 					'.cm-content': {
 						caretColor: editorColor('caret', 'var(--vael-accent-text)'),

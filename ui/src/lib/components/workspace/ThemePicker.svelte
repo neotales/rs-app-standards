@@ -75,7 +75,7 @@
 				{...props}
 			>
 				<Palette aria-hidden="true" class="max-[520px]:hidden" />
-				<span class="max-w-24 truncate min-[521px]:max-w-36">{current.label}</span>
+				<span class="max-w-20 truncate min-[521px]:max-w-36">{current.label}</span>
 				<ChevronDown aria-hidden="true" />
 			</Button>
 		{/snippet}

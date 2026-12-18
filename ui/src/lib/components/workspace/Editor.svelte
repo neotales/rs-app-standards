@@ -439,7 +439,7 @@
 
 <div data-vael-part="editor" class="flex min-h-0 flex-1 flex-col">
 	<div class="hairline-b flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1">
-		<span class="flex min-w-0 items-center gap-2">
+		<span data-vael-part="editor-tab" class="flex min-w-0 items-center gap-2">
 			<FileTypeIcon {path} class="text-foreground" />
 			<span class="min-w-0 truncate font-mono text-sm">{path}</span>
 		</span>

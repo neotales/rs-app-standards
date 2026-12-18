@@ -324,106 +324,99 @@
 			artEnabled={themeArtEnabled}
 			class="absolute inset-0"
 		/>
-		<Button
-			variant="ghost"
-			size="icon-sm"
-			class="min-h-11 min-w-11 md:hidden"
-			aria-label="Open navigation menu"
-			onclick={() => (navSheetOpen = true)}
-		>
-			<Menu />
-		</Button>
-		{#if isWorkspace}
+		<div data-vael-part="masthead" class="contents">
 			<Button
 				variant="ghost"
 				size="icon-sm"
 				class="min-h-11 min-w-11 md:hidden"
-				aria-label="Open workspace navigator"
-				onclick={() => (navigatorSheetOpen = true)}
+				aria-label="Open navigation menu"
+				onclick={() => (navSheetOpen = true)}
 			>
-				<PanelLeft />
+				<Menu />
 			</Button>
-		{/if}
+			{#if isWorkspace}
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					class="min-h-11 min-w-11 md:hidden"
+					aria-label="Open workspace navigator"
+					onclick={() => (navigatorSheetOpen = true)}
+				>
+					<PanelLeft />
+				</Button>
+			{/if}
 
-		<Button variant="ghost" size="sm" href="/" class="h-11 min-h-11 shrink-0 px-2">
-			<span data-vael-part="brand-sign" class="text-sm whitespace-nowrap">
-				<span class="font-semibold">fieldnotes</span>
-				<span class="hidden text-muted-foreground lg:inline"> sample workspace</span>
-			</span>
-		</Button>
+			<Button variant="ghost" size="sm" href="/" class="h-11 min-h-11 shrink-0 px-2">
+				<span data-vael-part="brand-sign" class="text-sm whitespace-nowrap">
+					<span class="font-semibold">fieldnotes</span>
+					<span class="hidden text-muted-foreground lg:inline"> sample workspace</span>
+				</span>
+			</Button>
 
-		<nav aria-label="Primary" class="hidden items-center gap-1 md:flex">
-			<Button
-				variant={pathname === '/' ? 'secondary' : 'ghost'}
-				size="sm"
-				href="/"
-				class="h-11 min-h-11 px-2 lg:px-3"
-				aria-current={pathname === '/' ? 'page' : undefined}
-			>
-				Workspace
-			</Button>
-			<Button
-				variant={pathname === '/logs' ? 'secondary' : 'ghost'}
-				size="sm"
-				href="/logs"
-				class="h-11 min-h-11 px-2 lg:px-3"
-				aria-current={pathname === '/logs' ? 'page' : undefined}
-			>
-				<ScrollText />
-				Logs
-			</Button>
-			<Button
-				variant={pathname === '/diagnostics' ? 'secondary' : 'ghost'}
-				size="sm"
-				href="/diagnostics"
-				class="h-11 min-h-11 px-2 lg:px-3"
-				aria-current={pathname === '/diagnostics' ? 'page' : undefined}
-			>
-				<Activity />
-				Diagnostics
-			</Button>
-			<Button
-				variant={pathname === '/chat' ? 'secondary' : 'ghost'}
-				size="sm"
-				href="/chat"
-				class="h-11 min-h-11 px-2 lg:px-3"
-				aria-current={pathname === '/chat' ? 'page' : undefined}
-			>
-				<MessageSquare />
-				Chat
-			</Button>
-			<Button
-				variant={pathname === '/appearance' ? 'secondary' : 'ghost'}
-				size="sm"
-				href="/appearance"
-				class="h-11 min-h-11 px-2 lg:px-3"
-				aria-current={pathname === '/appearance' ? 'page' : undefined}
-			>
-				<Palette />
-				Appearance
-			</Button>
-		</nav>
+			<nav aria-label="Primary" class="hidden items-center gap-1 md:flex">
+				<Button
+					variant={pathname === '/' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/"
+					class="h-11 min-h-11 px-2 lg:px-3"
+					aria-current={pathname === '/' ? 'page' : undefined}
+				>
+					Workspace
+				</Button>
+				<Button
+					variant={pathname === '/logs' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/logs"
+					class="h-11 min-h-11 px-2 lg:px-3"
+					aria-current={pathname === '/logs' ? 'page' : undefined}
+				>
+					<ScrollText />
+					Logs
+				</Button>
+				<Button
+					variant={pathname === '/diagnostics' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/diagnostics"
+					class="h-11 min-h-11 px-2 lg:px-3"
+					aria-current={pathname === '/diagnostics' ? 'page' : undefined}
+				>
+					<Activity />
+					Diagnostics
+				</Button>
+				<Button
+					variant={pathname === '/chat' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/chat"
+					class="h-11 min-h-11 px-2 lg:px-3"
+					aria-current={pathname === '/chat' ? 'page' : undefined}
+				>
+					<MessageSquare />
+					Chat
+				</Button>
+				<Button
+					variant={pathname === '/appearance' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/appearance"
+					class="h-11 min-h-11 px-2 lg:px-3"
+					aria-current={pathname === '/appearance' ? 'page' : undefined}
+				>
+					<Palette />
+					Appearance
+				</Button>
+			</nav>
 
-		<p
-			data-vael-part="backend-mode"
-			class="ml-auto hidden text-xs text-muted-foreground min-[1100px]:block"
-		>
-			{mode === 'server'
-				? 'Local server mode · chat and logs stay on this machine'
-				: 'Static preview · no server, nothing leaves this browser'}
-		</p>
-
-		<div class="ml-auto flex items-center gap-2 min-[1100px]:ml-0">
-			<ThemePicker value={themeValue} onChange={handleThemeChange} />
-			<AccountMenu
-				controller={account}
-				{themeValue}
-				onThemeChange={handleThemeChange}
-				{editorPaletteValue}
-				onEditorPaletteChange={handleEditorPaletteChange}
-				editorPaletteEffective={editorPaletteForEditor}
-				editorPaletteForcedReason={effectiveEditorPalette.forcedReason}
-			/>
+			<div class="ml-auto flex items-center gap-2 min-[1100px]:ml-0">
+				<ThemePicker value={themeValue} onChange={handleThemeChange} />
+				<AccountMenu
+					controller={account}
+					{themeValue}
+					onThemeChange={handleThemeChange}
+					{editorPaletteValue}
+					onEditorPaletteChange={handleEditorPaletteChange}
+					editorPaletteEffective={editorPaletteForEditor}
+					editorPaletteForcedReason={effectiveEditorPalette.forcedReason}
+				/>
+			</div>
 		</div>
 	</header>
 
@@ -530,7 +523,7 @@
 					themeId={artThemeId}
 					variant="rail"
 					artEnabled={themeArtEnabled}
-					class="h-[clamp(64px,16dvh,128px)] w-full shrink-0"
+					class="h-[min(270px,26dvh)] w-full shrink-0"
 				/>
 			</aside>
 
@@ -554,7 +547,7 @@
 							themeId={artThemeId}
 							variant="rail"
 							artEnabled={themeArtEnabled}
-							class="h-[clamp(64px,16dvh,128px)] w-full shrink-0"
+							class="h-[min(270px,26dvh)] w-full shrink-0"
 						/>
 					</div>
 				</Sheet.Content>
@@ -614,7 +607,18 @@
 	>
 		{#if isWorkspace}
 			<span>Ln {workspace.caret.line}, Col {workspace.caret.column}</span>
-			<span class="ml-auto" aria-live="polite">
+		{/if}
+		<span
+			data-vael-part="backend-mode"
+			class="ml-auto"
+			title={mode === 'server'
+				? 'Local server mode · chat and logs stay on this machine'
+				: 'Static preview · no server, nothing leaves this browser'}
+		>
+			{mode === 'server' ? 'Local server mode' : 'Static preview'}
+		</span>
+		{#if isWorkspace}
+			<span aria-live="polite">
 				{workspace.dirtyPaths.size === 0
 					? 'All files saved'
 					: `${workspace.dirtyPaths.size} ${

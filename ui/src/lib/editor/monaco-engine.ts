@@ -141,6 +141,12 @@ function cssVar(name: string): string {
 	return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
+/** Editor font size from the `--vael-editor-font-size` theme variable. */
+function editorFontSize(): number {
+	const parsed = Number.parseFloat(cssVar('--vael-editor-font-size'));
+	return Number.isFinite(parsed) && parsed >= 10 && parsed <= 24 ? parsed : 13;
+}
+
 /**
  * Convert a computed CSS colour to a `#rrggbb` string. Computed
  * custom properties normalize hex (including 3-digit shorthand) and
@@ -383,7 +389,7 @@ export class MonacoEngine implements EditorHandle {
 			minimap: { enabled: false },
 			scrollBeyondLastLine: false,
 			fontFamily: 'var(--vael-font-mono)',
-			fontSize: 13,
+			fontSize: editorFontSize(),
 			lineHeight: 24,
 			padding: { top: 12, bottom: 12 },
 			renderLineHighlight: 'all',
@@ -415,7 +421,10 @@ export class MonacoEngine implements EditorHandle {
 			// high-contrast/forced overrides to follow and calls
 			// setPalette(null); ordinary app theme changes must
 			// not wash the palette out.
-			if (!this.#destroyed && this.#palette === null) applyMonacoTheme(null);
+			if (!this.#destroyed && this.#palette === null) {
+				applyMonacoTheme(null);
+				this.#editor?.updateOptions({ fontSize: editorFontSize() });
+			}
 		});
 		this.#observer.observe(document.documentElement, {
 			attributes: true,
@@ -536,7 +545,10 @@ export class MonacoEngine implements EditorHandle {
 	 */
 	setPalette(palette: EditorPalette | null): void {
 		this.#palette = palette;
-		if (!this.#destroyed) applyMonacoTheme(palette);
+		if (!this.#destroyed) {
+			applyMonacoTheme(palette);
+			this.#editor?.updateOptions({ fontSize: editorFontSize() });
+		}
 	}
 
 	setDocument(path: string, content: string): Promise<void> {
