@@ -117,6 +117,24 @@ pub fn register_routes(route: &mut Router, state: Arc<ServiceState>) {
         let state = Arc::clone(&obs_state);
         async move { crate::metrics::metrics_handler(state, request).await }
     });
+    let obs_state = Arc::clone(&state);
+    route.get("/api/observability/traces", move |request: AxumRequest| {
+        let state = Arc::clone(&obs_state);
+        async move { crate::metrics::traces_handler(state, request).await }
+    });
+    let obs_state = Arc::clone(&state);
+    route.get(
+        "/api/observability/traces/{trace_id}",
+        move |request: AxumRequest| {
+            let state = Arc::clone(&obs_state);
+            async move { crate::metrics::trace_detail_handler(state, request).await }
+        },
+    );
+    let obs_state = Arc::clone(&state);
+    route.get("/api/observability/errors", move |request: AxumRequest| {
+        let state = Arc::clone(&obs_state);
+        async move { crate::metrics::errors_handler(state, request).await }
+    });
 
     let static_state = Arc::clone(&state);
     route.get("/", move |request: AxumRequest| {
@@ -200,6 +218,12 @@ async fn chat_turn(state: Arc<ServiceState>, request: AxumRequest) -> HttpRespon
         );
     }
     let cookie_token = cookie_value(&headers, BINDING_COOKIE);
+    // Approved baggage for this turn's local trace: the boundary parser
+    // keeps only the typed `ui.area` enum member and drops the whole header
+    // on anything else — the raw header is never stored or forwarded. (An
+    // inbound `traceparent`/`x-trace-id` is likewise never consulted: the
+    // trace id above is always server-generated.)
+    let baggage = crate::metrics::parse_baggage_header(header_str(&headers, "baggage").as_deref());
 
     // Read the raw body ourselves so the schema is exact (unknown fields
     // rejected) and framework input transforms cannot alter the prompt.
@@ -316,6 +340,7 @@ async fn chat_turn(state: Arc<ServiceState>, request: AxumRequest) -> HttpRespon
                         prompt,
                         workdir,
                         trace_id,
+                        baggage,
                     },
                     sse,
                 )

@@ -8,7 +8,9 @@ to local log streaming (`/api/observability/*`, off by default), which
 tails a bounded ring of sanitized, server-generated application events to
 the page over SSE, and — behind a second gate with an explicit database
 path — to persisted application metrics in a local SQLite sample store
-served at `/api/observability/metrics`.
+served at `/api/observability/metrics`. The same store also persists one
+local trace per fresh chat turn and one correlated error row per failed
+turn, read back at `/api/observability/traces` and `/api/observability/errors`.
 
 **Status: runnable in this repo, verified offline.** The server boots on
 `127.0.0.1`, serves static files, and streams turns against the offline fake
@@ -272,6 +274,7 @@ divergence to keep the shipped client contract unchanged.
 | 503 | `obs_disabled` | Log streaming is not enabled on this server (`APP_STANDARDS_OBS_ENABLED` off). Every observability route answers this, creating no state. |
 | 503 | `metrics_disabled` | Log streaming is on but persisted metrics are not (`APP_STANDARDS_OBS_METRICS_ENABLED` off, or no store attached). Only `GET /api/observability/metrics` answers this; the log routes are unaffected. No database file is touched. |
 | 503 | `metrics_unavailable` | The metrics database could not be read (generic message; the underlying sanitized database error is never echoed). |
+| 404 | `trace_not_found` | Well-formed trace id this server did not record (or has pruned) on `GET /api/observability/traces/<trace_id>`. |
 | 503 | `conversation_limit` | Conversation cap (32) reached. No conversation was created; retry after `Retry-After` seconds. |
 
 #### Framework and static error exceptions
@@ -423,8 +426,10 @@ no database file is created and the route answers `503 metrics_disabled`
 like every other observability route.
 
 This is a **local sample store, not native OpenTelemetry**. There is no
-OpenTelemetry SDK in the tree, no OTLP exporter or collector endpoint, and
-no traces in this slice (a later, separately gated stage may add them).
+OpenTelemetry SDK in the tree and no OTLP exporter or collector endpoint.
+Since migration v2 the same store also holds local sample traces and
+errors (next section) — still written by explicit instrumentation of the
+chat path, never by an SDK, and never exported.
 What is OpenTelemetry-shaped is the instrument semantics, declared per
 series in every payload (`kind`, `temporality`, `unit`): counters are
 cumulative totals, gauges are last values, and histograms are explicit-
@@ -546,13 +551,129 @@ data in this range", never a fabricated zero; a real zero (points present,
 no increase) stays `0`. `latest` is the newest point overall regardless of
 window, with its own boot and timestamp.
 
-The page (`ui/`, header **Metrics** toggle) renders the same read: a
-lightweight toolbar (range select, Refresh, last-refreshed time), an
-aligned summary table (metric, attributes, unit, latest, in-range total),
-per-kind sections with real time-series charts (lines break at restarts)
-or histogram bars beside their data tables, and plain disabled/empty
-states. Closing it with **Back** restores the editor with drafts untouched
-and focus on the toggle.
+The page (`ui/`, header **Diagnostics** toggle) renders the same read on
+its **Metrics** tab: a lightweight toolbar (range select, Refresh,
+last-refreshed time), an aligned summary table (metric, attributes, unit,
+latest, in-range total), per-kind sections with real time-series charts
+(lines break at restarts) or histogram bars beside their data tables, and
+plain disabled/empty states. The **Traces** and **Errors** tabs (next
+section) share the header toolbar's Refresh. Closing it with **Back**
+restores the editor with drafts untouched and focus on the toggle.
+
+## Local persisted traces and errors (opt-in, same store)
+
+Behind the same second gate as metrics (`APP_STANDARDS_OBS_ENABLED=1`,
+`APP_STANDARDS_OBS_METRICS_ENABLED=1`, explicit
+`APP_STANDARDS_OBS_METRICS_DB`), the server additionally persists one
+**local sample trace per fresh chat turn** and one correlated **error
+row per failed/cancelled turn** into the same SQLite file. Migration
+**v2** (`create_trace_tables`, same module and fingerprint as v1) adds
+`trace_spans` and `trace_errors`; the v1 SQL, tables, and checksum are
+untouched, so a v1 database upgrades in place on the next open and keeps
+every metric point (proven by seeding a v1-only file and reopening it).
+
+What a trace is, exactly:
+
+- The `trace_id` is the existing **server-generated** per-request id (the
+  one in `X-Trace-Id`, the SSE payloads, and — for a replay — the stored
+  original). An inbound `traceparent` or `x-trace-id` header is never
+  honoured, adopted, or stored; it correlates nothing. Span ids are minted
+  by the producer (16 lowercase hex).
+- Two spans per fresh turn, written once at the terminal outcome: root
+  `chat.turn` (`server`, start = producer start) and child
+  `provider.run` (`client`, start = spawn attempt, parent = root), both
+  ending at the outcome time, with computed `duration_ms`, `status_code`
+  (`ok`/`error`), `status_code_detail` (the stable outcome code on error,
+  `null` on ok), and the trace `outcome` (`ok`, `timeout`,
+  `provider_error`, `malformed_provider_output`, `output_too_large`,
+  `provider_unavailable`, `cancelled`). A duplicate replay never reaches
+  the producer, so **replays record no spans** — and the queue is drained
+  exactly once per flush, with span inserts `INSERT OR IGNORE` by primary
+  key as a second guard, so a re-flush cannot duplicate a span row.
+- Recording rides the metrics flush transaction: turns queue completed
+  traces in a bounded in-memory queue (64) and the 5 s flush (or any
+  metrics/traces/errors read, which flushes first) writes spans + error
+  rows atomically with the metric points. An outcome-unknown flush drops
+  the batch (counted in `meta.dropped_traces`) rather than risking
+  duplicates; a pre-dispatch failure requeues. Invalid recorder inputs
+  (bad id shapes, unknown outcome, inverted timestamps) are dropped and
+  counted, never stored.
+- Retention is bounded like metrics: the same **7-day** age bound plus
+  stored-row caps (**20 000 spans, 5 000 errors**), pruned oldest-first
+  in bounded batches inside the flush transaction.
+
+Baggage is deliberately tiny and typed. The only member that can ever be
+stored is `ui.area`, and only with one of three fixed enum values
+(`chat`, `workspace`, `diagnostics`). The chat client sends
+`baggage: ui.area=chat`; the server's boundary parser
+(`parse_baggage_header`) keeps the member only when the whole header is
+well-formed — at most 256 bytes and four members, `ui.area` present at
+most once with an enum value, and **no other key allowed**. Any unknown
+key, duplicate, malformed member, oversize header, or out-of-enum value
+drops the *entire* header (no baggage recorded; the turn still runs).
+The raw header is never persisted, logged, or returned; stored baggage
+JSON is `{"ui.area":"<enum>"}` or `{}`. Read paths re-filter stored
+baggage to the same approved member, so even a hand-edited database row
+cannot surface an unapproved key.
+
+Errors: one `trace_errors` row per non-`ok` terminal outcome, with the
+stable `code` (the terminal outcome), the generic per-code `message`
+(the chat API's provider messages; `cancelled` reads "The turn was
+cancelled."), the route *template* `/api/chat/turns`, and the
+correlating server trace/root-span ids. No conversation id, client
+`turn_id`, provider session id, prompt, provider output, or header value
+has a column to travel in — the read payloads are checked for exactly
+those markers in the test suite.
+
+### Read API (session-guarded, bounded, typed errors)
+
+All three routes use the observability guards (loopback Host,
+Origin-when-present, server-issued session) and the metrics store gate:
+observability off → `503 obs_disabled`; store off → `503 metrics_disabled`;
+database failure → `503 metrics_unavailable`. Every payload carries
+`enabled`, `persistence: "sqlite_sample"`, the current `boot_id`,
+`generated_at_ms`, a `meta` (`returned`, `dropped_traces`,
+`pending_traces`), and the fixed `limits`. Each read flushes pending
+traces first, so a just-finished turn is already visible.
+
+- `GET /api/observability/traces?limit=<1..100>` — newest traces first
+  (root-span summaries: trace id, boot, start/end/duration, outcome,
+  status, span/error counts). `limit` defaults to 50; out-of-range,
+  non-integer, duplicate, or unknown query keys are `400 invalid_request`
+  field errors.
+- `GET /api/observability/traces/<trace_id>` — one trace: approved
+  `baggage`, `spans` in start order (root first; past spans carry offset
+  and duration), and linked `errors`. A malformed id is a `400` field
+  error naming `trace_id`; a well-formed id this server never recorded
+  (or has pruned) is `404 trace_not_found`. No query parameters accepted.
+- `GET /api/observability/errors?limit=<1..100>&trace_id=<32 hex>` —
+  newest error rows first, optionally filtered to one trace. Same bounded
+  `400` rules for `limit`/`trace_id`.
+
+The page's **Traces** tab lists these rows as selectable 44 px targets;
+selecting one shows a duration waterfall (bar per span over the trace
+window, error spans in the danger token) beside the same data as a text
+table (offset, duration, status per span), the approved baggage, and the
+linked errors. The **Errors** tab lists rows newest-first; its trace
+button switches to the Traces tab and opens the correlated detail. Empty
+and disabled states are plain sentences — no panel renders invented data.
+
+### Local sample traces vs a native OpenTelemetry SDK
+
+These traces are **OTel-shaped local sample data**, not native telemetry:
+no OpenTelemetry SDK is linked, there is no OTLP exporter, collector
+endpoint, sampler, or propagator, and nothing leaves the machine. What is
+shared with OpenTelemetry is the *shape* — trace/span ids, parent links,
+names/kinds, start/end/duration, status + status detail, and baggage as
+context — produced by explicit instrumentation at the one place that
+knows the outcome (the turn producer's terminal paths). A native stage
+would instead come from Laravel's `opentelemetry` feature (framework
+spans exported over OTLP, with its own propagation rules for incoming
+`traceparent`), which this sample deliberately does not enable: the
+server's contract today is "we only correlate work we did, under ids we
+minted". Until such a stage is built, gated, and verified fake-only like
+this slice, the page and payloads say `sqlite_sample` and must not claim
+native traces.
 
 ## How a turn runs (provider contract)
 
@@ -655,6 +776,9 @@ smoke run with the fake provider (stream, continuity, replay, evil origin),
 the opt-in metrics slice end to end against the fake provider (recording,
 SQLite flush/reopen across boots, retention prune, and the metrics page in
 a real browser at wide, narrow, and high-contrast sizes — no live prompt),
+the opt-in traces/errors slice likewise (v1→v2 upgrade, replay recording
+no spans, baggage wholesale-drop, timeout outcome, correlated errors, and
+the diagnostics tabs in a real browser at wide and narrow sizes),
 OpenCode-mode startup (deny-all verification passed on the reference
 machine; static serving; evil origin refused before any provider call),
 and fail-closed startup cases (missing scratch, non-loopback `SERVER_HOST`,
@@ -708,3 +832,14 @@ loopback/session guards and bounded range validation, a fake-turn
 roundtrip (admitted/terminal/replayed counters, delta histogram, gauges,
 no prompt/secret/id leakage), explicit no-data reads, file-backed reopen
 under a new boot id with per-boot window deltas, and the retention prune.
+The separate `tests/traces_http.rs` suite covers the same disabled/guard
+states for traces and errors, bounded typed query validation (including
+malformed vs unknown trace ids), a fake-turn roundtrip proving
+server-minted correlation (inbound `traceparent`/`x-trace-id` never
+adopted), span pairs with durations and approved baggage, wholesale
+baggage drop on unapproved members, correlated error rows with generic
+messages and no prompt/secret/id leakage, replay recording no new spans,
+a timeout outcome, and file-backed reopen under a new boot id. Unit tests
+in `metrics.rs` additionally cover the baggage parser branches, recorder
+validation, the trace prune, and a seeded v1-only database upgrading in
+place.

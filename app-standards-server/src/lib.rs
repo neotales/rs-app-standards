@@ -12,7 +12,12 @@
 //! `/api/observability/*` — see [`crate::observability`] — and, behind a
 //! second operator gate with an explicit database path, persists bounded
 //! application metrics to a local SQLite sample store served at
-//! `/api/observability/metrics` — see [`crate::metrics`].
+//! `/api/observability/metrics` — see [`crate::metrics`]. The same store
+//! (migration v2) also persists one local trace per fresh turn and one
+//! correlated error row per failed turn, served session-guarded at
+//! `/api/observability/traces` and `/api/observability/errors`: still
+//! local sample data under server-generated trace ids, not a native
+//! OpenTelemetry SDK/OTLP pipeline.
 //!
 //! Built directly on the published `laravel-rust` 0.4.0 with default
 //! features disabled. No SQLx and no sibling Vaelx adapters anywhere; the

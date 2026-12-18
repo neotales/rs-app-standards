@@ -254,6 +254,60 @@ pub struct TurnRun {
     /// This request's server-generated trace id, baked into every
     /// event payload (and therefore stable across replay).
     pub trace_id: Option<String>,
+    /// Approved baggage for this turn's trace: the typed `ui.area` enum the
+    /// handler's boundary parser accepted from the `baggage` header, or
+    /// `None` when the header was absent or dropped wholesale. The raw
+    /// header never reaches the producer.
+    pub baggage: Option<crate::metrics::UiArea>,
+}
+
+/// Server-generated span identity and timing for one turn's local trace.
+/// Minted by the producer (never supplied by the client): the root span
+/// covers the whole turn, the child span starts at the provider spawn
+/// attempt. `None` context (no span ids available) disables trace
+/// recording for the turn; metrics and logging are unaffected.
+struct TraceCtx {
+    trace_id: String,
+    root_span_id: String,
+    child_span_id: String,
+    root_start_ms: i64,
+    child_start_ms: i64,
+}
+
+/// Mints one span id (16 lowercase hex, non-zero).
+fn new_span_id() -> Option<String> {
+    for _ in 0..3 {
+        let id = crate::security::random_hex(8)?;
+        if id.bytes().any(|b| b != b'0') {
+            return Some(id);
+        }
+    }
+    None
+}
+
+/// Records the completed trace for a terminal outcome. Called exactly
+/// once per fresh turn from each terminal path (fail macro, cancelled,
+/// ok, clean-exit-no-output, non-zero exit); replayed duplicates never
+/// reach the producer, so they record no spans.
+fn finish_trace(
+    state: &ServiceState,
+    ctx: &Option<TraceCtx>,
+    baggage: Option<crate::metrics::UiArea>,
+    outcome: &'static str,
+) {
+    let Some(ctx) = ctx else {
+        return;
+    };
+    state.record_chat_turn_trace(crate::metrics::CompletedTrace {
+        trace_id: ctx.trace_id.clone(),
+        root_span_id: ctx.root_span_id.clone(),
+        child_span_id: ctx.child_span_id.clone(),
+        baggage,
+        outcome,
+        root_start_ms: ctx.root_start_ms,
+        child_start_ms: ctx.child_start_ms,
+        end_at_ms: crate::metrics::now_ms(),
+    });
 }
 
 /// Runs one admitted turn to completion, sending normalized SSE events
@@ -267,10 +321,25 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
         prompt,
         workdir,
         trace_id,
+        baggage,
     } = run;
     let config = state.config.clone();
     state.ensure_metrics_flush_task();
     let turn_started = Instant::now();
+    // Local trace context for this fresh turn: server-minted span ids over
+    // the request's server-generated trace id. An inbound traceparent is
+    // never consulted anywhere in this path.
+    let root_start_ms = crate::metrics::now_ms();
+    let mut trace_ctx = match (&trace_id, new_span_id(), new_span_id()) {
+        (Some(trace_id), Some(root_span_id), Some(child_span_id)) => Some(TraceCtx {
+            trace_id: trace_id.clone(),
+            root_span_id,
+            child_span_id,
+            root_start_ms,
+            child_start_ms: root_start_ms,
+        }),
+        _ => None,
+    };
     // Sanitized lifecycle event for the opt-in log tail: static message and
     // outcome code only — never the prompt, ids, or provider detail.
     state.emit_log(
@@ -329,6 +398,7 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
                 $code,
                 turn_started.elapsed().as_secs_f64() * 1_000.0,
             );
+            finish_trace(&state, &trace_ctx, baggage, $code);
             state.emit_log(
                 crate::observability::LogLevel::Warn,
                 "app_standards_server::provider",
@@ -348,6 +418,9 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
         }};
     }
 
+    if let Some(ctx) = trace_ctx.as_mut() {
+        ctx.child_start_ms = crate::metrics::now_ms().max(ctx.root_start_ms);
+    }
     let mut child: Option<Child> =
         match build_command(&config.provider, prior_session.as_deref(), &workdir).spawn() {
             Ok(child) => Some(child),
@@ -442,6 +515,7 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
                         "cancelled",
                         turn_started.elapsed().as_secs_f64() * 1_000.0,
                     );
+                    finish_trace(&state, &trace_ctx, baggage, "cancelled");
                     state.emit_log(
                         crate::observability::LogLevel::Warn,
                         "app_standards_server::provider",
@@ -482,6 +556,7 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
     match status {
         Some(s) if s.success() && (saw_text || saw_finish) => {
             state.record_chat_turn_terminal("ok", turn_started.elapsed().as_secs_f64() * 1_000.0);
+            finish_trace(&state, &trace_ctx, baggage, "ok");
             state.emit_log(
                 crate::observability::LogLevel::Info,
                 "app_standards_server::provider",
@@ -512,6 +587,7 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
                 "malformed_provider_output",
                 turn_started.elapsed().as_secs_f64() * 1_000.0,
             );
+            finish_trace(&state, &trace_ctx, baggage, "malformed_provider_output");
             state.emit_log(
                 crate::observability::LogLevel::Warn,
                 "app_standards_server::provider",
@@ -530,6 +606,7 @@ pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, 
                 "provider_error",
                 turn_started.elapsed().as_secs_f64() * 1_000.0,
             );
+            finish_trace(&state, &trace_ctx, baggage, "provider_error");
             state.emit_log(
                 crate::observability::LogLevel::Error,
                 "app_standards_server::provider",

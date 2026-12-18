@@ -255,6 +255,17 @@ impl ServiceState {
         store.record_gauge("chat.active_turns", &[], self.active_turn_count() as f64);
     }
 
+    /// Queues one completed local trace for the persisted store: exactly
+    /// one call per fresh turn at its terminal outcome (the producer's
+    /// terminal paths), so a duplicate replay — which never reaches the
+    /// producer — records no spans. No-op when the metrics store is
+    /// disabled. Validation and dropping happen in the store.
+    pub fn record_chat_turn_trace(&self, trace: crate::metrics::CompletedTrace) {
+        if let Some(store) = self.metrics() {
+            store.record_trace(trace);
+        }
+    }
+
     /// Spawns the background metrics flush loop the first time it is
     /// called with a store attached (idempotent; no-op when metrics are
     /// disabled or no tokio runtime is current). The loop holds only a
