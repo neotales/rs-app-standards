@@ -1,0 +1,28 @@
+Local party portraits — supplied sheet crops
+
+The 19 WebP portraits in this directory were cropped individually from
+supplied 1600x1600 artwork sheets directed by Astra. Fifteen come from
+a 4x4 grid in this reading order: Airship Engineer, Black Mage, Red
+Mage, Healer, Warrior, Ninja, Bard, Kitsune, Sprout Blob, Gnome,
+Clockwork Gnome, Stone Golem, Fae, Workshop Robot, Sky Pirate. The
+other four are greedy goblin specialists cropped from a second sheet
+laid out as 2x2 (800x800 cells): Coin Merchant, Demolition Expert,
+Spark Artificer, Dragon Torch Tinkerer. The Coin Merchant crop ships
+under the `party-goblin` portrait id, replacing an earlier unpublished
+goblin crop from the first sheet (that crop was never shipped; the id
+is new with this catalog). Each file is a face-centred crop kept
+inside its own grid cell, resized to 192x192 and encoded as a
+standalone WebP; neither whole sheet is shipped, and no portrait is
+loaded from a remote origin.
+
+The characters are original, generic fantasy and science-fiction
+archetypes created for this sample. No official or franchise branding
+is claimed for them, and the Workshop Robot is a generic original
+character — it is not presented as an exact or official Vaelworks
+robot. Portrait ids are prefixed `party-` so they cannot collide with
+the existing catalog or with legacy portrait ids.
+
+The 22 SVG portraits in `avatars-astra-v1/` are unchanged project
+originals (see that directory's NOTICE.txt), and the earlier legacy
+portraits in `avatars/` remain under the MIT License, Copyright (c)
+2026 Vaelhall contributors — see `avatars/LICENSE-MIT.txt`.

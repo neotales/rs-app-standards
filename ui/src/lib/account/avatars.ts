@@ -8,7 +8,8 @@
  * No portrait is fetched from a third party.
  *
  * Assignment is deterministic and offline: a stable hash of the opaque
- * local profile id selects a slot (`hash % portraits.length`), so the same
+ * local profile id selects a slot in the assigned pool (`hash %
+ * ASSIGNED_PORTRAIT_COUNT`, the leading manifest entries), so the same
  * local id always maps to the same slot with no network, account, or server
  * involved. A user override (stored in personal settings) wins over the
  * assigned portrait; clearing the override returns to the deterministic
@@ -42,6 +43,23 @@
  * the license block in the manifest and `static/avatars-astra-v1/NOTICE.txt`.
  * The legacy portraits retained for overlap remain MIT licensed
  * (Vaelhall contributors) — see `static/avatars/LICENSE-MIT.txt`.
+ *
+ * The catalog then grew by appending the 19 party portraits (the
+ * `party-*` WebP crops in the versioned `/avatars-party-v1/`
+ * directory) after the original 22. They are picker-only additions:
+ * deterministic assignment still draws from the first
+ * `assigned_portrait_count` manifest entries only, so every existing
+ * profile keeps its assigned portrait and every saved override keeps
+ * resolving by the same id. The `party-` prefix keeps the new ids
+ * distinct from legacy and v2 ids (a stored legacy `black-mage`
+ * override still migrates to `court-sorcerer`, never to
+ * `party-black-mage`). The picker groups the party portraits first;
+ * manifest order is unchanged for the assigned pool. Party crops are
+ * individual face-centred WebP files cut from supplied sheets (a 4x4
+ * sheet, plus a 2x2 goblin sheet whose Coin Merchant crop ships under
+ * the unpublished `party-goblin` id) — neither sheet itself is shipped
+ * (see `static/avatars-party-v1/NOTICE.txt`, which also records that
+ * no official or franchise branding is claimed for the characters).
  */
 import manifestData from './avatar-manifest.json';
 
@@ -53,7 +71,7 @@ export interface AvatarPortrait {
 	name: string;
 	/** Picker grouping from the curated manifest. */
 	category: string;
-	/** Same-origin static URL of the 64x64 SVG portrait. */
+	/** Same-origin static URL of the portrait image (SVG, or WebP for party portraits). */
 	src: string;
 }
 
@@ -66,6 +84,8 @@ interface RawManifestEntry {
 
 interface AvatarManifest {
 	schema_version: number;
+	/** Count of leading manifest entries used for deterministic assignment. */
+	assigned_portrait_count?: number;
 	title: string;
 	license: { name: string; copyright: string; note: string; file: string };
 	avatars: RawManifestEntry[];
@@ -83,6 +103,27 @@ export const AVATAR_PORTRAITS: readonly AvatarPortrait[] = manifest.avatars.map(
 	category: entry.category,
 	src: `/${entry.file}`
 }));
+
+/**
+ * Number of leading manifest portraits in the deterministic assignment
+ * pool. The pool is the original 22 v2 portraits; portraits appended
+ * after it (the party portraits) are pickable overrides only and are
+ * never auto-assigned, so growing the catalog cannot change the
+ * portrait assigned to an existing local id. A missing or out-of-range
+ * manifest count falls back to the whole catalog.
+ */
+export const ASSIGNED_PORTRAIT_COUNT: number = (() => {
+	const declared = manifest.assigned_portrait_count;
+	if (
+		typeof declared !== 'number' ||
+		!Number.isInteger(declared) ||
+		declared < 1 ||
+		declared > AVATAR_PORTRAITS.length
+	) {
+		return AVATAR_PORTRAITS.length;
+	}
+	return declared;
+})();
 
 /**
  * Legacy (pre-v2) portrait id → canonical v2 id, by picker slot. All 22
@@ -163,12 +204,15 @@ export function stableHash(value: string): number {
 /**
  * The portrait deterministically assigned to an opaque local profile id.
  * The same id always yields the same slot; an empty id yields the
- * first portrait so callers never need a special case. Keeping the
- * catalog at 22 entries in the same order preserves each profile's slot
- * across the v2 artwork replacement — not its old artwork or id.
+ * first portrait so callers never need a special case. The slot is
+ * drawn from the assigned pool only (`ASSIGNED_PORTRAIT_COUNT` leading
+ * portraits), so appending picker-only portraits to the catalog
+ * preserves each profile's assigned portrait — across the v2 artwork
+ * replacement that meant the same slot with new artwork, and it still
+ * means the same portrait now that party portraits exist.
  */
 export function assignedAvatar(localId: string): AvatarPortrait {
-	const index = AVATAR_PORTRAITS.length === 0 ? 0 : stableHash(localId) % AVATAR_PORTRAITS.length;
+	const index = ASSIGNED_PORTRAIT_COUNT === 0 ? 0 : stableHash(localId) % ASSIGNED_PORTRAIT_COUNT;
 	return AVATAR_PORTRAITS[index];
 }
 
