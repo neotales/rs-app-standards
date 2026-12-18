@@ -139,7 +139,7 @@
 			<ChartContainer config={chartConfig} class="h-64 w-full max-w-2xl">
 				<BarChart
 					data={barData}
-					padding={{ bottom: 44 }}
+					padding={{ left: 44, bottom: 84 }}
 					x="file"
 					series={[{ key: 'lines', label: 'Lines', color: 'var(--color-chart-1)' }]}
 					grid
@@ -153,7 +153,7 @@
 			<ChartContainer config={chartConfig} class="h-64 w-full max-w-2xl">
 				<LineChart
 					data={lineData}
-					padding={{ bottom: 44 }}
+					padding={{ left: 44, bottom: 84 }}
 					x="file"
 					series={[{ key: 'characters', label: 'Characters', color: 'var(--color-chart-2)' }]}
 					grid
@@ -203,15 +203,17 @@
 	 */
 	:global(.charts-plot .lc-axis.placement-bottom .lc-axis-tick-label) {
 		transform-box: fill-box;
-		transform-origin: top center;
-		rotate: -38deg;
+		transform-origin: top right;
+		text-anchor: end;
+		translate: 0 6px;
+		rotate: -48deg;
 	}
 	/* At phone widths even angled labels exceed their band slot
 	   horizontally, so steepen them and shrink tick text. */
 	@media (max-width: 560px) {
 		:global(.charts-plot .lc-axis.placement-bottom .lc-axis-tick-label) {
-			rotate: -72deg;
-			font-size: 9px;
+			rotate: -76deg;
+			font-size: 8px;
 		}
 	}
 </style>
