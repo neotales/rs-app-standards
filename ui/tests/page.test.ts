@@ -307,6 +307,114 @@ describe('sample workspace page', () => {
 		expect(afterReset.avatarOverride).toBeNull();
 	});
 
+	it('lists the party portraits first and persists a picked party portrait', async () => {
+		const settingsKey = 'app-standards:sample-workspace:personal-settings:v1';
+		localStorage.setItem(
+			settingsKey,
+			JSON.stringify({
+				version: 1,
+				localId: 'local-test-id',
+				displayName: 'Ada Lovelace',
+				avatarOverride: null,
+				density: 'comfortable',
+				motion: 'system'
+			})
+		);
+		const { unmount } = renderShell();
+
+		await fireEvent.click(screen.getByRole('button', { name: /Account menu for Ada Lovelace/ }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Profile/ }));
+
+		// The party group is labelled and comes before the existing groups;
+		// every party option is a labelled 44px-class toggle button.
+		const partyGroup = screen.getByRole('group', { name: 'Party portraits' });
+		expect(screen.getByRole('group', { name: 'Vikings' })).toBeTruthy();
+		const partyButton = screen.getByRole('button', { name: /Use portrait Sky Pirate/ });
+		const shieldmaidenButton = screen.getByRole('button', { name: /Use portrait Shieldmaiden/ });
+		expect(
+			partyGroup.compareDocumentPosition(shieldmaidenButton) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
+		expect(partyButton.getAttribute('data-vael-avatar-option')).toBe('party-sky-pirate');
+		// The four goblin specialists sit adjacent in the party group, with
+		// the Coin Merchant crop under the party-goblin id.
+		const optionIds = [...partyGroup.querySelectorAll('[data-vael-avatar-option]')].map((el) =>
+			el.getAttribute('data-vael-avatar-option')
+		);
+		expect(optionIds).toHaveLength(19);
+		expect(optionIds.slice(13, 17)).toEqual([
+			'party-goblin',
+			'party-demolition-expert',
+			'party-spark-artificer',
+			'party-dragon-torch-tinkerer'
+		]);
+		const demolitionButton = screen.getByRole('button', {
+			name: /Use portrait Demolition Expert/
+		});
+		expect(demolitionButton.querySelector('img')?.getAttribute('src')).toBe(
+			'/avatars-party-v1/party-demolition-expert.webp'
+		);
+		expect(partyButton.getAttribute('aria-pressed')).toBe('false');
+		expect(partyButton.querySelector('img')?.getAttribute('src')).toBe(
+			'/avatars-party-v1/party-sky-pirate.webp'
+		);
+
+		await fireEvent.click(partyButton);
+		expect(screen.getByText('Portrait you picked: Sky Pirate')).toBeTruthy();
+		expect(partyButton.getAttribute('aria-pressed')).toBe('true');
+		const stored = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Record<string, unknown>;
+		expect(stored.avatarOverride).toBe('party-sky-pirate');
+
+		// Reloading keeps the party portrait on the trigger.
+		unmount();
+		renderShell();
+		const trigger = screen.getByRole('button', { name: /Account menu for Ada Lovelace/ });
+		expect(trigger.querySelector('[data-vael-avatar]')?.getAttribute('data-vael-avatar')).toBe(
+			'party-sky-pirate'
+		);
+		expect(trigger.querySelector('img')?.getAttribute('src')).toBe(
+			'/avatars-party-v1/party-sky-pirate.webp'
+		);
+
+		// An existing saved portrait still clears back to the assigned one.
+		await fireEvent.click(trigger);
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Profile/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Reset to assigned portrait' }));
+		expect(screen.getByText('Portrait assigned to this local profile: Griffin')).toBeTruthy();
+	});
+
+	it('persists a picked goblin specialist portrait across reload', async () => {
+		const settingsKey = 'app-standards:sample-workspace:personal-settings:v1';
+		localStorage.setItem(
+			settingsKey,
+			JSON.stringify({
+				version: 1,
+				localId: 'local-test-id',
+				displayName: 'Ada Lovelace',
+				avatarOverride: null,
+				density: 'comfortable',
+				motion: 'system'
+			})
+		);
+		const { unmount } = renderShell();
+
+		await fireEvent.click(screen.getByRole('button', { name: /Account menu for Ada Lovelace/ }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Profile/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /Use portrait Coin Merchant/ }));
+		expect(screen.getByText('Portrait you picked: Coin Merchant')).toBeTruthy();
+
+		unmount();
+		renderShell();
+		const trigger = screen.getByRole('button', { name: /Account menu for Ada Lovelace/ });
+		expect(trigger.querySelector('[data-vael-avatar]')?.getAttribute('data-vael-avatar')).toBe(
+			'party-goblin'
+		);
+		expect(trigger.querySelector('img')?.getAttribute('src')).toBe(
+			'/avatars-party-v1/party-goblin.webp'
+		);
+		const stored = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Record<string, unknown>;
+		expect(stored.avatarOverride).toBe('party-goblin');
+	});
+
 	it('migrates a stored legacy portrait override, persists it on the next commit, and resets to the assigned portrait', async () => {
 		const settingsKey = 'app-standards:sample-workspace:personal-settings:v1';
 		localStorage.setItem(

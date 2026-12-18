@@ -1,7 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+	ASSIGNED_PORTRAIT_COUNT,
 	AVATAR_PORTRAITS,
 	LEGACY_AVATAR_ID_ALIASES,
 	assignedAvatar,
@@ -20,6 +21,23 @@ import {
 	sanitizeDisplayName,
 	sanitizePersonalSettings
 } from '#lib/account/settings.js';
+
+/** Pixel dimensions parsed from a WebP file header (VP8 or VP8X chunks). */
+function webpDimensions(bytes: Buffer): { width: number; height: number } {
+	expect(bytes.subarray(0, 4).toString('ascii')).toBe('RIFF');
+	expect(bytes.subarray(8, 12).toString('ascii')).toBe('WEBP');
+	const chunk = bytes.subarray(12, 16).toString('ascii');
+	if (chunk === 'VP8X') {
+		return { width: 1 + bytes.readUIntLE(24, 3), height: 1 + bytes.readUIntLE(27, 3) };
+	}
+	if (chunk === 'VP8 ') {
+		return {
+			width: bytes.readUInt16LE(26) & 0x3fff,
+			height: bytes.readUInt16LE(28) & 0x3fff
+		};
+	}
+	throw new Error(`unexpected WebP chunk ${chunk}`);
+}
 
 /** Hue in HSL degrees for a #RRGGBB colour, for the zero-cyan art check. */
 function hueOfHex(hex: string): { hue: number; saturation: number } {
@@ -40,7 +58,53 @@ function hueOfHex(hex: string): { hue: number; saturation: number } {
 	return { hue: (hue + 360) % 360, saturation };
 }
 
-/** Current (v2) portrait ids in stable picker/slot order. */
+/** Party portrait ids appended after the v2 catalog, in sheet reading order. */
+const PARTY_IDS = [
+	'party-airship-engineer',
+	'party-black-mage',
+	'party-red-mage',
+	'party-healer',
+	'party-warrior',
+	'party-ninja',
+	'party-bard',
+	'party-kitsune',
+	'party-sprout-blob',
+	'party-gnome',
+	'party-clockwork-gnome',
+	'party-stone-golem',
+	'party-fae',
+	'party-goblin',
+	'party-demolition-expert',
+	'party-spark-artificer',
+	'party-dragon-torch-tinkerer',
+	'party-workshop-robot',
+	'party-sky-pirate'
+];
+
+/** Party portrait display names in the same order as {@link PARTY_IDS}. */
+const PARTY_NAMES = [
+	'Airship Engineer',
+	'Black Mage',
+	'Red Mage',
+	'Healer',
+	'Warrior',
+	'Ninja',
+	'Bard',
+	'Kitsune',
+	'Sprout Blob',
+	'Gnome',
+	'Clockwork Gnome',
+	'Stone Golem',
+	'Fae',
+	'Coin Merchant',
+	'Demolition Expert',
+	'Spark Artificer',
+	'Dragon Torch Tinkerer',
+	'Workshop Robot',
+	'Sky Pirate'
+];
+
+/** Current (v2) portrait ids in stable picker/slot order (the assigned pool). */
 const CURRENT_IDS = [
 	'shieldmaiden',
 	'wandering-bard',
@@ -93,12 +157,12 @@ const LEGACY_IDS = [
 ];
 
 describe('avatar portraits', () => {
-	it('ships the 22 approved portraits in curated order', () => {
-		expect(AVATAR_PORTRAITS).toHaveLength(22);
-		expect(AVATAR_PORTRAITS.map((portrait) => portrait.id)).toEqual(CURRENT_IDS);
-		expect(new Set(AVATAR_PORTRAITS.map((portrait) => portrait.id)).size).toBe(22);
-		expect(new Set(AVATAR_PORTRAITS.map((portrait) => portrait.src)).size).toBe(22);
-		for (const portrait of AVATAR_PORTRAITS) {
+	it('ships the 22 approved portraits in curated order at the head of the catalog', () => {
+		expect(AVATAR_PORTRAITS).toHaveLength(41);
+		expect(AVATAR_PORTRAITS.slice(0, 22).map((portrait) => portrait.id)).toEqual(CURRENT_IDS);
+		expect(new Set(AVATAR_PORTRAITS.map((portrait) => portrait.id)).size).toBe(41);
+		expect(new Set(AVATAR_PORTRAITS.map((portrait) => portrait.src)).size).toBe(41);
+		for (const portrait of AVATAR_PORTRAITS.slice(0, 22)) {
 			expect(portrait.src).toBe(`/avatars-astra-v1/${portrait.id}.svg`);
 			const file = join(process.cwd(), 'static', portrait.src);
 			expect(existsSync(file), portrait.id).toBe(true);
@@ -115,6 +179,34 @@ describe('avatar portraits', () => {
 					false
 				);
 			}
+		}
+	});
+
+	it('ships the 19 party portraits as individual optimized WebP crops after the v2 catalog', () => {
+		const party = AVATAR_PORTRAITS.slice(22);
+		expect(party.map((portrait) => portrait.id)).toEqual(PARTY_IDS);
+		expect(party.map((portrait) => portrait.name)).toEqual(PARTY_NAMES);
+		for (const portrait of party) {
+			expect(portrait.category).toBe('Party portraits');
+			// Same-origin only: no remote portrait loads.
+			expect(portrait.src).toBe(`/avatars-party-v1/${portrait.id}.webp`);
+			const file = join(process.cwd(), 'static', portrait.src);
+			expect(existsSync(file), portrait.id).toBe(true);
+			const bytes = readFileSync(file);
+			// Individual 192x192 crops, nowhere near the 1600x1600 source sheet.
+			expect(bytes.length, portrait.id).toBeGreaterThan(0);
+			expect(bytes.length, portrait.id).toBeLessThan(32_768);
+			expect(webpDimensions(bytes), portrait.id).toEqual({ width: 192, height: 192 });
+		}
+		const totalBytes = party.reduce(
+			(sum, portrait) => sum + statSync(join(process.cwd(), 'static', portrait.src)).size,
+			0
+		);
+		expect(totalBytes).toBeLessThan(262_144);
+		// The party ids must not shadow any v2 or legacy id.
+		for (const id of PARTY_IDS) {
+			expect(CURRENT_IDS).not.toContain(id);
+			expect(LEGACY_IDS).not.toContain(id);
 		}
 	});
 
@@ -138,24 +230,49 @@ describe('avatar portraits', () => {
 		expect(notice).toContain('avatars/LICENSE-MIT.txt');
 	});
 
+	it('records the party sheet provenance without claiming official branding', () => {
+		const notice = readFileSync(
+			join(process.cwd(), 'static/avatars-party-v1/NOTICE.txt'),
+			'utf8'
+		).replace(/\s+/g, ' ');
+		expect(notice).toContain('1600x1600');
+		expect(notice).toContain('4x4');
+		expect(notice).toContain('2x2 (800x800 cells)');
+		expect(notice).toContain('Coin Merchant crop ships under the `party-goblin` portrait id');
+		expect(notice).toContain('The 19 WebP portraits');
+		expect(notice).toContain('directed by Astra');
+		expect(notice).toContain('No official or franchise branding is claimed');
+		expect(notice).toContain('not presented as an exact or official Vaelworks robot');
+		expect(notice).toContain('neither whole sheet is shipped');
+	});
+
 	it('assigns portraits deterministically from the opaque local id', () => {
-		// Pinned FNV-1a vectors: slot = hash % 22 in the v2 catalog. The slot
-		// for a local id is unchanged from the legacy catalog; the artwork
-		// at the slot is new (one-time visual change on upgrade).
+		// Pinned FNV-1a vectors: slot = hash % 22 in the assigned pool. The
+		// slot for a local id is unchanged from the legacy catalog; the
+		// artwork at the slot is new (one-time visual change on upgrade).
+		// Appending the picker-only party portraits must not move any
+		// existing profile's assigned portrait.
+		expect(ASSIGNED_PORTRAIT_COUNT).toBe(22);
 		expect(stableHash('local-test-id')).toBe(1150813631);
 		expect(stableHash('')).toBe(2166136261);
 		expect(stableHash('local-test-id')).toBe(stableHash('local-test-id'));
 		expect(assignedAvatar('local-test-id')).toBe(assignedAvatar('local-test-id'));
 		expect(assignedAvatar('local-test-id').id).toBe(
-			AVATAR_PORTRAITS[stableHash('local-test-id') % 22].id
+			AVATAR_PORTRAITS[stableHash('local-test-id') % ASSIGNED_PORTRAIT_COUNT].id
 		);
 		expect(assignedAvatar('local-test-id').id).toBe('griffin');
 		expect(assignedAvatar('').id).toBe('winged-warden');
 		expect(assignedAvatar('local-pending').id).toBe('stone-gargoyle');
+		// No local id is ever auto-assigned a party portrait.
+		for (let index = 0; index < 200; index += 1) {
+			expect(CURRENT_IDS, `profile-${index}`).toContain(assignedAvatar(`profile-${index}`).id);
+		}
 		expect(resolveAvatar('local-test-id', null)).toEqual(assignedAvatar('local-test-id'));
 		expect(resolveAvatar('local-test-id', 'ember-dragon').id).toBe('ember-dragon');
+		expect(resolveAvatar('local-test-id', 'party-sky-pirate').id).toBe('party-sky-pirate');
 		expect(resolveAvatar('local-test-id', 'bogus').id).toBe(assignedAvatar('local-test-id').id);
 		expect(isAvatarId('ember-dragon')).toBe(true);
+		expect(isAvatarId('party-sky-pirate')).toBe(true);
 		expect(isAvatarId('bogus')).toBe(false);
 		expect(avatarById(undefined)).toBeUndefined();
 	});
@@ -174,6 +291,11 @@ describe('avatar portraits', () => {
 		expect(canonicalAvatarId('wandering-bard')).toBe('wandering-bard');
 		expect(canonicalAvatarId('viking-skald')).toBe('wandering-bard');
 		expect(canonicalAvatarId('ember-dragon')).toBe('ember-dragon');
+		// The party-prefixed ids resolve to themselves and never shadow a
+		// legacy alias: a stored legacy `black-mage` still migrates to its
+		// v2 successor, not to the new party portrait.
+		expect(canonicalAvatarId('party-black-mage')).toBe('party-black-mage');
+		expect(canonicalAvatarId('black-mage')).toBe('court-sorcerer');
 		expect(canonicalAvatarId('bogus')).toBeNull();
 		expect(canonicalAvatarId(null)).toBeNull();
 		expect(canonicalAvatarId(42)).toBeNull();
@@ -240,10 +362,13 @@ describe('personal settings', () => {
 			expect('skin' in migrated, legacyId).toBe(false);
 			expect('skinMotionAllowed' in migrated, legacyId).toBe(false);
 		});
-		// Canonical ids and null pass through untouched.
+		// Canonical ids (including party portraits) and null pass through untouched.
 		expect(sanitizePersonalSettings({ avatarOverride: 'phoenix' }, 'x').avatarOverride).toBe(
 			'phoenix'
 		);
+		expect(
+			sanitizePersonalSettings({ avatarOverride: 'party-sky-pirate' }, 'x').avatarOverride
+		).toBe('party-sky-pirate');
 		expect(sanitizePersonalSettings({ avatarOverride: null }, 'x').avatarOverride).toBeNull();
 	});
 
@@ -332,6 +457,10 @@ describe('personal settings', () => {
 		expect(PERSONAL_SETTINGS_STORAGE_KEY).toBe(
 			'app-standards:sample-workspace:personal-settings:v1'
 		);
+		// A party portrait override round-trips through storage unchanged.
+		const withParty = { ...edited, avatarOverride: 'party-sky-pirate' };
+		expect(persistPersonalSettings(withParty)).toBeNull();
+		expect(loadPersonalSettings().settings).toEqual(withParty);
 	});
 
 	it('falls back to defaults with an error when storage is corrupt or failing', () => {

@@ -1,10 +1,11 @@
 {
 	"schema_version": 2,
+	"assigned_portrait_count": 22,
 	"title": "app-standards local avatar portraits (Astra originals)",
 	"license": {
 		"name": "Project originals for this repository",
 		"copyright": "Original portraits created for the app-standards sample",
-		"note": "These portraits are original artwork created for this project; they are not derived from Vaelhall data. Legacy portraits retained for deployment overlap stay under the MIT License (Vaelhall contributors) at avatars/LICENSE-MIT.txt.",
+		"note": "These portraits are original artwork created for this project; they are not derived from Vaelhall data. The final 19 party portraits are individual crops from supplied sheets directed by Astra (a 4x4 sheet plus a 2x2 goblin sheet) — see avatars-party-v1/NOTICE.txt; no official or franchise branding is claimed for them. Legacy portraits retained for deployment overlap stay under the MIT License (Vaelhall contributors) at avatars/LICENSE-MIT.txt.",
 		"file": "NOTICE.txt"
 	},
 	"avatars": [
@@ -139,6 +140,120 @@
 			"name": "Abbey Healer",
 			"category": "Classes",
 			"file": "avatars-astra-v1/abbey-healer.svg"
+		},
+		{
+			"id": "party-airship-engineer",
+			"name": "Airship Engineer",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-airship-engineer.webp"
+		},
+		{
+			"id": "party-black-mage",
+			"name": "Black Mage",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-black-mage.webp"
+		},
+		{
+			"id": "party-red-mage",
+			"name": "Red Mage",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-red-mage.webp"
+		},
+		{
+			"id": "party-healer",
+			"name": "Healer",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-healer.webp"
+		},
+		{
+			"id": "party-warrior",
+			"name": "Warrior",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-warrior.webp"
+		},
+		{
+			"id": "party-ninja",
+			"name": "Ninja",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-ninja.webp"
+		},
+		{
+			"id": "party-bard",
+			"name": "Bard",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-bard.webp"
+		},
+		{
+			"id": "party-kitsune",
+			"name": "Kitsune",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-kitsune.webp"
+		},
+		{
+			"id": "party-sprout-blob",
+			"name": "Sprout Blob",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-sprout-blob.webp"
+		},
+		{
+			"id": "party-gnome",
+			"name": "Gnome",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-gnome.webp"
+		},
+		{
+			"id": "party-clockwork-gnome",
+			"name": "Clockwork Gnome",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-clockwork-gnome.webp"
+		},
+		{
+			"id": "party-stone-golem",
+			"name": "Stone Golem",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-stone-golem.webp"
+		},
+		{
+			"id": "party-fae",
+			"name": "Fae",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-fae.webp"
+		},
+		{
+			"id": "party-goblin",
+			"name": "Coin Merchant",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-goblin.webp"
+		},
+		{
+			"id": "party-demolition-expert",
+			"name": "Demolition Expert",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-demolition-expert.webp"
+		},
+		{
+			"id": "party-spark-artificer",
+			"name": "Spark Artificer",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-spark-artificer.webp"
+		},
+		{
+			"id": "party-dragon-torch-tinkerer",
+			"name": "Dragon Torch Tinkerer",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-dragon-torch-tinkerer.webp"
+		},
+		{
+			"id": "party-workshop-robot",
+			"name": "Workshop Robot",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-workshop-robot.webp"
+		},
+		{
+			"id": "party-sky-pirate",
+			"name": "Sky Pirate",
+			"category": "Party portraits",
+			"file": "avatars-party-v1/party-sky-pirate.webp"
 		}
 	]
 }
