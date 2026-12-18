@@ -427,6 +427,79 @@ describe('sample workspace page', () => {
 		expect(screen.getByText('Portrait assigned to this local profile: Navigator')).toBeTruthy();
 	});
 
+	it('moves between portraits with arrow keys without selecting until activation', async () => {
+		const settingsKey = 'app-standards:sample-workspace:personal-settings:v1';
+		localStorage.setItem(
+			settingsKey,
+			JSON.stringify({
+				version: 1,
+				localId: 'local-test-id',
+				displayName: 'Ada Lovelace',
+				avatarOverride: null,
+				density: 'comfortable',
+				motion: 'system'
+			})
+		);
+		renderShell();
+		await fireEvent.click(screen.getByRole('button', { name: /Account menu for Ada Lovelace/ }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Profile/ }));
+
+		const byId = (id: string) =>
+			document.querySelector<HTMLElement>(`[data-vael-avatar-option="${id}"]`)!;
+		const options = [...document.querySelectorAll<HTMLElement>('[data-vael-avatar-option]')];
+
+		// One tab stop for the whole grid, initially on the selected portrait
+		// (Navigator for local-test-id in the current catalog).
+		expect(options).toHaveLength(28);
+		expect(options.filter((el) => el.tabIndex === 0)).toEqual([byId('party-viking-navigator')]);
+		expect(byId('party-airship-engineer').tabIndex).toBe(-1);
+		expect(byId('party-viking-navigator').getAttribute('aria-pressed')).toBe('true');
+
+		const navigatorButton = byId('party-viking-navigator');
+		navigatorButton.focus();
+		expect(document.activeElement).toBe(navigatorButton);
+
+		// ArrowRight moves focus only: selection and storage are untouched.
+		await fireEvent.keyDown(navigatorButton, { key: 'ArrowRight' });
+		expect(document.activeElement).toBe(byId('party-viking-raider'));
+		expect(byId('party-viking-raider').tabIndex).toBe(0);
+		expect(navigatorButton.tabIndex).toBe(-1);
+		expect(byId('party-viking-raider').getAttribute('aria-pressed')).toBe('false');
+		expect(byId('party-viking-navigator').getAttribute('aria-pressed')).toBe('true');
+		expect(JSON.parse(localStorage.getItem(settingsKey) ?? '{}').avatarOverride).toBeNull();
+		expect(screen.getByText('Portrait assigned to this local profile: Navigator')).toBeTruthy();
+
+		// ArrowDown at the bottom of the last group stays put.
+		await fireEvent.keyDown(byId('party-viking-raider'), { key: 'ArrowDown' });
+		expect(document.activeElement).toBe(byId('party-viking-raider'));
+
+		// ArrowUp crosses into the previous group at the clamped column
+		// (party's last row holds only Sky Pirate).
+		await fireEvent.keyDown(byId('party-viking-raider'), { key: 'ArrowUp' });
+		expect(document.activeElement).toBe(byId('party-sky-pirate'));
+
+		// Left/Right cross the group boundary in grid order.
+		await fireEvent.keyDown(byId('party-sky-pirate'), { key: 'ArrowRight' });
+		expect(document.activeElement).toBe(byId('party-viking-jarl'));
+		await fireEvent.keyDown(byId('party-viking-jarl'), { key: 'ArrowLeft' });
+		expect(document.activeElement).toBe(byId('party-sky-pirate'));
+
+		// ArrowDown from the party group's last row lands at the same column
+		// (column 1) in the Vikings group's first row.
+		await fireEvent.keyDown(byId('party-sky-pirate'), { key: 'ArrowDown' });
+		expect(document.activeElement).toBe(byId('party-viking-jarl'));
+		await fireEvent.keyDown(byId('party-viking-jarl'), { key: 'ArrowUp' });
+		expect(document.activeElement).toBe(byId('party-sky-pirate'));
+
+		// Activation (Enter/Space native button click) is what selects.
+		await fireEvent.click(byId('party-sky-pirate'));
+		expect(byId('party-sky-pirate').getAttribute('aria-pressed')).toBe('true');
+		expect(JSON.parse(localStorage.getItem(settingsKey) ?? '{}').avatarOverride).toBe(
+			'party-sky-pirate'
+		);
+		expect(options.filter((el) => el.tabIndex === 0)).toEqual([byId('party-sky-pirate')]);
+	});
+
 	it('persists a picked goblin specialist portrait across reload', async () => {
 		const settingsKey = 'app-standards:sample-workspace:personal-settings:v1';
 		localStorage.setItem(

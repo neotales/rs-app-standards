@@ -22,9 +22,23 @@
 	// close discards a half-typed name. Portrait picks apply at once.
 	let draftName = $state('');
 
+	// Roving tab stop for the portrait grid: arrow keys move focus between
+	// portraits (see handlePortraitKeydown) without selecting, Enter/Space
+	// activate the focused portrait through the native button, and Tab
+	// enters the grid at the currently selected portrait and leaves it
+	// after that single stop. Opening the dialog resets the stop to the
+	// selected portrait.
+	let activePortraitId = $state<string | null>(null);
+
 	$effect(() => {
-		if (open) draftName = controller.settings.displayName;
+		if (open) {
+			draftName = controller.settings.displayName;
+			activePortraitId = controller.portrait.id;
+		}
 	});
+
+	/** Portrait holding the grid's single tab stop. */
+	const activePortrait = $derived(activePortraitId ?? controller.portrait.id);
 
 	const nameChanged = $derived(draftName.trim() !== controller.settings.displayName);
 
@@ -53,6 +67,95 @@
 			.replace(/[^a-z0-9]+/g, '-')
 			.replace(/^-+|-+$/g, '');
 		return `profile-portrait-group-${slug}`;
+	}
+
+	/**
+	 * Columns actually rendered in one portrait grid, measured from the
+	 * first row's layout position so Up/Down follow the responsive grid
+	 * (4 columns narrow, 6 wider). Falls back to the stylesheet breakpoint
+	 * when layout is unavailable (no-layout test environments).
+	 */
+	function gridColumns(buttons: HTMLElement[]): number {
+		if (buttons.length === 0) return 1;
+		const firstTop = buttons[0].offsetTop;
+		const measured = buttons.filter((button) => button.offsetTop === firstTop).length;
+		if (measured > 1 && measured < buttons.length) return measured;
+		if (buttons.length === 1) return 1;
+		return Math.min(buttons.length, window.innerWidth >= 420 ? 6 : 4);
+	}
+
+	/**
+	 * Arrow-key navigation across the portrait grids. Left/Right move one
+	 * portrait (wrapping to the next/previous row and across the group
+	 * boundary), Up/Down move by the grid's actual column count and cross
+	 * into the adjacent group at the same column (clamped to that row).
+	 * Focus only ever moves — selection still happens solely through the
+	 * native button activation (Enter/Space/click) — and the newly focused
+	 * portrait scrolls into view inside the dialog. All other keys
+	 * (including Tab and Escape) are left untouched.
+	 */
+	function handlePortraitKeydown(event: KeyboardEvent): void {
+		if (
+			event.key !== 'ArrowLeft' &&
+			event.key !== 'ArrowRight' &&
+			event.key !== 'ArrowUp' &&
+			event.key !== 'ArrowDown'
+		) {
+			return;
+		}
+		const target = event.target;
+		if (!(target instanceof HTMLElement)) return;
+		const current = target.closest<HTMLElement>('[data-vael-avatar-option]');
+		if (!current) return;
+		const dialog = current.closest<HTMLElement>('[data-vael-part="profile-dialog"]');
+		if (!dialog) return;
+		const flat = [...dialog.querySelectorAll<HTMLElement>('[data-vael-avatar-option]')];
+		const flatIndex = flat.indexOf(current);
+		if (flatIndex < 0) return;
+		event.preventDefault();
+
+		// Partition the flat list into its rendered group grids, in order.
+		const grids: HTMLElement[][] = [];
+		for (const button of flat) {
+			const grid = button.closest<HTMLElement>('[data-vael-portrait-grid]');
+			const last = grids[grids.length - 1];
+			if (grid && last && last[0].closest<HTMLElement>('[data-vael-portrait-grid]') === grid) {
+				last.push(button);
+			} else {
+				grids.push([button]);
+			}
+		}
+		const gridIndex = grids.findIndex((buttons) => buttons.includes(current));
+		const buttons = grids[gridIndex] ?? [current];
+		const localIndex = buttons.indexOf(current);
+		const columns = gridColumns(buttons);
+		let next: HTMLElement | undefined;
+
+		if (event.key === 'ArrowRight') {
+			next = flat[flatIndex + 1];
+		} else if (event.key === 'ArrowLeft') {
+			next = flat[flatIndex - 1];
+		} else if (event.key === 'ArrowDown') {
+			next =
+				buttons[localIndex + columns] ??
+				grids[gridIndex + 1]?.[
+					Math.min(localIndex % columns, (grids[gridIndex + 1]?.length ?? 1) - 1)
+				];
+		} else {
+			const previousGrid = grids[gridIndex - 1];
+			if (localIndex - columns >= 0) {
+				next = buttons[localIndex - columns];
+			} else if (previousGrid) {
+				const prevColumns = gridColumns(previousGrid);
+				const lastRowStart = (Math.ceil(previousGrid.length / prevColumns) - 1) * prevColumns;
+				next =
+					previousGrid[Math.min(lastRowStart + (localIndex % columns), previousGrid.length - 1)];
+			}
+		}
+		if (!next) return;
+		activePortraitId = next.getAttribute('data-vael-avatar-option');
+		next.focus({ preventScroll: true });
+		next.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 	}
 </script>
 
@@ -121,7 +224,12 @@
 
 			<div class="space-y-2">
 				<p id="profile-portrait-label" class="text-sm leading-none font-medium">Portrait</p>
-				<div role="group" aria-labelledby="profile-portrait-label" class="space-y-4">
+				<div
+					role="group"
+					aria-labelledby="profile-portrait-label"
+					data-vael-portrait-groups
+					class="space-y-4"
+				>
 					{#each portraitGroups as group (group.category)}
 						<div role="group" aria-labelledby={groupLabelId(group.category)} class="space-y-2">
 							<p
@@ -130,13 +238,18 @@
 							>
 								{group.category}
 							</p>
-							<div class="grid grid-cols-4 gap-1.5 min-[420px]:grid-cols-6">
+							<div class="grid grid-cols-4 gap-1.5 min-[420px]:grid-cols-6" data-vael-portrait-grid>
 								{#each group.portraits as portrait (portrait.id)}
 									{@const selected = portrait.id === controller.portrait.id}
 									<Button
 										type="button"
 										variant="ghost"
 										data-vael-avatar-option={portrait.id}
+										tabindex={portrait.id === activePortrait ? 0 : -1}
+										onfocus={() => {
+											activePortraitId = portrait.id;
+										}}
+										onkeydown={handlePortraitKeydown}
 										aria-pressed={selected}
 										aria-label={selected
 											? `Use portrait ${portrait.name} (current)`
