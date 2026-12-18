@@ -256,6 +256,39 @@ export function shiftAnchorYmd(
 	return `${year}-${pad2(month)}-${pad2(Math.min(parts.day, lastDay))}`;
 }
 
+/**
+ * The unified anchor/selection result of one Month prev/next step.
+ *
+ * Month navigation is defined relative to the DISPLAYED month (the
+ * anchor's year/month), not relative to wherever the selected date
+ * currently sits: the target is the displayed month ±1, the day is
+ * the selected date's day-of-month clamped into that target
+ * year/month (Jan 31 → Feb 29 in a leap year, Feb 28 otherwise), and
+ * BOTH the anchor and the selection become that one date.
+ *
+ * Shifting anchor and selection independently drifts: with December
+ * displayed and a Nov 29 leading-filler cell selected, independent
+ * steps land on Jan (heading) with Dec 29 selected, then Feb with
+ * Jan 29 selected — outside the February grid and unhighlightable.
+ * The unified result instead lands on Jan 29 in-month, then Feb 28.
+ * The same holds for trailing fillers (a Jan 2 filler in the December
+ * grid steps Prev to Nov 2, Next to Jan 2 — in-month either way).
+ */
+export function shiftMonthSelection(
+	anchorYmd: string,
+	selectedYmd: string,
+	direction: -1 | 1
+): string {
+	const anchorParts = splitYmd(anchorYmd);
+	const selectedParts = splitYmd(selectedYmd);
+	if (anchorParts === null || selectedParts === null) return anchorYmd;
+	const target = new Date(Date.UTC(anchorParts.year, anchorParts.month - 1 + direction, 1));
+	const year = target.getUTCFullYear();
+	const month = target.getUTCMonth() + 1;
+	const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+	return `${year}-${pad2(month)}-${pad2(Math.min(selectedParts.day, lastDay))}`;
+}
+
 /** Long local label such as `Friday 18 December 2026`. */
 export function formatYmdLong(ymd: string): string {
 	return fmt(ymd, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });

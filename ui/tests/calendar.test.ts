@@ -19,6 +19,7 @@ import {
 	sampleCalendars,
 	sampleEvents,
 	shiftAnchorYmd,
+	shiftMonthSelection,
 	timedSegmentForYmd,
 	todayYmd,
 	validateEventDraft,
@@ -151,6 +152,30 @@ describe('calendar date helpers', () => {
 		expect(shiftAnchorYmd('2024-02-29', 'month', 1)).toBe('2024-03-29');
 		expect(shiftAnchorYmd('2024-03-31', 'month', -1)).toBe('2024-02-29');
 		expect(shiftAnchorYmd('2023-01-29', 'month', 1)).toBe('2023-02-28');
+	});
+
+	it('unifies Month steps on the displayed month and selected day-of-month', () => {
+		// December displayed, Nov 29 leading filler selected: Next lands
+		// on Jan 29 in-month (not Dec 29), and a consecutive Next clamps
+		// into February instead of drifting the selection out of the grid.
+		expect(shiftMonthSelection('2026-12-18', '2026-11-29', 1)).toBe('2027-01-29');
+		expect(shiftMonthSelection('2027-01-29', '2027-01-29', 1)).toBe('2027-02-28');
+		expect(shiftMonthSelection('2027-02-28', '2027-02-28', -1)).toBe('2027-01-28');
+		expect(shiftMonthSelection('2027-01-28', '2027-01-28', -1)).toBe('2026-12-28');
+		// Leading filler, Prev: December displayed, Nov 29 selected →
+		// November displayed with Nov 29 in-month.
+		expect(shiftMonthSelection('2026-12-18', '2026-11-29', -1)).toBe('2026-11-29');
+		// Trailing filler (Jan 2 in the December grid): Next re-enters
+		// January on Jan 2 in-month; Prev goes to Nov 2.
+		expect(shiftMonthSelection('2026-12-18', '2027-01-02', 1)).toBe('2027-01-02');
+		expect(shiftMonthSelection('2026-12-18', '2027-01-02', -1)).toBe('2026-11-02');
+		// Ordinary in-month selection uses its own day-of-month.
+		expect(shiftMonthSelection('2026-12-18', '2026-12-05', 1)).toBe('2027-01-05');
+		// Leap clamping and year rollover.
+		expect(shiftMonthSelection('2024-01-15', '2024-01-31', 1)).toBe('2024-02-29');
+		expect(shiftMonthSelection('2024-02-29', '2024-02-29', -1)).toBe('2024-01-29');
+		expect(shiftMonthSelection('2026-12-18', '2026-12-31', 1)).toBe('2027-01-31');
+		expect(shiftMonthSelection('2027-01-31', '2027-01-31', -1)).toBe('2026-12-31');
 	});
 });
 
@@ -810,41 +835,86 @@ describe('calendar component page', () => {
 		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(today)}`);
 	});
 
-	it('advances the selected date with Month navigation from a filler day', async () => {
+	it('unifies Month navigation from a leading filler across consecutive steps', async () => {
 		render(CalendarRoute);
 		const today = todayYmd();
 		const grid = visibleDays(today, 'month', 'sunday');
 		const filler =
 			grid.find((ymd) => ymd.slice(0, 7) !== today.slice(0, 7)) ?? grid[grid.length - 1];
-		const expectedNext = shiftAnchorYmd(filler, 'month', 1);
-		const expectedPrev = shiftAnchorYmd(expectedNext, 'month', -1);
+		// Month steps are relative to the DISPLAYED month (the anchor,
+		// still on today when the Month tab is entered) using the
+		// selected day-of-month, clamped into the target month. Both
+		// anchor and selection become that one date — so from a Nov 29
+		// filler in the December grid, Next is Jan 29 in-month (not
+		// Dec 29), the next Next clamps to Feb 28, and Prev walks back
+		// Jan 28 → Dec 28, always highlighted inside the heading month.
+		const janDate = shiftMonthSelection(today, filler, 1);
+		const febDate = shiftMonthSelection(janDate, janDate, 1);
+		const janBack = shiftMonthSelection(febDate, febDate, -1);
+		const decBack = shiftMonthSelection(janBack, janBack, -1);
+
+		async function expectMonthStep(expected: string): Promise<void> {
+			expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(expected)}`);
+			expect(
+				screen.getByRole('heading', { name: formatMonthYear(expected), level: 2 })
+			).toBeTruthy();
+			const button = document.querySelector<HTMLElement>(`[data-calendar-date="${expected}"]`);
+			expect(button).toBeTruthy();
+			expect(button?.getAttribute('data-selected')).toBe('true');
+			expect(button?.getAttribute('tabindex')).toBe('0');
+			const stops = [...document.querySelectorAll('[data-calendar-date]')].filter(
+				(el) => el.getAttribute('tabindex') === '0'
+			);
+			expect(stops).toHaveLength(1);
+			expect(stops[0]?.getAttribute('data-calendar-date')).toBe(expected);
+		}
 
 		await fireEvent.click(screen.getByRole('tab', { name: 'Month' }));
 		await fireEvent.click(
 			document.querySelector<HTMLElement>(`[data-calendar-date="${filler}"]`) as HTMLElement
 		);
 		await fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
-		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(expectedNext)}`);
-		const nextButton = document.querySelector<HTMLElement>(
-			`[data-calendar-date="${expectedNext}"]`
-		);
-		expect(nextButton).toBeTruthy();
-		expect(nextButton?.getAttribute('data-selected')).toBe('true');
-		expect(nextButton?.getAttribute('tabindex')).toBe('0');
-
+		await expectMonthStep(janDate);
+		await fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+		await expectMonthStep(febDate);
 		await fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
-		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(expectedPrev)}`);
-		expect(
-			document
-				.querySelector<HTMLElement>(`[data-calendar-date="${expectedPrev}"]`)
-				?.getAttribute('data-selected')
-		).toBe('true');
+		await expectMonthStep(janBack);
+		await fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+		await expectMonthStep(decBack);
 
 		await fireEvent.click(screen.getByRole('tab', { name: 'Day' }));
 		expect(
-			screen.getByRole('heading', { name: rangeLabel([expectedPrev], 'day'), level: 2 })
+			screen.getByRole('heading', { name: rangeLabel([decBack], 'day'), level: 2 })
 		).toBeTruthy();
-		await expectAddDraftStartsAt(expectedPrev);
+		await expectAddDraftStartsAt(decBack);
+	});
+
+	it('unifies Month navigation from the last grid day', async () => {
+		render(CalendarRoute);
+		const today = todayYmd();
+		const grid = visibleDays(today, 'month', 'sunday');
+		const last = grid[grid.length - 1];
+		const expected = shiftMonthSelection(today, last, 1);
+		const expectedBack = shiftMonthSelection(expected, expected, -1);
+
+		await fireEvent.click(screen.getByRole('tab', { name: 'Month' }));
+		await fireEvent.click(
+			document.querySelector<HTMLElement>(`[data-calendar-date="${last}"]`) as HTMLElement
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(expected)}`);
+		expect(screen.getByRole('heading', { name: formatMonthYear(expected), level: 2 })).toBeTruthy();
+		const button = document.querySelector<HTMLElement>(`[data-calendar-date="${expected}"]`);
+		expect(button?.getAttribute('data-selected')).toBe('true');
+		expect(button?.getAttribute('tabindex')).toBe('0');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+		expect(selectedLineText()).toContain(`Selected date: ${formatYmdLong(expectedBack)}`);
+		await fireEvent.click(screen.getByRole('tab', { name: 'Day' }));
+		expect(
+			screen.getByRole('heading', { name: rangeLabel([expectedBack], 'day'), level: 2 })
+		).toBeTruthy();
+		await expectAddDraftStartsAt(expectedBack);
 	});
 
 	it('preserves selection on event open/cancel and syncs both on save', async () => {

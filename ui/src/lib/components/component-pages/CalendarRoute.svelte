@@ -28,6 +28,7 @@
 		sampleCalendars,
 		sampleEvents,
 		shiftAnchorYmd,
+		shiftMonthSelection,
 		timeLabel,
 		todayYmd,
 		visibleCalendarIdSet,
@@ -144,14 +145,22 @@
 	}
 
 	function shiftRange(direction: -1 | 1): void {
-		anchorYmd = shiftAnchorYmd(anchorYmd, mode, direction);
-		// The selected date advances by the same step in every mode
-		// (Day ±1, Week ±7, 2 Weeks/Agenda ±14, Month ±1 month with
-		// the day clamped to the target month), so the highlighted
-		// date, the Add draft, and a later switch to Day all agree —
-		// including when the selection started on an adjacent-month
-		// filler cell, which lands back inside the new range.
-		selectedYmd = shiftAnchorYmd(selectedYmd, mode, direction);
+		if (mode === 'month') {
+			// Month steps are defined relative to the DISPLAYED month:
+			// anchor and selection both become the selected day-of-month
+			// clamped into the target month (see shiftMonthSelection).
+			// Shifting them independently from a filler selection would
+			// drift the selection out of the displayed grid entirely.
+			const result = shiftMonthSelection(anchorYmd, selectedYmd, direction);
+			anchorYmd = result;
+			selectedYmd = result;
+		} else {
+			anchorYmd = shiftAnchorYmd(anchorYmd, mode, direction);
+			// The selected date advances by the same step (Day ±1,
+			// Week ±7, 2 Weeks/Agenda ±14), so the highlighted date,
+			// the Add draft, and a later switch to Day all agree.
+			selectedYmd = shiftAnchorYmd(selectedYmd, mode, direction);
+		}
 		statusMessage = '';
 	}
 
