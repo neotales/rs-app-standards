@@ -144,7 +144,20 @@ every build instead of 404ing.
   and syntax + semantic diagnostics. Relative `.js` specifiers
   resolve to `.ts` siblings in both. The plain-text fallback keeps
   plain editing, and worker failure in either engine degrades to
-  editing without intelligence. Switching engines or palettes still
+  editing without intelligence. Resource policy (same bounds in
+  both engines): intelligence covers at most 64 JS/TS files of at
+  most 256 KB each. In CodeMirror an oversized active file simply
+  gets no TS completions, hover, or diagnostics while staying
+  fully editable. In Monaco at most 64 JS/TS models are ever
+  worker-visible: sibling models reconcile to the bounded
+  snapshot on every sync, least-recently-used visited models are
+  evicted beyond the budget (their text and caret survive in the
+  controller drafts and the model is recreated on reopen; only
+  the evicted file's Monaco undo history resets), and a JS/TS
+  file over 256 KB is switched to the plain-text language so the
+  TS worker never analyzes it — it stays editable with edits,
+  caret, and undo intact, and regains analysis when moved back
+  under the limit. Switching engines or palettes still
   preserves drafts, caret, and selection. (VaelJS `vael:*` symbol
   intelligence is not wired in: the installed vjs LSP only covers
   Vael-specific symbols, and bundling its type exports needs separate

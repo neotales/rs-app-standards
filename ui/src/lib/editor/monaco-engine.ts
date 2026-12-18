@@ -41,7 +41,13 @@ import JsonWorker from 'monaco-editor/language/json/json.worker?worker';
 import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
 import { bindMonacoValidation, registerMonacoSchemaProviders } from './monaco-adapter.js';
 import { monacoLanguageIdForPath } from './languages.js';
-import { boundSnapshot, siblingModelsToDispose } from './ts-bounds.js';
+import {
+	boundSnapshot,
+	isJsTsPath,
+	MAX_TS_FILE_CHARS,
+	modelsToEvict,
+	siblingModelsToDispose
+} from './ts-bounds.js';
 import { documentUriForPath, schemaFormatForPath } from './schema.js';
 import { editorPaletteMonacoTheme, type EditorPalette } from './theme.js';
 import type { SchemaProviders } from './schema-service.js';
@@ -333,12 +339,14 @@ function applyFollowMonacoTheme(themeName: string): void {
 			'editorSuggestWidget.selectedBackground': selection,
 			// Without explicit selected/match foregrounds Monaco
 			// falls back to washed-out inheriting colours on the
-			// tint (selected match measured ~1.1:1). The editor
-			// foreground is validated against the tint surfaces it
-			// renders on; the accent text marks matches on
-			// unselected rows against the widget background.
+			// tint (selected match measured ~1.1:1). The accent
+			// text colour is the theme's text-on-tint token: it
+			// marks matches on both unselected rows (widget
+			// background) and the selected row (tint) — the driver
+			// measures the rendered match against the actual row
+			// background and requires >= 4.5:1.
 			'editorSuggestWidget.selectedForeground': foreground,
-			'editorSuggestWidget.focusHighlightForeground': foreground,
+			'editorSuggestWidget.focusHighlightForeground': cursor,
 			'editorSuggestWidget.highlightForeground': cursor,
 			'editorHoverWidget.background': elevated,
 			'editorHoverWidget.foreground': foreground,
@@ -386,10 +394,14 @@ interface ModelEntry {
 	binding: monaco.IDisposable | null;
 	/**
 	 * True once this model has been the editor's active model.
-	 * Visited models are retained (their undo stacks live there);
-	 * sibling-only models are reconciled against each snapshot.
+	 * Visited models are retained (their undo stacks live there)
+	 * only within the worker-visible budget — see
+	 * `#enforceModelBudget`; sibling-only models are reconciled
+	 * against each snapshot.
 	 */
 	visited: boolean;
+	/** Monotonic last-used sequence for LRU budget eviction. */
+	lastUsed: number;
 }
 
 /** Monaco-backed `EditorHandle` with per-path model caching. */
@@ -404,6 +416,7 @@ export class MonacoEngine implements EditorHandle {
 	#palette: EditorPalette | null;
 	#editor: monaco.editor.IStandaloneCodeEditor | null = null;
 	#models = new Map<string, ModelEntry>();
+	#modelSeq = 0;
 	#providers: SchemaProviders | null = null;
 	#providersPromise: Promise<SchemaProviders> | null = null;
 	#suppress = false;
@@ -459,6 +472,10 @@ export class MonacoEngine implements EditorHandle {
 			const offset = position ? model.getOffsetAt(position) : this.#caretOffset;
 			this.#caretOffset = offset;
 			this.#callbacks.onContent(model.getValue(), offset);
+			// Typing/pasting can cross the size budget: re-evaluate
+			// worker eligibility before the sibling sync enforces it.
+			const activeEntry = this.#models.get(this.#path);
+			if (activeEntry) this.#applyLanguageForSize(this.#path, activeEntry);
 			this.#syncSiblingModels();
 		});
 		this.#cursorListener = this.#editor.onDidChangeCursorSelection((event) => {
@@ -528,15 +545,21 @@ export class MonacoEngine implements EditorHandle {
 	 * reconciled on every sync: sibling-only models (never the
 	 * editor's active model, hence never edited, hence no undo to
 	 * lose) that fall out of the bounded snapshot are disposed and
-	 * recreated from the current draft on demand. Models that have
-	 * been active are retained for the session so their undo stacks
-	 * survive file switches; an oversized active file is excluded
-	 * from sibling snapshots but always gets a normal model (it is
-	 * the editor's own document and must stay editable).
+	 * recreated from the current draft on demand. Resource policy
+	 * (the README promises the same bounds): at most 64 JS/TS
+	 * models are ever worker-visible at once — visited models
+	 * beyond the budget are evicted least-recently-used-first
+	 * (their drafts live in the controller and their caret offset
+	 * with it, so reopening recreates the model from the draft;
+	 * only that file's Monaco undo history resets). An oversized
+	 * (>256 KB) JS/TS model — active or visited — is switched to
+	 * the plain-text language so the TS worker never analyzes it;
+	 * it stays fully editable and regains its language (and
+	 * analysis) when back under the limit.
 	 */
-	#syncSiblingModels(): void {
+	#syncSiblingModels(): Set<string> {
 		const files = this.#callbacks.getWorkspaceFiles?.();
-		if (!files || this.#destroyed) return;
+		if (!files || this.#destroyed) return new Set();
 		// Same bounded snapshot as the CodeMirror worker service:
 		// active file reserved, JS/TS siblings only, 64-file cap.
 		const bounded = boundSnapshot(files, this.#path);
@@ -545,6 +568,9 @@ export class MonacoEngine implements EditorHandle {
 			const existing = this.#models.get(path);
 			if (existing) {
 				if (existing.model.getValue() !== content) existing.model.setValue(content);
+				// Snapshot inclusion refreshes recency for visited
+				// models so budget eviction prefers stale ones.
+				if (existing.visited) existing.lastUsed = ++this.#modelSeq;
 				continue;
 			}
 			const model = monaco.editor.createModel(
@@ -552,7 +578,7 @@ export class MonacoEngine implements EditorHandle {
 				monacoLanguageIdForPath(path),
 				monaco.Uri.parse(documentUriForPath(path))
 			);
-			this.#models.set(path, { model, binding: null, visited: false });
+			this.#models.set(path, { model, binding: null, visited: false, lastUsed: ++this.#modelSeq });
 		}
 		const visited = new Set(
 			[...this.#models.entries()].filter(([, entry]) => entry.visited).map(([path]) => path)
@@ -566,13 +592,78 @@ export class MonacoEngine implements EditorHandle {
 			this.#models.get(path)?.model.dispose();
 			this.#models.delete(path);
 		}
+		const boundedPaths = new Set(Object.keys(bounded));
+		this.#enforceModelBudget(boundedPaths);
+		return boundedPaths;
+	}
+
+	/**
+	 * Keep at most MAX_TS_FILES worker-visible JS/TS models:
+	 * evict least-recently-used visited models (never the active
+	 * one). Evicted text survives in the controller drafts and is
+	 * recreated on demand; only the evicted model's undo history
+	 * resets. JSON/YAML schema models are not worker-visible to
+	 * the TS worker and are outside this budget.
+	 */
+	#enforceModelBudget(
+		boundedPaths: ReadonlySet<string> = new Set(),
+		protectPath: string = this.#path
+	): void {
+		const candidates = [...this.#models.entries()].map(([path, entry]) => {
+			const language = entry.model.getLanguageId();
+			return {
+				path,
+				lastUsed: entry.lastUsed,
+				workerVisible: language === 'typescript' || language === 'javascript',
+				inSnapshot: boundedPaths.has(path)
+			};
+		});
+		for (const path of modelsToEvict(candidates, protectPath)) {
+			const entry = this.#models.get(path);
+			entry?.binding?.dispose();
+			entry?.model.dispose();
+			this.#models.delete(path);
+		}
+	}
+
+	/**
+	 * Exclude oversized JS/TS models from the TS worker by
+	 * switching their language to plain text (public
+	 * `setModelLanguage`); restore the real language when back
+	 * under the limit. Text, caret, and undo live in the model and
+	 * are unaffected by the language switch itself.
+	 */
+	#applyLanguageForSize(path: string, entry: ModelEntry): void {
+		if (!isJsTsPath(path)) return;
+		const desired =
+			entry.model.getValueLength() > MAX_TS_FILE_CHARS
+				? 'plaintext'
+				: monacoLanguageIdForPath(path);
+		if (entry.model.getLanguageId() === desired) return;
+		try {
+			monaco.editor.setModelLanguage(entry.model, desired);
+		} catch {
+			// Language switching is best-effort exclusion; editing
+			// continues either way.
+		}
 	}
 
 	async #modelFor(path: string, content: string): Promise<ModelEntry> {
 		this.#syncSiblingModels();
+		// Re-bound for the activation target: the sync above bounded
+		// around the previous active file, so the just-left model
+		// still counts as in-snapshot there. Enforcing against the
+		// target's own snapshot evicts that stale visited model
+		// instead of an in-snapshot sibling.
+		const freshBounded = new Set(
+			Object.keys(boundSnapshot(this.#callbacks.getWorkspaceFiles?.() ?? {}, path))
+		);
 		const cached = this.#models.get(path);
 		if (cached) {
 			cached.visited = true;
+			cached.lastUsed = ++this.#modelSeq;
+			this.#applyLanguageForSize(path, cached);
+			this.#enforceModelBudget(freshBounded, path);
 			return cached;
 		}
 		const model = monaco.editor.createModel(
@@ -580,8 +671,12 @@ export class MonacoEngine implements EditorHandle {
 			monacoLanguageIdForPath(path),
 			monaco.Uri.parse(documentUriForPath(path))
 		);
-		const entry: ModelEntry = { model, binding: null, visited: true };
+		const entry: ModelEntry = { model, binding: null, visited: true, lastUsed: ++this.#modelSeq };
+		this.#applyLanguageForSize(path, entry);
 		this.#models.set(path, entry);
+		// The just-activated model must never be its own eviction
+		// victim even though #path still names the previous file.
+		this.#enforceModelBudget(freshBounded, path);
 		const format = schemaFormatForPath(path);
 		if (format) {
 			const providers = await this.#loadProviders();
@@ -671,6 +766,9 @@ export class MonacoEngine implements EditorHandle {
 				if (entry.model.getValue() !== content) {
 					entry.model.setValue(content);
 				}
+				// A programmatic resize (reset/save) can cross the
+				// size budget in either direction.
+				this.#applyLanguageForSize(path, entry);
 				this.#editor.setModel(entry.model);
 				this.#editor.updateOptions({ ariaLabel: `Editing ${path}` });
 			} finally {

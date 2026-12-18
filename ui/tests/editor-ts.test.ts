@@ -10,7 +10,7 @@ import {
 	type TsIntelligenceProvider
 } from '#lib/editor/ts-intelligence.js';
 import { lintTsEditorState, tsHoverTextAt } from '#lib/editor/codemirror-adapter.js';
-import { siblingModelsToDispose } from '#lib/editor/ts-bounds.js';
+import { modelsToEvict, siblingModelsToDispose } from '#lib/editor/ts-bounds.js';
 
 const SEARCH = `export interface Note { path: string; text: string }
 export function searchFiles(notes: Note[], query: string): string[] {
@@ -126,6 +126,57 @@ note.pa`;
 		]);
 		// Bounded siblings are kept.
 		expect(siblingModelsToDispose(['x.ts'], ['x.ts'], new Set(), 'a.ts')).toEqual([]);
+	});
+
+	it('evicts least-recently-used worker-visible models beyond budget, never the active one', () => {
+		const candidates = Array.from({ length: 70 }, (_, i) => ({
+			path: `src/f${i}.ts`,
+			lastUsed: i + 1,
+			workerVisible: true,
+			inSnapshot: true
+		}));
+		// 70 visible, budget 64: evict the 6 least recently used
+		// (f0..f5) when f69 is active.
+		expect(modelsToEvict(candidates, 'src/f69.ts')).toEqual([
+			'src/f0.ts',
+			'src/f1.ts',
+			'src/f2.ts',
+			'src/f3.ts',
+			'src/f4.ts',
+			'src/f5.ts'
+		]);
+		// The active path is protected even when it is the oldest.
+		const activeOldest = [
+			{ path: 'src/active.ts', lastUsed: 1, workerVisible: true, inSnapshot: true },
+			...Array.from({ length: 65 }, (_, i) => ({
+				path: `src/g${i}.ts`,
+				lastUsed: i + 2,
+				workerVisible: true,
+				inSnapshot: true
+			}))
+		];
+		expect(modelsToEvict(activeOldest, 'src/active.ts')).toEqual(['src/g0.ts', 'src/g1.ts']);
+		// Invisible (plain-text/oversized) models never count or evict.
+		const withInvisible = [
+			...candidates,
+			{ path: 'src/plain.ts', lastUsed: 0, workerVisible: false, inSnapshot: false }
+		];
+		expect(modelsToEvict(withInvisible, 'src/f69.ts')).not.toContain('src/plain.ts');
+		// Under budget: nothing to evict.
+		expect(modelsToEvict(candidates.slice(0, 64), 'src/f63.ts')).toEqual([]);
+		// Out-of-snapshot models evict before in-snapshot ones, even
+		// when the in-snapshot models are older creations.
+		const tiered = [
+			{ path: 'src/old-snapshot.ts', lastUsed: 1, workerVisible: true, inSnapshot: true },
+			{ path: 'src/new-stale.ts', lastUsed: 99, workerVisible: true, inSnapshot: false },
+			...Array.from({ length: 63 }, (_, i) => ({
+				path: `src/t${i}.ts`,
+				lastUsed: i + 2,
+				workerVisible: true,
+				inSnapshot: true
+			}))
+		];
+		expect(modelsToEvict(tiered, 'src/old-snapshot.ts')).toEqual(['src/new-stale.ts']);
 	});
 
 	it('keeps the active file in a >64-file project when reserved', () => {

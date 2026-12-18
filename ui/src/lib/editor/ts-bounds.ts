@@ -78,3 +78,41 @@ export function siblingModelsToDispose(
 	}
 	return stale;
 }
+
+/** One cached model's candidacy for budget eviction. */
+export interface WorkerVisibleModelCandidate {
+	path: string;
+	/** Monotonic last-used sequence (activation or snapshot inclusion). */
+	lastUsed: number;
+	/** Whether the TS worker can currently see this model. */
+	workerVisible: boolean;
+	/** Whether the model is in the current bounded snapshot. */
+	inSnapshot: boolean;
+}
+
+/**
+ * Worker-visible models to evict so the total stays within
+ * `budget`, never evicting the active path. Eviction order:
+ * models outside the current bounded snapshot first (stale
+ * visited files), least-recently-used within each tier — models
+ * the current project snapshot needs are only evicted as a last
+ * resort. Models the worker cannot see (plain-text language,
+ * non-JS/TS) never count and are never evicted by this policy.
+ */
+export function modelsToEvict(
+	candidates: Iterable<WorkerVisibleModelCandidate>,
+	activePath: string,
+	budget: number = MAX_TS_FILES
+): string[] {
+	const visible = [...candidates].filter((candidate) => candidate.workerVisible);
+	const excess = visible.length - budget;
+	if (excess <= 0) return [];
+	return visible
+		.filter((candidate) => candidate.path !== activePath)
+		.sort((a, b) => {
+			const tier = Number(a.inSnapshot) - Number(b.inSnapshot);
+			return tier !== 0 ? tier : a.lastUsed - b.lastUsed;
+		})
+		.slice(0, excess)
+		.map((candidate) => candidate.path);
+}
