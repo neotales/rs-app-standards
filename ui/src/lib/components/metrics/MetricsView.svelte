@@ -221,13 +221,19 @@
 				<Table.Body>
 					{#each payload.series as series, index (index)}
 						<Table.Row>
-							<Table.Cell class="font-medium">{series.instrument}</Table.Cell>
-							<Table.Cell>
+							<Table.Cell class="font-medium [overflow-wrap:anywhere] whitespace-normal">
+								{series.instrument}
+							</Table.Cell>
+							<Table.Cell class="[overflow-wrap:anywhere] whitespace-normal">
 								{attrsText(series) === '' ? 'No attributes' : attrsText(series)}
 							</Table.Cell>
 							<Table.Cell>{unitLabel(series.unit)}</Table.Cell>
-							<Table.Cell class="text-right tabular-nums">{latestText(series)}</Table.Cell>
-							<Table.Cell class="text-right tabular-nums">{inRangeText(series)}</Table.Cell>
+							<Table.Cell class="text-right whitespace-normal tabular-nums">
+								{latestText(series)}
+							</Table.Cell>
+							<Table.Cell class="text-right whitespace-normal tabular-nums">
+								{inRangeText(series)}
+							</Table.Cell>
 						</Table.Row>
 					{/each}
 				</Table.Body>
@@ -364,15 +370,17 @@
 										>
 											{formatMetricValue(extent.max, series.unit)}
 										</text>
-										<text
-											x="612"
-											y="168"
-											text-anchor="end"
-											font-size="11"
-											fill="var(--vael-text-muted)"
-										>
-											{formatMetricValue(extent.min, series.unit)}
-										</text>
+										{#if extent.min < extent.max}
+											<text
+												x="612"
+												y="168"
+												text-anchor="end"
+												font-size="11"
+												fill="var(--vael-text-muted)"
+											>
+												{formatMetricValue(extent.min, series.unit)}
+											</text>
+										{/if}
 									{/if}
 								</svg>
 								<p class="text-xs text-muted-foreground">
@@ -398,10 +406,10 @@
 									<Table.Body>
 										{#each series.points as point, pointIndex (pointIndex)}
 											<Table.Row>
-												<Table.Cell class="tabular-nums">
+												<Table.Cell class="whitespace-normal tabular-nums">
 													{formatMetricsDayTime(point.observedAtMs)}
 												</Table.Cell>
-												<Table.Cell class="font-mono text-xs">
+												<Table.Cell class="font-mono text-xs whitespace-normal">
 													{shortBootId(point.bootId)} ({bootNote(point)})
 												</Table.Cell>
 												<Table.Cell class="text-right tabular-nums">

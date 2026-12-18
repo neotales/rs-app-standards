@@ -119,6 +119,23 @@ pnpm test       # vitest (unit, component, axe, zero-cyan)
   records (session-guarded), while the filter only changes this view.
   Closing the dock (button or Escape inside it) stops the stream and
   returns focus to the Logs toggle; editor and chat drafts are untouched.
+- Metrics view (header **Metrics** toggle, replaces the editor area): reads
+  the local server's opt-in persisted metrics
+  (`GET /api/observability/metrics`, behind
+  `APP_STANDARDS_OBS_METRICS_ENABLED=1` plus an explicit
+  `APP_STANDARDS_OBS_METRICS_DB`, see `../app-standards-server/README.md`)
+  and says so plainly when they are not enabled. A lightweight toolbar
+  (range select: last hour / 6 hours / 24 hours / 7 days, Refresh,
+  last-refreshed time) heads an aligned summary table (metric, attributes,
+  unit, latest, in-range total) and per-kind sections: cumulative counters
+  and gauges as time-series charts whose lines break at server restarts,
+  histograms as bucket bars — each with its data table beside it as the
+  accessible equivalent, and explicit “No data” states where a range holds
+  no points (never a fabricated zero). These are local sample metrics
+  stored by this server, labelled as not exported to OpenTelemetry.
+  **Back** returns to the editor with drafts untouched and focus restored
+  to the Metrics toggle; all controls are 44px and tables scroll within
+  their own container on narrow screens.
 - Chat pane (header toggle): ~380px on wide screens, full-width on
   narrow ones, with New chat and close (focus returns to the toggle).
   Turns stream as same-origin SSE (`POST /api/chat/turns`) with secure
@@ -134,7 +151,7 @@ Colours come from the shared Astra theme sheet, imported directly at
 build time from `../app-standards-themes/src/builtins/generated.css`
 (no palette copy in this app). shadcn-svelte semantic tokens in
 `src/app.css` are bound to the `--vael-*` tokens, and generic controls
-(tabs, select, sheet, dialog, command, input-group, buttons, inputs) are
+(tabs, select, sheet, dialog, command, input-group, buttons, inputs, tables) are
 real shadcn-svelte nova primitives from the CLI in
 `src/lib/components/ui/`. The appearance picker (`ThemePicker.svelte`) is
 built on the Dialog + Command primitives; keyboard users can search,

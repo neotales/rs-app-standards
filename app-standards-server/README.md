@@ -6,7 +6,9 @@ that streams assistant turns as normalized Server-Sent Events from a local
 OpenCode CLI process the server owns end to end. Operators may also opt in
 to local log streaming (`/api/observability/*`, off by default), which
 tails a bounded ring of sanitized, server-generated application events to
-the page over SSE.
+the page over SSE, and — behind a second gate with an explicit database
+path — to persisted application metrics in a local SQLite sample store
+served at `/api/observability/metrics`.
 
 **Status: runnable in this repo, verified offline.** The server boots on
 `127.0.0.1`, serves static files, and streams turns against the offline fake
@@ -18,7 +20,11 @@ here is published (`publish = false`).
 
 The crate builds directly on the published `laravel-rust 0.4.0` with default
 features disabled. It uses no sibling Vaelx adapters (none is released
-against 0.4.0), no database, and no SQLx anywhere in the tree.
+against 0.4.0) and no SQLx anywhere in the tree. Its only database is the
+opt-in metrics store below, on the published `neotales-dbapi` +
+`neotales-dbapi-sqlite` and `neotales-migration` + `neotales-migration-sqlite`
+0.1.2 foundation crates (file-backed SQLite via rusqlite; see Local persisted
+metrics for what that does and does not claim).
 
 ## Run it (fake provider, offline smoke)
 
@@ -67,6 +73,8 @@ generic stderr message. The browser can set none of this.
 | `APP_STANDARDS_CHAT_TURN_TIMEOUT_SECS` | `120` | Per-turn provider deadline, 1–600 seconds. |
 | `APP_STANDARDS_OBS_ENABLED` | off | Opt-in local log streaming. `1`/`true`/`on`/`yes` enables; `0`/`false`/`off`/`no` (or unset) disables; anything else refuses startup. No token or secret is read for this — see Local log streaming. |
 | `APP_STANDARDS_OBS_LEVEL` | `info` | Initial server capture level: `off`, `error`, `warn`, `info`, `debug`, or `trace` (`warning` accepted as `warn`). Invalid values refuse startup. Changeable at runtime through the session-guarded level route. |
+| `APP_STANDARDS_OBS_METRICS_ENABLED` | off | Opt-in persisted metrics (see Local persisted metrics). Same boolean spellings as `APP_STANDARDS_OBS_ENABLED`; anything else refuses startup. Requires `APP_STANDARDS_OBS_ENABLED=1` (metrics ride the observability session guards) — enabling metrics alone refuses startup. |
+| `APP_STANDARDS_OBS_METRICS_DB` | — (required when metrics on) | Explicit absolute path of the metrics SQLite file. The parent directory must exist; the file is created when absent. It must not be inside the served UI tree or be a directory. Never accepted from the browser and never logged. |
 | `SERVER_HOST` | — | If set, must name a loopback address (`127.0.0.1`, `localhost`, `::1`); anything else refuses startup. The bind host is always forced to `127.0.0.1`. |
 
 Fixed in code, never configurable: model `opencode-go/muse-ember-1.1` (no
@@ -262,6 +270,8 @@ divergence to keep the shipped client contract unchanged.
 | 403 | `observability_forbidden` | Observability session cookie missing/expired on an `/api/observability/*` route (mint one via `POST /api/observability/session` first). |
 | 429 | `too_many_tail_subscribers` | Four log tails already connected. `Retry-After: 1`; retry after a viewer disconnects. |
 | 503 | `obs_disabled` | Log streaming is not enabled on this server (`APP_STANDARDS_OBS_ENABLED` off). Every observability route answers this, creating no state. |
+| 503 | `metrics_disabled` | Log streaming is on but persisted metrics are not (`APP_STANDARDS_OBS_METRICS_ENABLED` off, or no store attached). Only `GET /api/observability/metrics` answers this; the log routes are unaffected. No database file is touched. |
+| 503 | `metrics_unavailable` | The metrics database could not be read (generic message; the underlying sanitized database error is never echoed). |
 | 503 | `conversation_limit` | Conversation cap (32) reached. No conversation was created; retry after `Retry-After` seconds. |
 
 #### Framework and static error exceptions
@@ -356,7 +366,7 @@ four routes answer `503 obs_disabled` in the shared envelope.
 | Route | Guard | Behaviour |
 |---|---|---|
 | `POST /api/observability/session` | Host + Origin | Strict empty JSON body `{}` (any key is a field error). Mints `app-standards-obs` (`HttpOnly; SameSite=Strict; Path=/api/observability; Max-Age=3600`), stored server-side with expiry. Responds `{"ok":true}`. |
-| `GET /api/observability/status` | Host (+Origin if sent) + session | `{enabled, boot_id, capture_level, ring:{capacity,bytes,max_bytes,oldest_seq,latest_seq,dropped}, subscribers, limits}`. No query parameters accepted. |
+| `GET /api/observability/status` | Host (+Origin if sent) + session | `{enabled, boot_id, capture_level, ring:{capacity,bytes,max_bytes,oldest_seq,latest_seq,dropped}, subscribers, limits, metrics:{enabled}}`. `metrics.enabled` reports whether a persisted metrics store is attached; counts come from the metrics route. No query parameters accepted. |
 | `GET /api/observability/logs/stream?after=<seq>` | Host (+Origin if sent) + session | SSE tail (below). `Last-Event-ID` takes precedence over `?after=` when both sent. |
 | `POST /api/observability/level` | Host + Origin + session | Strict body `{"level":"debug"}`; responds `{"capture_level":"...","level":"..."}` and announces the change in-band. |
 
@@ -397,6 +407,152 @@ the boot sample record shows the truecolor path without trusting it. The
 plain `line` field (no escapes) backs copy-as-plain-text.
 `message`/`fields` values above are the only content — there is no raw
 ANSI, prompt, or header passthrough anywhere in the stream.
+
+## Local persisted metrics (opt-in)
+
+With `APP_STANDARDS_OBS_ENABLED=1`, `APP_STANDARDS_OBS_METRICS_ENABLED=1`,
+and `APP_STANDARDS_OBS_METRICS_DB` set to an explicit absolute SQLite file
+path, the server additionally records real, sanitized application events
+into a bounded in-memory aggregator and flushes them to that file. Startup
+fails closed (exit 2, generic message — the path is never echoed) when the
+metrics gate is malformed, observability is off, the path is relative, its
+parent directory does not exist, it falls inside the served UI tree, or the
+database cannot be opened and migrated. When metrics are off (the default),
+no database file is created and the route answers `503 metrics_disabled`
+(above); when observability itself is off it answers `503 obs_disabled`
+like every other observability route.
+
+This is a **local sample store, not native OpenTelemetry**. There is no
+OpenTelemetry SDK in the tree, no OTLP exporter or collector endpoint, and
+no traces in this slice (a later, separately gated stage may add them).
+What is OpenTelemetry-shaped is the instrument semantics, declared per
+series in every payload (`kind`, `temporality`, `unit`): counters are
+cumulative totals, gauges are last values, and histograms are explicit-
+bucket delta windows in milliseconds. The payload also states
+`persistence: "sqlite_sample"` so no client has to guess the truth tier,
+and the page says plainly that these metrics are not exported.
+
+### Instruments (closed allowlist)
+
+| Instrument | Kind | Temporality | Unit | Attributes |
+|---|---|---|---|---|
+| `chat.turns` | counter | cumulative | `1` | `outcome` ∈ `admitted`, `ok`, `provider_error`, `timeout`, `malformed_provider_output`, `output_too_large`, `provider_unavailable`, `cancelled` |
+| `chat.turns.replayed` | counter | cumulative | `1` | none |
+| `chat.turn.duration` | histogram | delta | `ms` | `outcome` ∈ the terminal codes above (no `admitted`) |
+| `chat.active_turns` | gauge | — | `1` | none |
+| `observability.log_subscribers` | gauge | — | `1` | none |
+
+Admission is recorded when a fresh turn is admitted (`outcome=admitted`);
+completion is the terminal outcome with the provider-run duration in the
+histogram. A duplicate replay records only `chat.turns.replayed` (the
+provider does not run, and no second admitted/ok is counted). Pre-admission
+refusals (validation, capacity, busy) are not measurements. The two gauges
+are sampled live at flush time (active turns including the current one at
+event points; the read-time sample after turns finish reads the resting
+count). Anything outside the allowlist — unknown instrument, attribute key
+or value, missing required attribute, more than 6 attributes, a non-finite
+or negative histogram/gauge value, a non-positive counter increment — is
+dropped at the recorder and counted in `meta.dropped_measurements`, never
+stored. Prompts, conversation/turn ids, provider session ids and output,
+headers, and paths have no way into a measurement: attributes are stable
+outcome codes only. Series cardinality is capped at **512 total and 64 per
+instrument** in memory; past the cap, new series are dropped and counted.
+
+Restart identity is explicit. Every point carries the `boot_id` of the
+process that produced it (the same id the log tail reports). Cumulative
+counters restart from zero on each boot — legitimate OTel behaviour made
+visible, not hidden: the page labels points from earlier boots "previous
+run", and window deltas are summed per boot segment (a segment whose boot
+began inside the window baselines at 0; the first segment baselines at the
+last same-boot point before the window). Series and points survive restart
+in SQLite; the in-memory aggregator (and its dropped-measurement counters)
+does not.
+
+### Storage, flush, and retention
+
+The schema is one checksummed migration (`metrics` module, fingerprint
+`app-standards/metrics/v1`, ledger `neotales_migrations`) applied
+transactionally at open: `metric_series` (canonical attribute JSON is the
+series identity under `UNIQUE (instrument, attrs_json)`, plus first/last
+timestamps and last value) and append-only `metric_points` with an index on
+`(series_id, observed_at_ms)`. Histogram points store the explicit bounds
+`[5,10,25,50,100,250,500,1000,2500,5000]` ms, bucket counts aligned to those
+bounds plus an implicit `+Inf` bucket, count, and sum for their delta
+window `[start_at_ms, observed_at_ms]`. File-backed databases use the
+provider's durable policy (WAL + `synchronous=FULL`, busy timeout 5 s, pool
+of 2); the library also accepts `:memory:` for tests (single connection).
+
+Recording never touches the database. A background flush (every 5 s once a
+chat turn or metrics read has spawned it) and every metrics read write
+pending points in one immediate transaction, including the retention
+prune: points older than **7 days** (`604800000` ms) are deleted in bounded
+batches, the stored-point cap of **100 000** is enforced oldest-first, and
+series left with no points past the age bound are removed. A flush failure
+before dispatch keeps the measurements pending for the next attempt
+(counted in `meta.flush_errors`); a flush whose write/commit outcome is
+unknown drops that batch rather than risking double-counted histogram
+windows (counted in `meta.dropped_flush_batches`). Backups and pruning
+beyond these caps are the operator's, as with any local SQLite file —
+place `APP_STANDARDS_OBS_METRICS_DB` accordingly, outside the UI tree.
+
+### Read API
+
+`GET /api/observability/metrics?range=<range>` — Host (+Origin if sent) +
+session, exactly like the other observability reads. `range` is the only
+accepted query key (unknown keys and duplicates are field errors, like
+every query here): `1h` (default is `24h` when omitted), `6h`, `24h`, `7d`;
+anything else is a `400` field error naming `range`. The read first samples
+the live gauges and flushes pending measurements, so it includes everything
+recorded so far; that flush is internal persistence of already-recorded
+values, not a client mutation. At most **5000 points** are returned per
+read (`meta.truncated` says when the cap bit). A database read failure is a
+generic `503 metrics_unavailable`.
+
+Payload shape (per series: `instrument`, `kind`, `temporality`, `unit`,
+`attrs`, `first_at_ms`, `last_at_ms`, `latest`, `points`, `window`):
+
+```json
+{
+  "enabled": true, "persistence": "sqlite_sample", "boot_id": "<32 hex>",
+  "generated_at_ms": 0, "range": "24h", "range_start_ms": 0, "range_end_ms": 0,
+  "series": [{
+    "instrument": "chat.turns", "kind": "counter", "temporality": "cumulative",
+    "unit": "1", "attrs": {"outcome": "ok"}, "first_at_ms": 0, "last_at_ms": 0,
+    "latest": {"start_at_ms": null, "observed_at_ms": 0, "boot_id": "<32 hex>",
+               "value": 3.0, "bucket_bounds": null, "bucket_counts": null,
+               "count": null, "sum": null},
+    "points": [ ],
+    "window": {"point_count": 1, "delta": 3.0, "count": null, "sum": null,
+               "average_ms": null, "bucket_counts": null, "bucket_bounds": null}
+  }],
+  "meta": {"series_count": 1, "points_returned": 1, "truncated": false,
+           "dropped_measurements": 0, "dropped_flush_batches": 0,
+           "flush_errors": 0, "pending_series": 0},
+  "limits": {"retention_ms": 604800000, "max_stored_points": 100000,
+             "max_series": 512, "max_series_per_instrument": 64,
+             "max_points_returned": 5000, "flush_interval_secs": 5,
+             "histogram_bounds_ms": [5.0, 10.0, 25.0, 50.0, 100.0, 250.0,
+                                      500.0, 1000.0, 2500.0, 5000.0]}
+}
+```
+
+`window` is computed server-side: for counters, `delta` is the per-boot-
+segment increase across the window (see restart identity above); for
+histograms, summed `count`/`sum`/`bucket_counts` over the delta points in
+the window plus `average_ms` (bucket-estimate percentiles are never
+presented as exact). A series with no points in the window has
+`points: []`, `window.point_count: 0`, and null totals — an explicit "no
+data in this range", never a fabricated zero; a real zero (points present,
+no increase) stays `0`. `latest` is the newest point overall regardless of
+window, with its own boot and timestamp.
+
+The page (`ui/`, header **Metrics** toggle) renders the same read: a
+lightweight toolbar (range select, Refresh, last-refreshed time), an
+aligned summary table (metric, attributes, unit, latest, in-range total),
+per-kind sections with real time-series charts (lines break at restarts)
+or histogram bars beside their data tables, and plain disabled/empty
+states. Closing it with **Back** restores the editor with drafts untouched
+and focus on the toggle.
 
 ## How a turn runs (provider contract)
 
@@ -496,6 +652,9 @@ carrying a secret-looking string that must never reach the browser, exit 3).
 
 Verified so far: workspace tests (in-process, fake provider), a loopback
 smoke run with the fake provider (stream, continuity, replay, evil origin),
+the opt-in metrics slice end to end against the fake provider (recording,
+SQLite flush/reopen across boots, retention prune, and the metrics page in
+a real browser at wide, narrow, and high-contrast sizes — no live prompt),
 OpenCode-mode startup (deny-all verification passed on the reference
 machine; static serving; evil origin refused before any provider call),
 and fail-closed startup cases (missing scratch, non-loopback `SERVER_HOST`,
@@ -543,4 +702,9 @@ session minting guards, replay/resume without duplicates, explicit gaps
 past the ring, the four-subscriber cap, capture-level changes (including
 the in-band control record), and that genuine turn events are structured,
 sanitized, and trace-correlated without leaking prompt/session/secret
-markers.
+markers. The separate `tests/metrics_http.rs` suite covers the disabled
+states (`metrics_disabled`/`obs_disabled`, no database file created),
+loopback/session guards and bounded range validation, a fake-turn
+roundtrip (admitted/terminal/replayed counters, delta histogram, gauges,
+no prompt/secret/id leakage), explicit no-data reads, file-backed reopen
+under a new boot id with per-boot window deltas, and the retention prune.
