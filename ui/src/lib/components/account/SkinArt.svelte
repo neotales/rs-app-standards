@@ -6,10 +6,10 @@
 		/** Effective skin (already professional when suppressed). */
 		skin: SkinId;
 		/**
-		 * Which art surface to render: the shell `scene` backdrop, the
+		 * Which art surface to render: the rail-foot focal `rail` crop, the
 		 * Appearance-page `panorama`, or the `companion` close-up.
 		 */
-		variant: 'scene' | 'panorama' | 'companion';
+		variant: 'rail' | 'panorama' | 'companion';
 		/** Whether art files may be fetched (data-saving gates, from the shell). */
 		artEnabled?: boolean;
 		/** Extra classes for the art container. */
@@ -35,20 +35,31 @@
 	Decorative skin art, emitted only for the selected skin when art is
 	allowed, so no other skin's files are ever requested and gated-off
 	sessions request nothing. Decorative only: aria-hidden, never
-	carrying information or text, and never underneath text — the shell
-	scene sits behind opaque work surfaces, the panorama is its own
-	block on the Appearance page, and the companion fills a reserved
-	art-only slot. All art is static; nothing animates.
+	carrying information or text, and never underneath text — the rail
+	crop is flush to the foot of the navigator panel, the panorama is
+	its own block in the Appearance preview, and the companion fills a
+	reserved art-only slot. All art is static; nothing animates.
 -->
 {#if src}
-	{#if variant === 'scene'}
+	{#if variant === 'rail'}
 		<div
-			data-vael-part={part ?? 'skin-scene'}
+			data-vael-part={part ?? 'skin-rail'}
 			data-vael-skin-art={skin}
 			aria-hidden="true"
-			class={cn('pointer-events-none absolute inset-x-0 top-0', className)}
-			style="background-image: url({src}); background-repeat: no-repeat; background-position: center top; background-size: 100% auto;"
-		></div>
+			class={cn('overflow-hidden', className)}
+		>
+			<img
+				{src}
+				alt=""
+				width="1440"
+				height="420"
+				loading="lazy"
+				decoding="async"
+				class="h-full w-full object-cover object-[50%_42%] {pixelated
+					? 'image-rendering-pixelated'
+					: ''}"
+			/>
+		</div>
 	{:else if variant === 'panorama'}
 		<div
 			data-vael-part={part ?? 'skin-panorama'}

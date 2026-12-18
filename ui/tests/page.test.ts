@@ -115,7 +115,7 @@ describe('sample workspace page', () => {
 		expect(part('editor')?.contains(editor())).toBe(true);
 		expect(part('status')?.textContent).toContain('Ln 1');
 		expect(part('account-trigger')).toBeTruthy();
-		expect(part('skin-scene')).toBeNull();
+		expect(part('skin-rail')).toBeNull();
 		expect(part('appearance-dialog')).toBeNull();
 	});
 
@@ -328,7 +328,7 @@ describe('sample workspace page', () => {
 		const shell = container.querySelector('[data-vael-part="shell"]');
 		expect(shell?.getAttribute('data-vael-skin')).toBe('professional');
 		expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
-		expect(container.querySelector('[data-vael-part="skin-scene"]')).toBeNull();
+		expect(container.querySelector('[data-vael-part="skin-rail"]')).toBeNull();
 	});
 
 	it('chooses a skin independently of theme, loads only its art, and keeps drafts', async () => {
@@ -342,10 +342,14 @@ describe('sample workspace page', () => {
 		const shell = container.querySelector('[data-vael-part="shell"]');
 		expect(shell?.getAttribute('data-vael-skin')).toBe('winter-yuletide');
 		expect(document.documentElement.getAttribute('data-vael-skin')).toBe('winter-yuletide');
-		const scene = container.querySelector('[data-vael-part="skin-scene"]');
-		expect(scene?.getAttribute('style')).toContain('/skins/winter-yuletide-scene.svg');
-		const companions = container.querySelectorAll('img[src="/skins/winter-yuletide-hearth.svg"]');
-		expect(companions.length).toBeGreaterThan(0);
+		// The rail foot carries a focal crop of the panorama (no backdrop
+		// painted behind the panels, and the close-up stays on Appearance).
+		const railImgs = container.querySelectorAll<HTMLImageElement>(
+			'[data-vael-part="skin-rail"] img'
+		);
+		expect(railImgs.length).toBeGreaterThan(0);
+		expect(railImgs[0].getAttribute('src')).toBe('/skins/winter-yuletide-scene.svg');
+		expect(container.querySelector('img[src="/skins/winter-yuletide-hearth.svg"]')).toBeNull();
 		// Only the selected skin's art is in the DOM (and therefore requested).
 		expect(container.querySelector('img[src*="halloween"]')).toBeNull();
 		expect(container.querySelector('img[src*="storybook"]')).toBeNull();
@@ -388,7 +392,7 @@ describe('sample workspace page', () => {
 			container.querySelector('[data-vael-part="shell"]')?.getAttribute('data-vael-skin')
 		).toBe('professional');
 		expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
-		expect(container.querySelector('[data-vael-part="skin-scene"]')).toBeNull();
+		expect(container.querySelector('[data-vael-part="skin-rail"]')).toBeNull();
 		expect(document.documentElement.getAttribute('data-vael-theme')).toBe('high-contrast-dark');
 	});
 

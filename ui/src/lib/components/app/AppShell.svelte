@@ -323,12 +323,6 @@
 	data-vael-skin={currentSkin}
 	class="relative flex h-dvh flex-col bg-background text-foreground"
 >
-	<SkinArt
-		skin={currentSkin}
-		variant="scene"
-		artEnabled={skinArtEnabled}
-		class="top-12 z-0 h-[min(54vh,520px)]"
-	/>
 	<header
 		data-vael-part="app-header"
 		class="hairline-b relative flex h-12 shrink-0 items-center gap-2 px-3"
@@ -536,9 +530,9 @@
 				/>
 				<SkinArt
 					skin={currentSkin}
-					variant="companion"
+					variant="rail"
 					artEnabled={skinArtEnabled}
-					class="h-24 w-full"
+					class="h-[clamp(64px,16dvh,128px)] w-full shrink-0"
 				/>
 			</aside>
 
@@ -560,9 +554,9 @@
 						/>
 						<SkinArt
 							skin={currentSkin}
-							variant="companion"
+							variant="rail"
 							artEnabled={skinArtEnabled}
-							class="h-24 w-full"
+							class="h-[clamp(64px,16dvh,128px)] w-full shrink-0"
 						/>
 					</div>
 				</Sheet.Content>
@@ -620,14 +614,15 @@
 		data-vael-part="status"
 		class="hairline-t relative flex h-7 shrink-0 items-center gap-4 px-3 font-mono text-xs text-muted-foreground"
 	>
-		<span>Ln {workspace.caret.line}, Col {workspace.caret.column}</span>
-		<span aria-live="polite">
-			{workspace.dirtyPaths.has(workspace.activePath) ? 'Unsaved changes' : 'Saved'}
-		</span>
-		<span class="ml-auto hidden sm:block">
-			{workspace.dirtyPaths.size === 0
-				? 'All files saved'
-				: `${workspace.dirtyPaths.size} ${workspace.dirtyPaths.size === 1 ? 'file' : 'files'} unsaved`}
-		</span>
+		{#if isWorkspace}
+			<span>Ln {workspace.caret.line}, Col {workspace.caret.column}</span>
+			<span class="ml-auto" aria-live="polite">
+				{workspace.dirtyPaths.size === 0
+					? 'All files saved'
+					: `${workspace.dirtyPaths.size} ${
+							workspace.dirtyPaths.size === 1 ? 'file' : 'files'
+						} unsaved`}
+			</span>
+		{/if}
 	</footer>
 </div>

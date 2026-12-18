@@ -59,8 +59,8 @@
 				{...props}
 			>
 				<Palette aria-hidden="true" />
-				<span class="hidden max-w-36 truncate min-[420px]:inline">{current.label}</span>
-				<ChevronDown aria-hidden="true" class="hidden min-[420px]:inline" />
+				<span class="max-w-36 truncate">{current.label}</span>
+				<ChevronDown aria-hidden="true" />
 			</Button>
 		{/snippet}
 	</Dialog.Trigger>

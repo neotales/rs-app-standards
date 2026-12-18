@@ -117,7 +117,7 @@
 			</section>
 
 			<section aria-labelledby="personal-settings-skin" class="space-y-2">
-				<h3 id="personal-settings-skin" class="text-sm font-semibold">Skin</h3>
+				<h3 id="personal-settings-skin" class="text-sm font-semibold">Visual style</h3>
 				<p class="text-sm text-muted-foreground">
 					Decorative structure and art, independent of your colour theme above. Professional is the
 					default and shows no art.

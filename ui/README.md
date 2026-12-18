@@ -156,8 +156,8 @@ every build instead of 404ing.
   failure is shown in the open dialog while the change keeps applying for
   the tab. Every change is attribute-only on the root element, so editor
   and chat drafts, caret, focus, and scroll are preserved.
-- Opt-in skins (Appearance view → Skin, also in Personal settings →
-  Skin; independent of the fourteen colour themes, and switching a skin
+- Opt-in skins (Appearance view → Visual style, also in Personal
+  settings → Visual style; independent of the fourteen colour themes, and switching a skin
   never resets the colour theme or editor palette/engine): Professional
   (default, no art, plain full-bleed shell), Winter Yuletide, Halloween,
   St Patrick’s, Spring Easter, Storybook, and Pixel Chronicle — six
@@ -166,12 +166,18 @@ every build instead of 404ing.
   and typography, panel geometry, button/tab shapes, selection markers,
   and focus motifs in `src/app.css` (Layer 1, keyed on
   `html[data-vael-skin]`, colours only from the shared `--vael-*`
-  tokens), and shows its paired illustrations (Layer 2) — a 1440×420
-  panorama scene behind the shell's opaque work surfaces in the exposed
-  frame around them, expansively at the top of the Appearance view (a
-  wider, centred crop, so the Christmas team stays in frame on mobile),
-  plus a 400×360 companion close-up in reserved art-only space (the foot
-  of the navigator and the Skin section). No text sits on any
+  tokens), and shows its paired illustrations (Layer 2) in deliberate
+  places only: a focal crop of the 1440×420 panorama flush to the foot
+  of the navigator rail (joined by the skin's structural edge, collapsing
+  on short viewports before it displaces file rows; the editor stays
+  opaque and full height), a single full-width panorama in the sticky
+  Appearance preview (uncropped at mobile widths, so the Christmas team
+  stays in frame), and the 400×360 companion close-up beside the preview
+  label on wider screens. Identity lives in the controls, not the
+  artwork: each skin's file marker has its own silhouette (ribbon notch,
+  pointed arch, pill, egg, bookmark, block cursor) echoed at the editor
+  toolbar joint and on the current route, so the six environments stay
+  distinguishable with the art covered or gated off. No text sits on any
   illustration, and no art animates. Only the selected skin's two files
   are requested; art is skipped entirely on Save-Data,
   `prefers-reduced-data`, and 2g/slow-2g connections. High-contrast
@@ -180,16 +186,12 @@ every build instead of 404ing.
   chat drafts, caret, selection, and scroll, and the choice persists
   with the other personal settings (the old skin-motion switch is gone;
   its stored field is retained only so existing profiles load unchanged).
-  **Size conflict, recorded rather than relaxed:** the vael-themes
-  Layer 2 budget is 15 KiB gzip per skin, enforced in
-  `tests/skins.test.ts`. Measured now (scene + close-up, gzip): Winter
-  Yuletide 33,946 bytes, Halloween 11,681 bytes, St Patrick’s 25,048
-  bytes, Spring Easter 23,675 bytes, Storybook 13,376 bytes, and Pixel
-  Chronicle 36,933 bytes — four of the six shipped pairs exceed the
-  budget, so
-  that budget test is expected to fail until simplified derivatives of
-  those pairs (or a standards decision) land. The Layer 1 CSS budget
-  (6 KiB gzip per skin) passes.
+  Budgets are enforced in `tests/skins.test.ts` and pass: Layer 2 art
+  (scene + close-up, gzip) measures Winter Yuletide 14,432 bytes,
+  Halloween 11,681 bytes, St Patrick’s 12,147 bytes, Spring Easter
+  12,660 bytes, Storybook 13,376 bytes, and Pixel Chronicle 14,083 bytes
+  against the 15 KiB per-skin limit; each skin's Layer 1 CSS block is
+  within the 6 KiB gzip limit.
 - Logs view (`/logs`): in the server build, the full-height log dock
   tails the local server's opt-in application log
   stream when the server enables it (`APP_STANDARDS_OBS_ENABLED=1`, see
@@ -323,30 +325,30 @@ Stable hooks on the app shell for skins and other presentational styling
 (anchors only — no behaviour hangs off them; the effective skin is also
 reported as `data-vael-skin` on the shell and on `<html>`):
 
-| Hook                          | Region                                                     |
-| ----------------------------- | ---------------------------------------------------------- |
-| `shell`                       | Root app shell                                             |
-| `app-header`                  | Header bar                                                 |
-| `navigator`                   | Files/search navigator (one per rendered instance)         |
-| `editor`                      | Editor toolbar + editing surface                           |
-| `editor-surface`              | Editing surface carrying the editor palette variables      |
-| `editor-palette-trigger`      | Editor palette picker trigger in personal settings         |
-| `editor-palette-dialog`       | Editor palette picker dialog                               |
-| `editor-palette-sample`       | Live editor palette sample (settings sheet and picker)     |
-| `chat`                        | Chat view                                                  |
-| `logs`                        | Logs view (server dock, or browser-local activity)         |
-| `diagnostics`                 | Diagnostics view (server metrics, or derived local counts) |
-| `backend-mode`                | Header mode indicator (server build vs static preview)     |
-| `status`                      | Status bar (caret line, save state)                        |
-| `status-alert`                | Storage/chat error alert (one per rendered alert)          |
-| `appearance-dialog`           | Appearance picker dialog                                   |
-| `account-trigger`             | Top-right 44px account menu trigger (32px avatar)          |
-| `profile-dialog`              | Profile dialog (name and portrait)                         |
-| `personal-settings`           | Personal settings sheet (appearance/skin/density/motion)   |
-| `application-defaults-dialog` | Local application defaults preview dialog                  |
-| `skin-scene`                  | Shell panorama backdrop behind the work panels             |
-| `skin-panorama`               | Appearance-view panorama (selected skin only)              |
-| `skin-hearth`                 | Companion close-up slot (navigator foot, Skin section)     |
+| Hook                          | Region                                                       |
+| ----------------------------- | ------------------------------------------------------------ |
+| `shell`                       | Root app shell                                               |
+| `app-header`                  | Header bar                                                   |
+| `navigator`                   | Files/search navigator (one per rendered instance)           |
+| `editor`                      | Editor toolbar + editing surface                             |
+| `editor-surface`              | Editing surface carrying the editor palette variables        |
+| `editor-palette-trigger`      | Editor palette picker trigger in personal settings           |
+| `editor-palette-dialog`       | Editor palette picker dialog                                 |
+| `editor-palette-sample`       | Live editor palette sample (settings sheet and picker)       |
+| `chat`                        | Chat view                                                    |
+| `logs`                        | Logs view (server dock, or browser-local activity)           |
+| `diagnostics`                 | Diagnostics view (server metrics, or derived local counts)   |
+| `backend-mode`                | Header mode indicator (server build vs static preview)       |
+| `status`                      | Workspace status bar (caret line, save state)                |
+| `status-alert`                | Storage/chat error alert (one per rendered alert)            |
+| `appearance-dialog`           | Appearance picker dialog                                     |
+| `account-trigger`             | Top-right 44px account menu trigger (32px avatar)            |
+| `profile-dialog`              | Profile dialog (name and portrait)                           |
+| `personal-settings`           | Personal settings sheet (appearance/skin/density/motion)     |
+| `application-defaults-dialog` | Local application defaults preview dialog                    |
+| `skin-rail`                   | Navigator-foot focal panorama crop (selected skin only)      |
+| `skin-panorama`               | Appearance preview panorama (selected skin only)             |
+| `skin-hearth`                 | Companion close-up in the Appearance preview (wider screens) |
 
 ### Local avatar portraits
 

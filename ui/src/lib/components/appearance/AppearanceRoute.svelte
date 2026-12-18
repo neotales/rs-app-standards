@@ -4,6 +4,7 @@
 		SKIN_OPTIONS,
 		effectiveSkin,
 		shouldLoadSkinArt,
+		skinOption,
 		type SkinId
 	} from '#lib/account/skins.js';
 	import SkinArt from '#lib/components/account/SkinArt.svelte';
@@ -15,7 +16,6 @@
 		THEME_OPTIONS,
 		applyThemePreference,
 		storeThemePreference,
-		themeOption,
 		type ThemePreference
 	} from '#lib/theme.js';
 	import {
@@ -124,21 +124,13 @@
 </script>
 
 <div class="min-h-0 flex-1 overflow-y-auto px-4 py-6">
-	<SkinArt
-		skin={skinArtSkin}
-		variant="panorama"
-		artEnabled={skinArtEnabled}
-		class="-mx-4 -mt-6 mb-6 h-[36vh] max-h-[420px] min-h-[180px]"
-	/>
-	<div class="max-w-3xl space-y-8">
-		<div class="space-y-2">
-			<h1 class="text-base font-semibold">Appearance</h1>
+	<div
+		class="mx-auto grid w-full max-w-5xl gap-x-8 gap-y-6 [grid-template-areas:'head'_'theme'_'style'_'preview'_'palette'] lg:grid-cols-[minmax(0,1fr)_360px] lg:[grid-template-areas:'head_head'_'theme_preview'_'style_preview'_'palette_preview']"
+	>
+		<div class="space-y-2 [grid-area:head]">
+			<h1 class="text-xl leading-7 font-semibold">Appearance</h1>
 			<p class="text-sm leading-6 text-muted-foreground">
-				Colour theme, editor palette, and skins for this local profile. Everything here is stored
-				only in this browser and applies at once. A skin is a complete optional environment —
-				structure, navigation, headings, panels, and control shapes change around your work, and
-				selected art skins show their panorama here — while your colour theme and editor choices
-				stay exactly as they are.
+				Changes apply immediately in this browser.
 			</p>
 			{#if account.storageError !== null}
 				<p
@@ -151,49 +143,16 @@
 			{/if}
 		</div>
 
-		<section aria-labelledby="appearance-theme-heading" class="space-y-2">
-			<h2 id="appearance-theme-heading" class="text-sm font-semibold">Colour theme</h2>
-			<p class="text-sm text-muted-foreground">
-				Theme: <span class="font-medium text-foreground">{themeOption(themeValue).label}</span>
-			</p>
+		<section aria-labelledby="appearance-theme-heading" class="space-y-2 [grid-area:theme]">
+			<h2 id="appearance-theme-heading" class="text-base leading-6 font-semibold">Colour theme</h2>
 			<ThemePicker value={themeValue} onChange={handleThemeChange} />
-			<p class="text-xs text-muted-foreground">
-				Opens the searchable theme picker. System follows your device colour scheme.
-			</p>
 		</section>
 
-		<section aria-labelledby="appearance-editor-palette-heading" class="space-y-2">
-			<h2 id="appearance-editor-palette-heading" class="text-sm font-semibold">Editor palette</h2>
+		<section aria-labelledby="appearance-skin-heading" class="space-y-2 [grid-area:style]">
+			<h2 id="appearance-skin-heading" class="text-base leading-6 font-semibold">Visual style</h2>
 			<p class="text-sm text-muted-foreground">
-				Palette: <span class="font-medium text-foreground">
-					{editorPaletteOption(editorPaletteValue).label}
-				</span>
-			</p>
-			<EditorPalettePicker
-				value={editorPaletteValue}
-				onChange={handleEditorPaletteChange}
-				forcedReason={editorPaletteForcedReason}
-			/>
-			<EditorPaletteSample tokens={editorSampleTokens(editorPaletteEffective)} />
-			{#if editorPaletteForcedReason}
-				<p class="text-xs text-muted-foreground">
-					{editorPaletteForcedReason === 'forced-colors'
-						? 'Forced colours are in use, so the editor follows the application colours. Your choice is kept.'
-						: 'A high-contrast app theme is in use, so the editor follows the application colours. Your choice is kept.'}
-				</p>
-			{:else}
-				<p class="text-xs text-muted-foreground">
-					Syntax colours only, for both editor engines. Independent of the app colour theme and
-					skin; drafts, caret, selection, and undo are kept.
-				</p>
-			{/if}
-		</section>
-
-		<section aria-labelledby="appearance-skin-heading" class="space-y-2">
-			<h2 id="appearance-skin-heading" class="text-sm font-semibold">Skin</h2>
-			<p class="text-sm text-muted-foreground">
-				Decorative structure and art, independent of your colour theme above. Professional is the
-				default and shows no art.
+				A complete optional environment around your work. Your colour theme and editor choices stay
+				as they are.
 			</p>
 			<RadioGroup.Root
 				aria-labelledby="appearance-skin-heading"
@@ -217,16 +176,93 @@
 				{/each}
 			</RadioGroup.Root>
 			<p class="text-xs text-muted-foreground">
-				Skin art is static. It is skipped on Save-Data and slow connections, and skins turn off
-				entirely in high-contrast themes and forced-colors mode. Density and motion remain in
-				Personal settings.
+				Skin art is static and is skipped on Save-Data and slow connections; skins turn off entirely
+				in high-contrast themes and forced-colors mode. Density and motion remain in Personal
+				settings.
 			</p>
-			<SkinArt
-				skin={skinArtSkin}
-				variant="companion"
-				artEnabled={skinArtEnabled}
-				class="h-40 w-full"
+		</section>
+
+		<aside
+			aria-label="Visual style preview"
+			class="self-start [grid-area:preview] lg:sticky lg:top-6"
+		>
+			<div
+				data-vael-part="skin-preview"
+				class="space-y-3 rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-surface)] p-3"
+			>
+				<div
+					aria-hidden="true"
+					class="flex items-center gap-2 border-b border-[var(--vael-border-subtle)] pb-2"
+				>
+					<span class="text-sm font-semibold">fieldnotes</span>
+					<span class="ml-auto flex gap-1.5">
+						<span class="h-2 w-10 rounded-full bg-[var(--vael-bg-sunken)]"></span>
+						<span class="h-2 w-10 rounded-full bg-[var(--vael-bg-sunken)]"></span>
+						<span class="h-2 w-10 rounded-full bg-[var(--vael-bg-sunken)]"></span>
+					</span>
+				</div>
+				{#if skinArtEnabled}
+					<SkinArt
+						skin={skinArtSkin}
+						variant="panorama"
+						artEnabled={skinArtEnabled}
+						class="aspect-[1440/420] w-full rounded-[var(--vael-radius-sm)]"
+					/>
+				{:else}
+					<div
+						aria-hidden="true"
+						class="flex aspect-[1440/420] w-full items-center justify-center rounded-[var(--vael-radius-sm)] border border-dashed border-[var(--vael-border-default)] bg-[var(--vael-bg-sunken)] text-xs text-muted-foreground"
+					>
+						No artwork
+					</div>
+				{/if}
+				<div class="flex items-center gap-3 border-t border-[var(--vael-border-subtle)] pt-3">
+					<SkinArt
+						skin={skinArtSkin}
+						variant="companion"
+						artEnabled={skinArtEnabled}
+						class="hidden h-14 w-14 shrink-0 rounded-[var(--vael-radius-sm)] sm:block"
+					/>
+					<div class="min-w-0">
+						<p class="text-sm font-medium">{skinOption(skinArtSkin).label} preview</p>
+						<p class="text-xs text-muted-foreground">
+							The actual shell structure, with this style applied.
+						</p>
+					</div>
+				</div>
+			</div>
+		</aside>
+
+		<section
+			aria-labelledby="appearance-editor-palette-heading"
+			class="space-y-2 [grid-area:palette]"
+		>
+			<h2 id="appearance-editor-palette-heading" class="text-base leading-6 font-semibold">
+				Editor palette
+			</h2>
+			<p class="text-sm text-muted-foreground">
+				Palette: <span class="font-medium text-foreground">
+					{editorPaletteOption(editorPaletteValue).label}
+				</span>
+			</p>
+			<EditorPalettePicker
+				value={editorPaletteValue}
+				onChange={handleEditorPaletteChange}
+				forcedReason={editorPaletteForcedReason}
 			/>
+			<EditorPaletteSample tokens={editorSampleTokens(editorPaletteEffective)} />
+			{#if editorPaletteForcedReason}
+				<p class="text-xs text-muted-foreground">
+					{editorPaletteForcedReason === 'forced-colors'
+						? 'Forced colours are in use, so the editor follows the application colours. Your choice is kept.'
+						: 'A high-contrast app theme is in use, so the editor follows the application colours. Your choice is kept.'}
+				</p>
+			{:else}
+				<p class="text-xs text-muted-foreground">
+					Syntax colours only, for both editor engines. Independent of the app colour theme and
+					skin; drafts, caret, selection, and undo are kept.
+				</p>
+			{/if}
 		</section>
 	</div>
 </div>
