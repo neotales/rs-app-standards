@@ -1,0 +1,338 @@
+#!/usr/bin/env vjs
+// Opt-in combined-sample runner: generate a disposable standalone Cargo
+// consumer for the checked-in sample in ./sample and run its test against
+// the five local sibling Laravel-adapter checkouts.
+//
+// The sample is deliberately NOT part of this repo's Cargo workspace:
+// no tracked manifest here names a sibling path. This runner copies the
+// sample sources into a fresh scratch directory, writes a generated
+// manifest whose path dependencies (and the scratch-only crates-io
+// override for vaelx-laravel-dbapi) point at the sibling checkout root,
+// verifies the resolved tree (one laravel-rust, no sqlx, local dbapi
+// only), and runs `cargo test --locked` there. The scratch directory is
+// removed after a passing run unless --keep is passed; on failure it is
+// left in place for inspection (and regenerated on the next run).
+//
+// Usage:
+//   vjs eng/laravel-combined/run.vts [options]
+//
+// Options:
+//   --sibling-root <path>   Checkout root holding vaelx-laravel-config,
+//                           vaelx-laravel-dbapi, vaelx-laravel-resilience,
+//                           vaelx-auth and vaelx-audit. Default: the parent
+//                           directory of this repo. Env:
+//                           LARAVEL_COMBINED_SIBLING_ROOT.
+//   --work-dir <path>       Disposable scratch dir to generate into.
+//                           Default: <tmpdir>/laravel-combined-sample.
+//                           Env: LARAVEL_COMBINED_WORK_DIR.
+//   --toolchain <ver>       Rust toolchain to run cargo under via rustup
+//                           (default: 1.100.0). Env:
+//                           LARAVEL_COMBINED_TOOLCHAIN. Plain `cargo` is
+//                           used when rustup is unavailable; the generated
+//                           rust-toolchain.toml then applies.
+//   --jobs <n>              CARGO_BUILD_JOBS (default: existing env or 2).
+//   --offline               Pass --offline to every cargo invocation.
+//   --generate-only         Generate the scratch consumer and stop
+//                           (no cargo commands are run).
+//   --keep                  Keep the scratch directory after the run.
+//   -h, --help              Show this help and exit.
+
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(SCRIPT_DIR, "..", "..");
+const SAMPLE_DIR = join(SCRIPT_DIR, "sample");
+const MARKER = ".laravel-combined-sample";
+const DEFAULT_TOOLCHAIN = "1.100.0";
+
+// Sibling-relative manifests for the five adapters under test.
+const ADAPTER_MANIFESTS: readonly string[] = [
+  "vaelx-laravel-config/Cargo.toml",
+  "vaelx-laravel-dbapi/Cargo.toml",
+  "vaelx-laravel-resilience/Cargo.toml",
+  "vaelx-auth/laravel-auth/Cargo.toml",
+  "vaelx-audit/laravel-audit/Cargo.toml",
+];
+
+interface Options {
+  siblingRoot: string;
+  workDir: string;
+  toolchain: string;
+  jobs: string;
+  offline: boolean;
+  generateOnly: boolean;
+  keep: boolean;
+  help: boolean;
+}
+
+const HELP = `Usage: vjs eng/laravel-combined/run.vts [options]
+
+Generate a disposable standalone consumer for the five-adapter combined
+sample (./sample) against local sibling checkouts and run its test.
+
+Options:
+  --sibling-root <path>  Sibling checkout root (default: parent of this
+                         repo; env LARAVEL_COMBINED_SIBLING_ROOT)
+  --work-dir <path>      Disposable scratch dir (default:
+                         <tmpdir>/laravel-combined-sample; env
+                         LARAVEL_COMBINED_WORK_DIR)
+  --toolchain <ver>      Rust toolchain via rustup (default 1.100.0; env
+                         LARAVEL_COMBINED_TOOLCHAIN)
+  --jobs <n>             CARGO_BUILD_JOBS (default: env or 2)
+  --offline              Pass --offline to cargo
+  --generate-only        Generate the scratch consumer and stop
+  --keep                 Keep the scratch directory after the run
+  -h, --help             Show this help and exit
+`;
+
+function parseArgs(argv: string[]): Options {
+  const opts: Options = {
+    siblingRoot: process.env.LARAVEL_COMBINED_SIBLING_ROOT || resolve(REPO_ROOT, ".."),
+    workDir: process.env.LARAVEL_COMBINED_WORK_DIR || join(tmpdir(), "laravel-combined-sample"),
+    toolchain: process.env.LARAVEL_COMBINED_TOOLCHAIN || DEFAULT_TOOLCHAIN,
+    jobs: process.env.CARGO_BUILD_JOBS || "2",
+    offline: false,
+    generateOnly: false,
+    keep: false,
+    help: false,
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? "";
+    const next = (): string => {
+      const value = argv[i + 1];
+      if (value === undefined) throw new Error(`missing value for ${arg}`);
+      i++;
+      return value;
+    };
+    if (arg === "--sibling-root") opts.siblingRoot = next();
+    else if (arg === "--work-dir") opts.workDir = next();
+    else if (arg === "--toolchain") opts.toolchain = next();
+    else if (arg === "--jobs") opts.jobs = next();
+    else if (arg === "--offline") opts.offline = true;
+    else if (arg === "--generate-only") opts.generateOnly = true;
+    else if (arg === "--keep") opts.keep = true;
+    else if (arg === "-h" || arg === "--help") opts.help = true;
+    else throw new Error(`unknown argument: ${arg}`);
+  }
+  opts.siblingRoot = resolve(opts.siblingRoot);
+  opts.workDir = resolve(opts.workDir);
+  if (!/^\d+$/.test(opts.jobs) || Number(opts.jobs) < 1) {
+    throw new Error(`--jobs must be a positive integer, got: ${opts.jobs}`);
+  }
+  return opts;
+}
+
+function tomlString(value: string): string {
+  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+function adapterPath(siblingRoot: string, relDir: string): string {
+  return join(siblingRoot, relDir);
+}
+
+function manifestText(siblingRoot: string): string {
+  const config = adapterPath(siblingRoot, "vaelx-laravel-config");
+  const dbapi = adapterPath(siblingRoot, "vaelx-laravel-dbapi");
+  const resilience = adapterPath(siblingRoot, "vaelx-laravel-resilience");
+  const auth = adapterPath(siblingRoot, "vaelx-auth/laravel-auth");
+  const audit = adapterPath(siblingRoot, "vaelx-audit/laravel-audit");
+  return [
+    "# Generated by eng/laravel-combined/run.vts — disposable, do not commit.",
+    "# Path dependencies exist only in this generated copy, never in tracked manifests.",
+    "",
+    "[package]",
+    'name = "laravel-combined-sample"',
+    'version = "0.0.0"',
+    'edition = "2024"',
+    'rust-version = "1.100"',
+    "publish = false",
+    "",
+    "[workspace]",
+    "",
+    "[dependencies]",
+    'base64 = "0.22"',
+    'laravel-rust = { version = "0.4.0", default-features = false }',
+    'serde_json = "1.0"',
+    'tokio = { version = "1.47", features = ["macros", "rt-multi-thread"] }',
+    'vaelx-audit = { version = "0.1.0", default-features = false }',
+    `vaelx-laravel-audit = { path = ${tomlString(audit)} }`,
+    `vaelx-laravel-auth = { path = ${tomlString(auth)} }`,
+    `vaelx-laravel-config = { path = ${tomlString(config)} }`,
+    `vaelx-laravel-dbapi = { path = ${tomlString(dbapi)} }`,
+    `vaelx-laravel-resilience = { path = ${tomlString(resilience)} }`,
+    "",
+    "# Scratch-only override: force the crates-io dependents (auth workspace,",
+    "# laravel-audit) onto the same local vaelx-laravel-dbapi above.",
+    "[patch.crates-io]",
+    `vaelx-laravel-dbapi = { path = ${tomlString(dbapi)} }`,
+    "",
+  ].join("\n");
+}
+
+function prepareWorkDir(workDir: string): void {
+  if (existsSync(workDir) && !existsSync(join(workDir, MARKER))) {
+    throw new Error(
+      `work dir exists without the ${MARKER} marker, refusing to clean it: ${workDir} ` +
+        `(pass a different --work-dir)`,
+    );
+  }
+  rmSync(workDir, { recursive: true, force: true });
+  mkdirSync(join(workDir, "src"), { recursive: true });
+  mkdirSync(join(workDir, "tests"), { recursive: true });
+  writeFileSync(join(workDir, MARKER), "generated by eng/laravel-combined/run.vts\n");
+}
+
+function copySample(workDir: string): void {
+  const files: readonly [string, string][] = [
+    ["src/lib.rs", "src/lib.rs"],
+    ["tests/combined.rs", "tests/combined.rs"],
+  ];
+  for (const [from, to] of files) {
+    const text = readFileSync(join(SAMPLE_DIR, from), "utf8");
+    writeFileSync(join(workDir, to), text);
+  }
+}
+
+function rustupAvailable(): boolean {
+  try {
+    const probe = spawnSync("rustup", ["--version"], { encoding: "utf8" });
+    return !probe.error && probe.status === 0;
+  } catch {
+    return false;
+  }
+}
+
+interface CargoRun {
+  status: number;
+  stdout: string;
+}
+
+function runCargo(
+  opts: Options,
+  useRustup: boolean,
+  args: string[],
+  capture: boolean,
+): CargoRun {
+  const argv = useRustup ? ["run", opts.toolchain, "cargo", ...args] : ["cargo", ...args];
+  const program = useRustup ? "rustup" : "cargo";
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) env[key] = value;
+  }
+  env.CARGO_BUILD_JOBS = opts.jobs;
+  env.CARGO_TARGET_DIR = join(opts.workDir, "target");
+  const result = capture
+    ? spawnSync(program, argv, { cwd: opts.workDir, env, encoding: "utf8" })
+    : spawnSync(program, argv, { cwd: opts.workDir, env, stdio: "inherit" });
+  if (result.error) {
+    throw new Error(`failed to start ${program}: ${result.error.message}`);
+  }
+  return { status: result.status ?? 1, stdout: capture ? String(result.stdout ?? "") : "" };
+}
+
+function checkOrThrow(label: string, run: CargoRun): CargoRun {
+  if (run.status !== 0) throw new Error(`${label} failed (exit ${run.status})`);
+  return run;
+}
+
+function verifyTree(opts: Options, useRustup: boolean): void {
+  const offline = opts.offline ? ["--offline"] : [];
+  const inverted = checkOrThrow(
+    "cargo tree -i laravel-rust",
+    runCargo(opts, useRustup, ["tree", "--locked", ...offline, "-i", "laravel-rust"], true),
+  );
+  const frameworks = inverted.stdout
+    .split("\n")
+    .filter((line) => /^laravel-rust v/.test(line)).length;
+  if (frameworks !== 1) {
+    throw new Error(`expected exactly one laravel-rust in tree, found ${frameworks}`);
+  }
+
+  const full = checkOrThrow(
+    "cargo tree",
+    runCargo(opts, useRustup, ["tree", "--locked", ...offline], true),
+  );
+  if (/sqlx/i.test(full.stdout)) {
+    throw new Error("sqlx found in resolved tree; the sample must stay sqlx-free");
+  }
+  const dbapiPath = adapterPath(opts.siblingRoot, "vaelx-laravel-dbapi");
+  const dbapiLines = full.stdout
+    .split("\n")
+    .filter((line) => line.includes("vaelx-laravel-dbapi v"));
+  if (dbapiLines.length === 0 || dbapiLines.some((line) => !line.includes(dbapiPath))) {
+    throw new Error("vaelx-laravel-dbapi is not resolved solely from the local sibling checkout");
+  }
+  console.log(
+    "tree-ok: single laravel-rust, no sqlx, vaelx-laravel-dbapi local-only",
+  );
+}
+
+function main(): number {
+  const opts = parseArgs(process.argv.slice(2));
+  if (opts.help) {
+    console.log(HELP);
+    return 0;
+  }
+
+  const missing = ADAPTER_MANIFESTS.filter(
+    (rel) => !existsSync(join(opts.siblingRoot, rel)),
+  );
+  if (missing.length > 0) {
+    throw new Error(
+      `sibling checkout root ${opts.siblingRoot} is missing adapter manifests: ` +
+        missing.join(", ") +
+        ` (pass --sibling-root or set LARAVEL_COMBINED_SIBLING_ROOT)`,
+    );
+  }
+
+  prepareWorkDir(opts.workDir);
+  copySample(opts.workDir);
+  writeFileSync(join(opts.workDir, "Cargo.toml"), manifestText(opts.siblingRoot));
+  writeFileSync(
+    join(opts.workDir, "rust-toolchain.toml"),
+    `[toolchain]\nchannel = "${opts.toolchain}"\n`,
+  );
+  console.log(`generated disposable consumer in ${opts.workDir}`);
+
+  if (opts.generateOnly) {
+    console.log("generate-only: skipping cargo commands");
+    return 0;
+  }
+
+  const useRustup = rustupAvailable();
+  const offline = opts.offline ? ["--offline"] : [];
+  console.log(
+    useRustup
+      ? `running cargo via rustup toolchain ${opts.toolchain} (jobs=${opts.jobs})`
+      : "rustup not found; running plain cargo (generated rust-toolchain.toml applies)",
+  );
+  checkOrThrow(
+    "cargo generate-lockfile",
+    runCargo(opts, useRustup, ["generate-lockfile", ...offline], false),
+  );
+  verifyTree(opts, useRustup);
+  checkOrThrow(
+    "cargo test",
+    runCargo(opts, useRustup, ["test", "--locked", ...offline], false),
+  );
+  console.log("combined sample: PASS");
+  if (!opts.keep) {
+    rmSync(opts.workDir, { recursive: true, force: true });
+    console.log(`removed disposable work dir ${opts.workDir} (pass --keep to retain)`);
+  }
+  return 0;
+}
+
+if (import.meta.main) {
+  try {
+    process.exitCode = main();
+  } catch (err) {
+    console.error(`laravel-combined: ${err instanceof Error ? err.message : String(err)}`);
+    process.exitCode = 1;
+  }
+}
