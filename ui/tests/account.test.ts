@@ -119,7 +119,9 @@ describe('personal settings', () => {
 				displayName: '  Ada  ',
 				avatarOverride: 'not-a-portrait',
 				density: 'roomy',
-				motion: 'sometimes'
+				motion: 'sometimes',
+				skin: 'neon-glow',
+				skinMotionAllowed: 'yes'
 			},
 			'fallback-id'
 		);
@@ -129,7 +131,9 @@ describe('personal settings', () => {
 			displayName: 'Ada',
 			avatarOverride: null,
 			density: 'comfortable',
-			motion: 'system'
+			motion: 'system',
+			skin: 'professional',
+			skinMotionAllowed: false
 		});
 		expect(sanitizePersonalSettings(null, 'fallback-id').localId).toBe('fallback-id');
 		expect(sanitizePersonalSettings('junk', 'fallback-id').displayName).toBe('Local user');
@@ -174,13 +178,22 @@ describe('personal settings', () => {
 		);
 	});
 
-	it('applies density and motion as root attributes only', () => {
+	it('applies density, motion, and skin as root attributes only', () => {
 		const root = document.createElement('html');
-		applyPersonalSettings(
-			{ ...defaultPersonalSettings('local-x'), density: 'compact', motion: 'reduced' },
-			root
-		);
+		const settings = {
+			...defaultPersonalSettings('local-x'),
+			density: 'compact' as const,
+			motion: 'reduced' as const,
+			skin: 'winter-yuletide' as const,
+			skinMotionAllowed: true
+		};
+		applyPersonalSettings(settings, root);
 		expect(root.getAttribute('data-vael-density')).toBe('compact');
 		expect(root.getAttribute('data-vael-motion')).toBe('reduced');
+		expect(root.getAttribute('data-vael-skin')).toBe('winter-yuletide');
+		expect(root.getAttribute('data-vael-skin-motion')).toBe('allowed');
+		// Suppressed skins (high-contrast / forced colors) report professional.
+		applyPersonalSettings(settings, root, true);
+		expect(root.getAttribute('data-vael-skin')).toBe('professional');
 	});
 });

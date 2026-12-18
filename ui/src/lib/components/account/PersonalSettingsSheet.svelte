@@ -3,6 +3,8 @@
 	import ThemePicker from '#lib/components/workspace/ThemePicker.svelte';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { SKIN_OPTIONS, type SkinId } from '#lib/account/skins.js';
 	import {
 		DENSITY_OPTIONS,
 		MOTION_OPTIONS,
@@ -39,8 +41,8 @@
 		<Sheet.Header class="hairline-b shrink-0 px-4 py-3 pr-12">
 			<Sheet.Title>Personal settings</Sheet.Title>
 			<Sheet.Description>
-				Appearance, density, and motion for this local profile. Stored only in this browser; changes
-				apply at once and keep your editor and chat drafts untouched.
+				Appearance, skin, density, and motion for this local profile. Stored only in this browser;
+				changes apply at once and keep your editor and chat drafts untouched.
 			</Sheet.Description>
 		</Sheet.Header>
 
@@ -65,6 +67,52 @@
 				<ThemePicker value={themeValue} onChange={onThemeChange} />
 				<p class="text-xs text-muted-foreground">
 					Opens the searchable theme picker. System follows your device colour scheme.
+				</p>
+			</section>
+
+			<section aria-labelledby="personal-settings-skin" class="space-y-2">
+				<h3 id="personal-settings-skin" class="text-sm font-semibold">Skin</h3>
+				<p class="text-sm text-muted-foreground">
+					Decorative structure and art, independent of your colour theme above. Professional is the
+					default and shows no art.
+				</p>
+				<RadioGroup.Root
+					aria-labelledby="personal-settings-skin"
+					value={controller.settings.skin}
+					onValueChange={(value: string) => controller.setSkin(value as SkinId)}
+					class="gap-1"
+				>
+					{#each SKIN_OPTIONS as option (option.id)}
+						<div class="flex min-h-11 items-center gap-3">
+							<RadioGroup.Item
+								id="skin-{option.id}"
+								value={option.id}
+								aria-label={option.label}
+								class="size-5 shrink-0"
+							/>
+							<label for="skin-{option.id}" class="min-h-11 flex-1 content-center">
+								<span class="block text-sm">{option.label}</span>
+								<span class="block text-xs text-muted-foreground">{option.description}</span>
+							</label>
+						</div>
+					{/each}
+				</RadioGroup.Root>
+				<div class="flex min-h-11 items-center gap-3">
+					<Switch
+						id="skin-motion-allowed"
+						checked={controller.settings.skinMotionAllowed}
+						onCheckedChange={(checked: boolean) => controller.setSkinMotionAllowed(checked)}
+						aria-label="Allow skin motion"
+					/>
+					<label for="skin-motion-allowed" class="min-h-11 flex-1 content-center text-sm">
+						Allow skin motion
+					</label>
+				</div>
+				<p class="text-xs text-muted-foreground">
+					Off by default. Animated skin art (Winter Yuletide snow) also requires your Motion setting
+					not to be Reduced and your system setting to allow motion. Art is skipped on Save-Data and
+					slow connections, and skins turn off entirely in high-contrast themes and forced-colors
+					mode.
 				</p>
 			</section>
 

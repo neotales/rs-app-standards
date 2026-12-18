@@ -81,6 +81,27 @@ pnpm test       # vitest (unit, component, axe, zero-cyan)
   failure is shown in the open dialog while the change keeps applying for
   the tab. Every change is attribute-only on the root element, so editor
   and chat drafts, caret, focus, and scroll are preserved.
+- Opt-in skins (Personal settings → Skin, independent of the fourteen
+  colour themes): Professional (default, no art), Winter Yuletide (slow
+  snow drift plus a light strand), Halloween (bats, pumpkin cat), St
+  Patrick’s (rainbow, leprechaun, gold), Storybook (engraved corners,
+  sleeping dragon), and Pixel Chronicle (stepped brass frame, mage). Each
+  art skin reserves a 32px header frieze under the header bar and a 96px
+  vignette at the foot of the navigator (plus a small status-bar slot on
+  wide screens), so art never overlays or obstructs text; structure also
+  differs per skin (border styles on the header, navigator, editor, chat,
+  and status hooks). All ten original SVGs ship same-origin under
+  `static/skins/`; only the selected skin's two files are requested, and
+  only after first paint. Art is skipped entirely on Save-Data,
+  `prefers-reduced-data`, and 2g/slow-2g connections. High-contrast
+  themes and forced-colors mode suppress skins altogether (the effective
+  skin falls back to Professional). The only animation is Winter
+  Yuletide's slow snow drift, and it runs solely when the OS allows
+  motion (`prefers-reduced-motion: no-preference`), your Motion setting
+  is not Reduced, and the dedicated “Allow skin motion” switch (off by
+  default) is on — there is no flashing animation. Switching skin is
+  attribute-only, so editor/chat drafts, caret, focus, and scroll are
+  preserved, and the choice persists with the other personal settings.
 - Chat pane (header toggle): ~380px on wide screens, full-width on
   narrow ones, with New chat and close (focus returns to the toggle).
   Turns stream as same-origin SSE (`POST /api/chat/turns`) with secure
@@ -105,23 +126,27 @@ changing anything.
 
 ### Shell hooks (`data-vael-part`)
 
-Stable hooks on the app shell for later skins (presentational anchors
-only — no behaviour hangs off them):
+Stable hooks on the app shell for skins and other presentational styling
+(anchors only — no behaviour hangs off them; the effective skin is also
+reported as `data-vael-skin` on the shell and on `<html>`):
 
-| Hook                          | Region                                              |
-| ----------------------------- | --------------------------------------------------- |
-| `shell`                       | Root app shell                                      |
-| `app-header`                  | Header bar                                          |
-| `navigator`                   | Files/search navigator (one per rendered instance)  |
-| `editor`                      | Editor toolbar + editing surface                    |
-| `chat`                        | Chat pane                                           |
-| `status`                      | Status bar (caret line, save state)                 |
-| `status-alert`                | Storage/chat error alert (one per rendered alert)   |
-| `appearance-dialog`           | Appearance picker dialog                            |
-| `account-trigger`             | Top-right 44px account menu trigger (32px avatar)   |
-| `profile-dialog`              | Profile dialog (name and portrait)                  |
-| `personal-settings`           | Personal settings sheet (appearance/density/motion) |
-| `application-defaults-dialog` | Local application defaults preview dialog           |
+| Hook                          | Region                                                   |
+| ----------------------------- | -------------------------------------------------------- |
+| `shell`                       | Root app shell                                           |
+| `app-header`                  | Header bar                                               |
+| `navigator`                   | Files/search navigator (one per rendered instance)       |
+| `editor`                      | Editor toolbar + editing surface                         |
+| `chat`                        | Chat pane                                                |
+| `status`                      | Status bar (caret line, save state)                      |
+| `status-alert`                | Storage/chat error alert (one per rendered alert)        |
+| `appearance-dialog`           | Appearance picker dialog                                 |
+| `account-trigger`             | Top-right 44px account menu trigger (32px avatar)        |
+| `profile-dialog`              | Profile dialog (name and portrait)                       |
+| `personal-settings`           | Personal settings sheet (appearance/skin/density/motion) |
+| `application-defaults-dialog` | Local application defaults preview dialog                |
+| `skin-frieze`                 | Reserved header frieze art slot (selected skin only)     |
+| `skin-vignette`               | Navigator footer vignette slot (one per navigator)       |
+| `skin-footer-art`             | Status-bar skin art slot (wide screens only)             |
 
 ### Local avatar portraits
 

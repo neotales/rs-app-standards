@@ -59,7 +59,9 @@
 			<DropdownMenu.Item class="min-h-11 px-2.5" onSelect={() => (settingsOpen = true)}>
 				<Settings aria-hidden="true" />
 				<span>Personal settings</span>
-				<span class="ml-auto text-xs text-muted-foreground">Appearance · density · motion</span>
+				<span class="ml-auto text-xs text-muted-foreground">
+					Appearance · skin · density · motion
+				</span>
 			</DropdownMenu.Item>
 		</DropdownMenu.Group>
 		<DropdownMenu.Separator />

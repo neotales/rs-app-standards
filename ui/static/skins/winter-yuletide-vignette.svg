@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="96" viewBox="0 0 160 96">
+  <!-- draped string of Christmas lights -->
+  <path d="M2 6 C30 24 56 27 80 20 C104 27 130 24 158 8" fill="none" stroke="#3A2418" stroke-width="1.6" stroke-linecap="round"/>
+  <g stroke="#3A2418" stroke-width="1">
+    <rect x="15" y="12" width="5" height="3" fill="#3A2418"/><path d="M15 15 Q14 21 17.5 24 Q21 21 20 15 Z" fill="#E33B3B"/>
+    <rect x="35" y="18" width="5" height="3" fill="#3A2418"/><path d="M35 21 Q34 27 37.5 30 Q41 27 40 21 Z" fill="#F2A007"/>
+    <rect x="119" y="18" width="5" height="3" fill="#3A2418"/><path d="M119 21 Q118 27 121.5 30 Q125 27 124 21 Z" fill="#7C4DBE"/>
+    <rect x="139" y="12" width="5" height="3" fill="#3A2418"/><path d="M139 15 Q138 21 141.5 24 Q145 21 144 15 Z" fill="#EF476F"/>
+  </g>
+  <g fill="#FFF7E8"><circle cx="17" cy="17" r="1"/><circle cx="38" cy="23" r="1"/><circle cx="80" cy="24" r="1"/><circle cx="102" cy="26" r="1"/><circle cx="142" cy="17" r="1"/></g>
+  <!-- snowflakes -->
+  <g stroke="#8E7CC0" stroke-width="1.3" stroke-linecap="round">
+    <path d="M24 34 V44 M19 37 L29 42 M29 37 L19 42"/>
+    <path d="M136 36 V45 M132 38.5 L140 42.5 M140 38.5 L132 42.5"/>
+    <path d="M106 44 V51 M103 46 L109 49.5 M109 46 L103 49.5"/>
+  </g>
+  <!-- ground -->
+  <path d="M0 83 Q32 74 64 80 T160 78 V96 H0 Z" fill="#FFFBF0" stroke="#3A2418" stroke-width="1.4"/>
+  <ellipse cx="56" cy="85" rx="35" ry="6" fill="#E7E0F2"/>
+  <ellipse cx="124" cy="86" rx="28" ry="5" fill="#E7E0F2"/>
+  <!-- small pine, right -->
+  <rect x="135" y="76" width="6" height="9" fill="#6B4423" stroke="#3A2418"/>
+  <path d="M138 42 L151 61 H125 Z" fill="#205E36" stroke="#3A2418" stroke-width="1.3" stroke-linejoin="round"/>
+  <path d="M138 54 L154 74 H122 Z" fill="#2E7D46" stroke="#3A2418" stroke-width="1.3" stroke-linejoin="round"/>
+  <path d="M138 66 L156 85 H120 Z" fill="#205E36" stroke="#3A2418" stroke-width="1.3" stroke-linejoin="round"/>
+  <g fill="#FFFBF0"><circle cx="132" cy="60" r="1.6"/><circle cx="144" cy="70" r="1.6"/><circle cx="130" cy="78" r="1.6"/></g>
+  <g fill="#D7263D" stroke="#3A2418" stroke-width=".8"><circle cx="140" cy="64" r="2"/><circle cx="148" cy="76" r="2"/><circle cx="128" cy="72" r="2"/></g>
+  <!-- snowman stick arms (behind body) -->
+  <g stroke="#6B4423" stroke-width="2.6" stroke-linecap="round" fill="none">
+    <path d="M43 46 L25 35 M25 35 L20 33 M25 35 L24 29"/>
+    <path d="M69 45 L96 38"/>
+  </g>
+  <!-- snowman body -->
+  <g stroke="#33241C" stroke-width="1.4">
+    <circle cx="56" cy="68" r="21" fill="#FFFFFF"/>
+    <circle cx="56" cy="44" r="15.5" fill="#FFFFFF"/>
+    <circle cx="56" cy="25" r="11.5" fill="#FFFFFF"/>
+  </g>
+  <path d="M67 55 Q75 68 67 85 Q61 71 64 60 Z" fill="#DDD6F0"/>
+  <path d="M65 36 Q70 44 65 58 Q61 47 63 39 Z" fill="#DDD6F0"/>
+  <!-- cap -->
+  <path d="M45 21 Q46 9 56 8 Q66 9 67 21 Q56 17 45 21 Z" fill="#205E36" stroke="#33241C" stroke-width="1.3" stroke-linejoin="round"/>
+  <circle cx="56" cy="8" r="4" fill="#FFF3D6" stroke="#33241C" stroke-width="1.2"/>
+  <path d="M44 20 Q56 16 68 20 L68 24 Q56 20 44 24 Z" fill="#FFF3D6" stroke="#33241C" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- face -->
+  <circle cx="51" cy="25" r="1.5" fill="#33241C"/><circle cx="61" cy="25" r="1.5" fill="#33241C"/>
+  <path d="M56 26 L66 29 L56 32 Z" fill="#F07D1A" stroke="#33241C" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M50 31 Q56 36 62 31" fill="none" stroke="#33241C" stroke-width="1.3" stroke-linecap="round"/>
+  <ellipse cx="47" cy="30" rx="2.6" ry="1.6" fill="#F4A9A0"/><ellipse cx="64" cy="30" rx="2.2" ry="1.4" fill="#F4A9A0"/>
+  <!-- scarf -->
+  <path d="M63 38 L76 51 L72 67 L64 54 Z" fill="#D8342E" stroke="#33241C" stroke-width="1.3" stroke-linejoin="round"/>
+  <path d="M66 47 L74 55 M64 58 L71 64" stroke="#F2A007" stroke-width="2.4"/>
+  <path d="M43 33 Q56 39 69 33 L69 41 Q56 46 43 41 Z" fill="#D8342E" stroke="#33241C" stroke-width="1.3" stroke-linejoin="round"/>
+  <path d="M45 37 Q56 41 67 37" fill="none" stroke="#FFD23F" stroke-width="2"/>
+  <circle cx="56" cy="47" r="2" fill="#33241C"/><circle cx="56" cy="55" r="2" fill="#33241C"/>
+  <!-- cardinal perched on right arm -->
+  <path d="M90 34 L82 46 L88 47 L95 37 Z" fill="#B81F36" stroke="#5C1220" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="M88 37 Q83 26 91 19 Q97 12 103 19 Q108 27 101 37 Q94 42 88 37 Z" fill="#E0233C" stroke="#5C1220" stroke-width="1.3" stroke-linejoin="round"/>
+  <path d="M94 15 L97 6 L101 14 Z" fill="#E0233C" stroke="#5C1220" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="M90 26 Q98 23 101 31 Q93 35 89 30 Z" fill="#A4133C"/>
+  <ellipse cx="100" cy="23" rx="3.2" ry="2.8" fill="#241A1A"/>
+  <path d="M103 21 L110 24 L103 27 Z" fill="#F26D3D" stroke="#5C1220" stroke-width=".9" stroke-linejoin="round"/>
+  <circle cx="100" cy="22.5" r="1" fill="#FFF3D6"/>
+  <path d="M92 39 L92 41 M97 39 L97 40" stroke="#5C1220" stroke-width="1.3" stroke-linecap="round"/>
+</svg>

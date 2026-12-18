@@ -13,12 +13,13 @@
  * the in-memory setting applied for the current tab while surfacing an
  * error in the dialog that made the change.
  *
- * Applying settings only sets `data-vael-density` / `data-vael-motion`
- * attributes on the root element, so editor focus, selection, scroll,
+ * Applying settings only sets `data-vael-density` / `data-vael-motion` /
+ * `data-vael-skin` attributes on the root element, so editor focus, selection, scroll,
  * caret, and drafts are untouched — changing a setting never remounts
  * the editor or chat.
  */
 import { isAvatarId } from './avatars.js';
+import { isSkinId, type SkinId } from './skins.js';
 
 /** Row spacing preference. Compact never shrinks coarse-pointer targets. */
 export type DensityPreference = 'comfortable' | 'compact';
@@ -42,6 +43,10 @@ export interface PersonalSettings {
 	avatarOverride: string | null;
 	density: DensityPreference;
 	motion: MotionPreference;
+	/** Decorative skin, independent of the colour theme. Default professional. */
+	skin: SkinId;
+	/** Whether animated skin art may move (still gated by motion + OS). */
+	skinMotionAllowed: boolean;
 }
 
 /** Storage key for the personal settings object. */
@@ -75,7 +80,9 @@ export const MOTION_OPTIONS: ReadonlyArray<{ value: MotionPreference; label: str
 export const LOCAL_SAMPLE_DEFAULTS = {
 	displayName: DEFAULT_DISPLAY_NAME,
 	density: 'comfortable' as DensityPreference,
-	motion: 'system' as MotionPreference
+	motion: 'system' as MotionPreference,
+	skin: 'professional' as SkinId,
+	skinMotionAllowed: false
 };
 
 /** Message shown when personal settings cannot be read or saved. */
@@ -135,7 +142,9 @@ export function sanitizePersonalSettings(
 		motion:
 			record.motion === 'system' || record.motion === 'reduced' || record.motion === 'allowed'
 				? record.motion
-				: LOCAL_SAMPLE_DEFAULTS.motion
+				: LOCAL_SAMPLE_DEFAULTS.motion,
+		skin: isSkinId(record.skin) ? record.skin : LOCAL_SAMPLE_DEFAULTS.skin,
+		skinMotionAllowed: record.skinMotionAllowed === true
 	};
 }
 
@@ -147,7 +156,9 @@ export function defaultPersonalSettings(localId: string = createLocalId()): Pers
 		displayName: DEFAULT_DISPLAY_NAME,
 		avatarOverride: null,
 		density: LOCAL_SAMPLE_DEFAULTS.density,
-		motion: LOCAL_SAMPLE_DEFAULTS.motion
+		motion: LOCAL_SAMPLE_DEFAULTS.motion,
+		skin: LOCAL_SAMPLE_DEFAULTS.skin,
+		skinMotionAllowed: LOCAL_SAMPLE_DEFAULTS.skinMotionAllowed
 	};
 }
 
@@ -201,10 +212,18 @@ export function loadPersonalSettings(): LoadPersonalSettingsResult {
 }
 
 /**
- * Apply settings to a root element by setting the density / motion data
- * attributes the stylesheet keys on. Attribute-only: nothing remounts.
+ * Apply settings to a root element by setting the density / motion /
+ * skin data attributes the stylesheet keys on. Attribute-only: nothing
+ * remounts. `suppressSkin` (high-contrast theme or forced colors)
+ * reports `professional` as the skin, whatever the stored preference.
  */
-export function applyPersonalSettings(settings: PersonalSettings, root: HTMLElement): void {
+export function applyPersonalSettings(
+	settings: PersonalSettings,
+	root: HTMLElement,
+	suppressSkin = false
+): void {
 	root.setAttribute('data-vael-density', settings.density);
 	root.setAttribute('data-vael-motion', settings.motion);
+	root.setAttribute('data-vael-skin', suppressSkin ? 'professional' : settings.skin);
+	root.setAttribute('data-vael-skin-motion', settings.skinMotionAllowed ? 'allowed' : 'off');
 }
