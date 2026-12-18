@@ -38,11 +38,11 @@ matrix below — no site CSS is copied.
 | `high-contrast-dark` | dark | Contrast (0) | High-contrast dark (`2px` borders) |
 | `high-contrast-light` | light | Contrast (1) | High-contrast light (`2px` borders) |
 | `winter-yuletide` | dark | Expressive (0) | Christmas lodge: fir-black surfaces, cranberry accent, brass text/borders |
-| `halloween` | dark | Expressive (1) | Violet-black surfaces, pumpkin accent, lantern-amber text |
+| `halloween` | dark | Expressive (1) | Charcoal and ink-black surfaces, low-contrast graphite dividers, smoky violet strong borders, pumpkin-orange accent, lantern-amber text |
 | `st-patricks` | light | Expressive (2) | Oat-cream surfaces, deep moss accent, gilt focus ring |
 | `spring-easter` | light | Expressive (3) | Cream surfaces, blossom-pink accent, plum ink |
-| `storybook` | dark | Expressive (4) | Lapis surfaces, oxblood accent, gold text/borders, vellum ink |
-| `fantasy-christmas` | dark | Expressive (6) | Dark-plum guildhall, antique-gold filigree rules, ruby bookmark active states; separate from classic Christmas |
+| `storybook` | light | Expressive (4) | Warm ivory canvas, cream paper surfaces, dark ink-green text/borders, oxblood accent/bookmark, dark gilt chart accent |
+| `fantasy-christmas` | dark | Expressive (6) | Deep spruce and dark walnut surfaces, parchment-ivory ink, cranberry accent, antique-brass text/borders; separate from classic Christmas |
 | `pixel-chronicle` | dark | Expressive (5) | Plum-indigo surfaces, hot-gold accent, apricot text |
 
 `system` is a **preference, not a theme ID**. It is never a built-in ID, never a
@@ -128,10 +128,12 @@ elevated, with sunken stepped the other way; all four steps distinct in every
 non-high-contrast palette), crisp small radii, flat 1px hairlines (`2px` in
 high-contrast themes), and a per-family primary accent (amethyst in the classic
 pair, jade/gold in the VaelJS themes, cobalt in the bright pair, silver/slate in
-the muted pairs) under the constant house-purple badge token. The six
+the muted pairs) under the constant house-purple badge token. The seven
 Expressive themes carry bespoke palettes of their own (fir/cranberry/brass,
-violet-black/pumpkin, oat/moss/gilt, cream/blossom, lapis/oxblood/gold, and
-plum/hot-gold) under exactly the same validation matrix — no shared or lazy
+charcoal/ink with smoky violet and pumpkin orange, oat/moss/gilt,
+cream/blossom, warm ivory/cream paper with ink green and oxblood,
+plum/hot-gold, and deep spruce/walnut with cranberry and antique brass)
+under exactly the same validation matrix — no shared or lazy
 palette substitutes.
 
 ## Validation matrix

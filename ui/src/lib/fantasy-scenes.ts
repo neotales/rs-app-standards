@@ -13,8 +13,10 @@
  * quality to fund the trim inside the same budget. Payload: the four
  * scenes are 13,130 raw bytes and 13,222 bytes as the sum of per-file
  * `gzipSync` sizes; with the evergreen-lights/snow-cap/snow-lip trim
- * (1,530 gzip bytes) the honest aggregate is 14,752 gzip bytes, inside
- * the 15 KiB Layer 2 budget (asserted in tests/theme-art.test.ts).
+ * (1,530 gzip bytes) and the embedded CSS snow data URI measured
+ * dynamically from the Layer 1 sheet (224 gzip bytes) the honest
+ * aggregate is 14,976 gzip bytes, inside the 15 KiB Layer 2 budget
+ * (asserted in tests/theme-art.test.ts).
  */
 
 /** One fantasy scene file (same-origin static WebP). */

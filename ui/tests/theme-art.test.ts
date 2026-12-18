@@ -285,9 +285,21 @@ describe('whole-theme scene catalogue', () => {
 			}
 			trimGzipTotal += gzipSync(readFileSync(file)).length;
 		}
+		// Embedded artwork counts too: every SVG data URI actually
+		// present in the fantasy Layer 1 sheet (the CSS panel-top snow)
+		// is measured with the same gzipSync convention, extracted
+		// dynamically from the stylesheet — no hardcoded allowance.
+		const fantasyCss = readFileSync(
+			join(process.cwd(), 'src/lib/themes/fantasy-christmas.css'),
+			'utf8'
+		);
+		let embeddedGzipTotal = 0;
+		for (const match of fantasyCss.matchAll(/url\("data:image\/svg\+xml,([^"]+)"\)/g)) {
+			embeddedGzipTotal += gzipSync(Buffer.from(match[1])).length;
+		}
 		expect(
-			gzipTotal + trimGzipTotal,
-			`fantasy aggregate (scenes ${gzipTotal} + trim ${trimGzipTotal}) bytes gzip`
+			gzipTotal + trimGzipTotal + embeddedGzipTotal,
+			`fantasy aggregate (scenes ${gzipTotal} + trim ${trimGzipTotal} + embedded CSS artwork ${embeddedGzipTotal}) bytes gzip`
 		).toBeLessThanOrEqual(LAYER2_BUDGET_GZIP_BYTES);
 		// Fantasy trim assets are never shared with a classic trim theme.
 		const classicSrcs = TRIM_THEMES.flatMap(([id]) =>

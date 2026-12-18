@@ -267,7 +267,7 @@ every build instead of 404ing.
   editor (`christmas-paper-follow`, in
   `src/lib/editor/follow-palettes.json`; an explicit editor palette
   still overrides it) — now in a single top row over the lights strip.
-  Fantasy Christmas (`fantasy-christmas`) is a separate opt-in expressive theme — deep spruce and dark walnut surfaces with Cinzel Decorative display type, restrained antique brass, and cranberry active states — carrying four small transparent narrative WebPs (goblin snowblower duel, orc Santa gift parade, blizzard caster, healer cookie break; 13,130 bytes total) in single bounded slots, plus its own evergreen-lights strip, logo snow cap, and panel-top snow lip in the shared trim slots (scenes + trim 14,752 gzip bytes, inside the same Layer 2 budget). It shares no art with classic Christmas, whose stored preference and trim kit are untouched. Easter and Pixel Chronicle keep their panorama/companion
+  Fantasy Christmas (`fantasy-christmas`) is a separate opt-in expressive theme — deep spruce and dark walnut surfaces with Cinzel Decorative display type, restrained antique brass, and cranberry active states — carrying four small transparent narrative WebPs (goblin snowblower duel, orc Santa gift parade, blizzard caster, healer cookie break; 13,130 bytes total) in single bounded slots, plus its own evergreen-lights strip, logo snow cap, and panel-top snow lip in the shared trim slots (scenes + trim + embedded CSS snow 14,976 gzip bytes, inside the same Layer 2 budget). It shares no art with classic Christmas, whose stored preference and trim kit are untouched. Easter and Pixel Chronicle keep their panorama/companion
   scene art and Layer 1 structure in the shared shell slots (masthead
   backdrop scrimmed for legibility, companion at the navigator rail
   foot, Appearance previews); Storybook instead shows its hearth
@@ -276,7 +276,7 @@ every build instead of 404ing.
   bookmark, and no panorama banner. Identity lives in the controls, not the
   artwork: each theme's file marker has its own silhouette (ribbon
   notch, pointed arch, pill, egg, bookmark, block cursor) echoed at the
-  editor toolbar joint and on the current route, so the six stay
+  editor toolbar joint and on the current route, so the seven stay
   distinguishable with the art covered or gated off. Only the selected
   theme's art files are ever requested; all art is skipped entirely on
   Save-Data, `prefers-reduced-data`, and 2g/slow-2g connections, while
@@ -362,56 +362,36 @@ every build instead of 404ing.
   failure is shown in the open dialog while the change keeps applying for
   the tab. Every change is attribute-only on the root element, so editor
   and chat drafts, caret, focus, and scroll are preserved.
-- Expressive whole themes (the picker's Expressive group; one choice
-  owns colour, structure, and artwork together — there is no independent
-  skin pairing any more): Christmas (`winter-yuletide`), Halloween,
-  St Patrick's, Easter (`spring-easter`), Storybook, and Pixel Chronicle,
-  alongside the fourteen ordinary themes and `system` (plain full-bleed
-  shell, no art). Christmas is fully realised first: a dedicated
-  ~155px masthead row with the full winter panorama (sleigh team, tree,
-  village, snowman) contained between a chained, snow-capped hanging sign
-  in local Berkshire Swash (OFL, see `static/fonts/OFL-BerkshireSwash.txt`)
-  and the theme/account controls, a separate full-width stitched
-  cranberry ribbon row below with a paper tab for the current route,
-  thick wooden-framed fir panels (300px navigator rail) with holly sprigs
-  at the joints, the fireplace companion at the foot of the rail, a
-  parchment current-file tab on the editor toolbar, a woven status strip
-  (the concise local-mode label lives there, out of the artwork), fir/brass
-  portals, near-proof editor type size via `--vael-editor-font-size`, and
-  — under Follow — a candlelit paper editor in both engines
-  (`christmas-paper-follow`, in `src/lib/editor/follow-palettes.json`; an
-  explicit editor palette still overrides it). The other five expressive themes carry their bespoke
-  palettes, scene/companion art, and Layer 1 structure in the shared
-  shell slots today; richer per-world layouts (side gate, valley path,
-  orchard contents, book spine, right-hand files with bottom dock) are
-  planned follow-ups on the same slots, not separate selectors. Structure
-  is keyed read-only on `html[data-vael-theme='<id>']` in `src/app.css`
-  (Layer 1, colours only from the shared `--vael-*` tokens), and art is
-  derived solely from that ID (`src/lib/theme-scenes.ts`): the masthead
-  backdrop panorama behind the sign and controls (scrimmed for legibility),
-  the companion close-up flush to the foot of the navigator rail
-  (collapsing on short viewports before it displaces file rows; the editor
-  stays opaque and full height), and on the Appearance view the panorama
-  and companion beside the preview label. Identity lives in the controls,
-  not the artwork: each theme's file marker has its own silhouette (ribbon
-  notch, pointed arch, pill, egg, bookmark, block cursor) echoed at the
-  editor toolbar joint and on the current route, so the six stay
-  distinguishable with the art covered or gated off. No text sits on any
-  illustration except behind the masthead scrim, and no art animates.
-  Only the selected theme's two files are ever requested; art is skipped
-  entirely on Save-Data, `prefers-reduced-data`, and 2g/slow-2g
-  connections, while structure and colours stay. Forced colors suppress
-  the art and expressive structure (plain layout restored) without
-  forgetting the stored theme; high-contrast themes are
-  separate choices in the same picker and never carry expressive art.
-  Switching themes preserves editor and chat drafts, caret, selection,
-  and scroll. Budgets are enforced in `tests/theme-art.test.ts` and pass:
-  Layer 2 art (scene + close-up, gzip) measures Christmas 15,192 bytes,
-  Halloween 11,681 bytes, St Patrick’s 12,147 bytes, Easter
-  12,660 bytes, Storybook 4,546 bytes (hearth spot only, no panorama),
-  and Pixel Chronicle 14,083 bytes
-  against the 15 KiB per-theme limit; each theme's Layer 1 CSS block is
-  within the 6 KiB gzip limit (Christmas, the richest, is 3,932 bytes).
+- Expressive whole themes, in brief (the detailed description is the
+  earlier Expressive bullet above): seven themes in the picker's
+  Expressive group — Christmas (`winter-yuletide`), Halloween,
+  St Patrick's, Easter (`spring-easter`), Storybook, Pixel Chronicle,
+  and Fantasy Christmas — alongside the fifteen non-expressive themes
+  and `system`. Christmas, Halloween, St Patrick's, and Fantasy
+  Christmas carry localized trim spots instead of a panorama
+  (`src/lib/holiday-trim.ts` and `src/lib/fantasy-scenes.ts`); Easter
+  and Pixel Chronicle keep panorama/companion scene art; Storybook
+  shows one localized chapter spot (its hearth close-up, no
+  panorama). Each expressive theme's Layer 1 structure lives in its
+  own selected-only stylesheet (`src/lib/themes/<id>.css`, loaded only
+  when that theme is selected via `src/lib/theme-structure.ts`; the
+  base bundle carries none of it), keyed on
+  `html[data-vael-theme='<id>']` over the shared `--vael-*` tokens.
+  Only the selected theme's art files are requested, and all art
+  (including embedded CSS artwork) is skipped on Save-Data,
+  `prefers-reduced-data`, 2g/slow-2g connections, forced colors, and
+  when the Global settings artwork switch is off, while structure and
+  colours stay; forced colors also suppress the expressive structure
+  without forgetting the stored theme. Switching themes preserves
+  editor and chat drafts, caret, selection, and scroll. Budgets are
+  enforced in `tests/theme-art.test.ts` and pass: Layer 2 art
+  aggregates (gzip) measure Christmas trim 6,870 bytes, Halloween
+  trim 3,812 bytes, St Patrick's trim 3,427 bytes, Easter
+  scene+close-up 12,660 bytes, Storybook hearth spot 4,546 bytes,
+  Pixel Chronicle scene+close-up 14,083 bytes, and Fantasy Christmas
+  scenes+trim+embedded CSS snow 14,976 bytes, against the 15 KiB
+  per-theme limit; each theme's selected-only Layer 1 CSS is within
+  the 6 KiB gzip limit (Christmas, the richest, is 5,250 bytes).
 - Logs view (`/logs`): in the server build, the full-height log dock
   tails the local server's opt-in application log
   stream when the server enables it (`APP_STANDARDS_OBS_ENABLED=1`, see
