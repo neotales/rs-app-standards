@@ -694,6 +694,12 @@ fn picker_and_prepaint_generation_are_deterministic_and_complete() {
     assert!(prepaint.contains(LEGACY_THEME_PREFERENCE_STORAGE_KEY));
     assert!(prepaint.contains(PERSONAL_SETTINGS_STORAGE_KEY));
     assert!(prepaint.contains("skinThemes"));
+    // Stored values are untrusted: membership must be own-property only,
+    // never an inherited Object.prototype lookup (`toString`, `__proto__`).
+    assert!(prepaint.contains("Object.prototype.hasOwnProperty.call"));
+    assert!(!prepaint.contains("&& modes["));
+    assert!(!prepaint.contains("|| modes["));
+    assert!(!prepaint.contains("skinThemes[legacySkin] &&"));
     assert!(prepaint.contains("indexOf('high-contrast-')"));
     assert!(prepaint.contains(&format!(
         "localStorage.setItem('{THEME_PREFERENCE_STORAGE_KEY}', preference)"
