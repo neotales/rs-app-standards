@@ -44,9 +44,9 @@ const ART_THEMES = [
 ] as const;
 
 /** Panorama-scene themes; the classic holidays use localized trim spots. */
-const SCENE_THEMES = ART_THEMES.filter(([id]) =>
-	['spring-easter', 'storybook', 'pixel-chronicle'].includes(id)
-);
+const SCENE_THEMES = ART_THEMES.filter(([id]) => ['spring-easter', 'pixel-chronicle'].includes(id));
+/** Spot-only art themes: one localized close-up, never a panorama. */
+const SPOT_THEMES = ART_THEMES.filter(([id]) => id === 'storybook');
 /** Classic holiday trim themes (no panorama, backdrop, or rail art). */
 const TRIM_THEMES = ART_THEMES.filter(([id]) =>
 	['winter-yuletide', 'halloween', 'st-patricks'].includes(id)
@@ -63,12 +63,25 @@ describe('whole-theme scene catalogue', () => {
 			(option) => option.value
 		);
 		expect(pickerExpressive).toEqual(ART_THEMES.map(([id]) => id));
-		expect(THEME_SCENES.map((scene) => scene.themeId)).toEqual(SCENE_THEMES.map(([id]) => id));
+		expect(THEME_SCENES.map((scene) => scene.themeId)).toEqual([
+			'spring-easter',
+			'storybook',
+			'pixel-chronicle'
+		]);
 		for (const [id, label] of ART_THEMES) {
 			expect(themeOption(id).label, id).toBe(label);
 		}
 		for (const [id] of SCENE_THEMES) {
 			expect(themeScene(id)?.themeId, id).toBe(id);
+			expect(themeScene(id)?.sceneSrc, id).toBeTruthy();
+			expect(themeScene(id)?.hearthSrc, id).toBeTruthy();
+			expect(isHolidayTrimTheme(id), id).toBe(false);
+		}
+		for (const [id] of SPOT_THEMES) {
+			expect(themeScene(id)?.themeId, id).toBe(id);
+			// Spot-only: no panorama is ever emitted for this theme.
+			expect(themeScene(id)?.sceneSrc, id).toBeUndefined();
+			expect(themeScene(id)?.hearthSrc, id).toBeTruthy();
 			expect(isHolidayTrimTheme(id), id).toBe(false);
 		}
 		for (const [id] of TRIM_THEMES) {
@@ -123,6 +136,24 @@ describe('whole-theme scene catalogue', () => {
 		}
 	});
 
+	it('ships the storybook spot as one localized close-up, with no panorama file', () => {
+		for (const [id] of SPOT_THEMES) {
+			const scene = themeScene(id);
+			const file = join(process.cwd(), 'static', scene?.hearthSrc as string);
+			expect(existsSync(file), scene?.hearthSrc).toBe(true);
+			const svg = readFileSync(file, 'utf8');
+			expect(svg, scene?.hearthSrc).toContain('viewBox="0 0 400 360"');
+			expect(svg, scene?.hearthSrc).not.toMatch(
+				/<script|<foreignObject|<image|<use\b|<text[\s>]|<animate\b|<set\b|@keyframes|animation:/i
+			);
+			// The retired banner ships nowhere: nothing can fetch it.
+			expect(
+				existsSync(join(process.cwd(), 'static', `/skins/${id}-scene.svg`)),
+				`${id} panorama file`
+			).toBe(false);
+		}
+	});
+
 	it('keeps every expressive theme within the Layer 2 art budget (15 KiB gzip)', () => {
 		// The limit is the vael-themes v2 budget, not a number fitted to
 		// the shipped files: if a pair exceeds it, this test fails and
@@ -137,6 +168,15 @@ describe('whole-theme scene catalogue', () => {
 				gzipSync(readFileSync(join(process.cwd(), 'static', scene?.hearthSrc as string))).length;
 			if (total > LAYER2_BUDGET_GZIP_BYTES) {
 				violations.push(`${id}: ${total} bytes gzip`);
+			}
+		}
+		for (const [id] of SPOT_THEMES) {
+			const scene = themeScene(id);
+			const total = gzipSync(
+				readFileSync(join(process.cwd(), 'static', scene?.hearthSrc as string))
+			).length;
+			if (total > LAYER2_BUDGET_GZIP_BYTES) {
+				violations.push(`${id} spot: ${total} bytes gzip`);
 			}
 		}
 		for (const [id] of TRIM_THEMES) {
@@ -209,6 +249,38 @@ describe('whole-theme scene catalogue', () => {
 		);
 		// No classic-Christmas or trim asset is reused by fantasy scenes.
 		expect(FANTASY_SCENES.every((scene) => !scene.src.includes('skins-trim'))).toBe(true);
+		// The theme's own lights/snow trim is inside the same honest
+		// aggregate: scenes + trim together stay within the budget.
+		let trimGzipTotal = 0;
+		for (const spot of Object.values(HOLIDAY_TRIM['fantasy-christmas'] ?? {})) {
+			if (!spot) continue;
+			const file = join(process.cwd(), 'static', spot.src);
+			expect(existsSync(file), spot.src).toBe(true);
+			expect(spot.src).toContain('/skins-trim/fantasy-christmas/');
+			const svg = readFileSync(file, 'utf8');
+			expect(svg, spot.src).not.toMatch(
+				/<script|<foreignObject|<image|<use\b|<text[\s>]|<animate\b|<set\b|@keyframes|animation:/i
+			);
+			expect(svg.match(/https?:\/\/[^\s"']+/g), spot.src).toEqual(['http://www.w3.org/2000/svg']);
+			for (const match of svg.matchAll(/#[0-9a-fA-F]{6}\b/g)) {
+				const { hue, saturation } = hueOfHex(match[0]);
+				expect(hue >= 165 && hue <= 205 && saturation >= 0.15, `${spot.src} ${match[0]}`).toBe(
+					false
+				);
+			}
+			trimGzipTotal += gzipSync(readFileSync(file)).length;
+		}
+		expect(
+			gzipTotal + trimGzipTotal,
+			`fantasy aggregate (scenes ${gzipTotal} + trim ${trimGzipTotal}) bytes gzip`
+		).toBeLessThanOrEqual(LAYER2_BUDGET_GZIP_BYTES);
+		// Fantasy trim assets are never shared with a classic trim theme.
+		const classicSrcs = TRIM_THEMES.flatMap(([id]) =>
+			Object.values(HOLIDAY_TRIM[id] ?? {}).map((spot) => spot?.src)
+		);
+		for (const spot of Object.values(HOLIDAY_TRIM['fantasy-christmas'] ?? {})) {
+			expect(classicSrcs, spot?.src).not.toContain(spot?.src);
+		}
 	});
 
 	it('keeps every expressive theme within the Layer 1 structure budget (6 KiB gzip)', () => {

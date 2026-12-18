@@ -2,11 +2,14 @@
  * Expressive whole-theme scenes: presentation art derived solely from the
  * shared theme ID.
  *
- * Three expressive themes (Easter, Storybook, Pixel Chronicle) ship one
- * panorama scene (1440x420) and one companion close-up (400x360) as
- * same-origin static SVGs under `/skins/`. The classic holiday themes
- * (Christmas, Halloween, St Patrick's) carry no panorama: they use the
- * localized trim catalogue in `holiday-trim.ts` instead.
+ * Two expressive themes (Easter, Pixel Chronicle) ship one panorama
+ * scene (1440x420) and one companion close-up (400x360) as same-origin
+ * static SVGs under `/skins/`. Storybook ships only the companion
+ * close-up, shown as a single localized chapter spot (a `sceneSrc`-less
+ * entry): it never renders a panorama backdrop, banner, or navigator
+ * rail. The classic holiday themes (Christmas, Halloween, St Patrick's)
+ * and Fantasy Christmas carry no panorama: they use the localized trim
+ * catalogue in `holiday-trim.ts` instead.
  * Ordinary themes and the `system` preference have no scene and never
  * request art. There is no second, independent selection: the scene shown
  * is a pure function of the one whole-theme preference, so structure
@@ -27,8 +30,12 @@ import { THEME_OPTIONS } from './theme.js';
 export interface ThemeScene {
 	/** Shared theme ID (also the retired v1 skin ID, kept as a stable file name). */
 	themeId: string;
-	/** Panorama scene URL (1440x420, except Christmas at 3600x420). */
-	sceneSrc: string;
+	/**
+	 * Panorama scene URL (1440x420, except Christmas at 3600x420).
+	 * Absent for spot-only themes (Storybook): no backdrop, banner, or
+	 * rail is ever emitted for them.
+	 */
+	sceneSrc?: string;
 	/** Intrinsic panorama width in px (height is always 420). */
 	sceneWidth?: number;
 	/** Companion close-up URL (400x360). */
@@ -49,8 +56,8 @@ export const THEME_SCENES: readonly ThemeScene[] = [
 		hearthSrc: '/skins/spring-easter-hearth.svg'
 	},
 	{
+		// Spot-only: the hearth close-up as one localized chapter spot.
 		themeId: 'storybook',
-		sceneSrc: '/skins/storybook-scene.svg',
 		hearthSrc: '/skins/storybook-hearth.svg'
 	},
 	{

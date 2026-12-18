@@ -5,11 +5,16 @@
  * theme under the same art gates as every other theme
  * (`shouldLoadThemeArt` — forced colors, Save-Data, reduced-data, and
  * 2g-class connections request nothing). No animation, no overlay, and
- * no classic-Christmas art: this catalogue is independent of
- * `holiday-trim.ts` and of the portrait pack. Aggregate payload is the
- * four small files: 15,216 raw bytes and 15,308 bytes as the sum of
- * per-file Node `gzipSync` sizes, both inside the 15 KiB Layer 2 budget
- * (asserted in tests/theme-art.test.ts).
+ * no classic-Christmas art: this catalogue is independent of the
+ * portrait pack and shares no asset with classic Christmas (the
+ * theme's own lights/snow trim in `holiday-trim.ts` is accounted
+ * separately below). Files are 120px Box-filter downscales of the
+ * uncropped masters, encoded lossy WebP quality 60 with reduced alpha
+ * quality to fund the trim inside the same budget. Payload: the four
+ * scenes are 13,130 raw bytes and 13,222 bytes as the sum of per-file
+ * `gzipSync` sizes; with the evergreen-lights/snow-cap/snow-lip trim
+ * (1,530 gzip bytes) the honest aggregate is 14,752 gzip bytes, inside
+ * the 15 KiB Layer 2 budget (asserted in tests/theme-art.test.ts).
  */
 
 /** One fantasy scene file (same-origin static WebP). */

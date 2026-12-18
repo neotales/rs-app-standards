@@ -1,13 +1,14 @@
 /* Layer 1 structure for the storybook whole theme. Loaded only when this
    theme is selected (see theme-structure.ts); colours come from the
    inline Layer 0 sheet. Scoped to html[data-vael-theme='storybook']. */
-/* ==== theme: storybook ==== */
 /*
- * Storybook: an open folio. Bookmark tabs project from the top edge,
- * the left frontispiece carries identity, the dragon banner, the
- * picker/account, and the file contents; the right leaf is the
- * illuminated work panel with a gilt spine and page edges.
- * Cinzel Decorative titles; lapis, oxblood, gilt.
+ * Storybook: a fine-press illustrated story collection. Warm ivory
+ * canvas and cream paper surfaces below quiet single rules; a literary
+ * serif wordmark with one etched rule; bookmark tabs along the top
+ * with a small oxblood marker for the current chapter; and the single
+ * localized chapter spot (the hearth illustration on a paper plate in
+ * the front column) instead of a panoramic banner. No spine, page
+ * edges, hatch, or decorative borders on every panel.
  */
 :root[data-vael-theme='storybook'] {
 	--vael-editor-font-size: 15px;
@@ -20,20 +21,9 @@ html[data-vael-theme='storybook'] [data-vael-part='shell'] {
 		'bookmarks bookmarks'
 		'front main'
 		'front status';
-	gap: 0 14px;
-	padding: 10px;
+	gap: 0 18px;
+	padding: 18px;
 	background-color: var(--vael-bg-canvas);
-	background-image:
-		repeating-linear-gradient(
-			45deg,
-			color-mix(in srgb, var(--vael-border-strong) 18%, transparent) 0 1px,
-			transparent 1px 36px
-		),
-		repeating-linear-gradient(
-			-45deg,
-			color-mix(in srgb, var(--vael-border-strong) 18%, transparent) 0 1px,
-			transparent 1px 36px
-		);
 }
 html[data-vael-theme='storybook'] [data-vael-part='app-header'] {
 	display: contents;
@@ -42,22 +32,29 @@ html[data-vael-theme='storybook'] [data-vael-part='content'],
 html[data-vael-theme='storybook'] [data-vael-part='workspace'] {
 	display: contents;
 }
-html[data-vael-theme='storybook'] [data-vael-part='theme-backdrop'] {
-	top: 72px;
-	left: 22px;
-	right: auto;
-	bottom: auto;
-	width: 304px;
-	height: 100px;
+/* View routes: the inert workspace leaves the grid entirely and the
+   view wrapper joins it, so the view panel takes the main leaf instead
+   of auto-placing into the front column. */
+html[data-vael-theme='storybook'] [data-vael-part='workspace'][inert] {
+	display: none;
+}
+html[data-vael-theme='storybook'] [data-vael-part='content'] > div:not([inert]) {
+	display: contents;
+}
+/* No panoramic backdrop for this theme (the art component emits none). */
+html[data-vael-theme='storybook'] [data-vael-part='theme-backdrop'],
+html[data-vael-theme='storybook'] [data-vael-part='content-backdrop'] {
+	display: none;
 }
 html[data-vael-theme='storybook'] [data-vael-part='brand-sign'] {
-	font-family: 'Cinzel Decorative', Georgia, serif;
-	font-size: 1.85rem;
-	font-weight: 700;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
+	padding-bottom: 0.35rem;
+	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
+	font-size: 1.55rem;
+	font-weight: 600;
+	letter-spacing: 0.02em;
 	white-space: nowrap;
 	color: var(--vael-text-primary);
+	border-bottom: 1px solid var(--vael-border-default);
 }
 html[data-vael-theme='storybook'] [data-vael-part='brand-sign'] > span:last-child {
 	display: none;
@@ -65,14 +62,26 @@ html[data-vael-theme='storybook'] [data-vael-part='brand-sign'] > span:last-chil
 html[data-vael-theme='storybook'] [data-vael-part='masthead'] > a[data-slot='button'] {
 	grid-area: front;
 	align-self: start;
-	margin: 186px 0 0 20px;
+	margin: 14px 0 0 18px;
+}
+/* The one localized chapter spot: hearth illustration on a paper plate. */
+html[data-vael-theme='storybook'] [data-vael-part='theme-companion'] {
+	display: block;
+	grid-area: front;
+	align-self: start;
+	height: 196px;
+	margin: 66px 18px 0;
+	padding: 8px;
+	border: 1px solid var(--vael-border-default);
+	border-radius: 6px;
+	background: var(--vael-bg-surface);
 }
 html[data-vael-theme='storybook']
 	[data-vael-part='masthead']
 	> div:not([data-vael-part='theme-companion']) {
 	grid-area: front;
 	align-self: start;
-	margin: 242px 0 0 20px;
+	margin: 278px 0 0 18px;
 }
 html[data-vael-theme='storybook'] [data-vael-part='masthead'] > nav {
 	grid-area: bookmarks;
@@ -83,16 +92,18 @@ html[data-vael-theme='storybook'] [data-vael-part='masthead'] > nav {
 }
 html[data-vael-theme='storybook'] [data-vael-part='masthead'] > nav [data-slot='button'] {
 	position: relative;
-	padding: 0.85rem 1.3rem 0.6rem;
+	padding: 0.55rem 1.15rem 0.45rem;
 	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
+	font-size: 0.95rem;
 	font-weight: 700;
-	letter-spacing: 0.04em;
+	letter-spacing: 0.02em;
 	color: var(--vael-text-primary);
-	border: 2px solid var(--vael-border-strong);
+	border: 1px solid var(--vael-border-default);
 	border-top: none;
-	border-radius: 0 0 10px 10px;
-	background: var(--vael-bg-elevated);
+	border-radius: 0 0 6px 6px;
+	background: var(--vael-bg-surface);
 }
+/* Small oxblood bookmark for the current chapter. */
 html[data-vael-theme='storybook']
 	[data-vael-part='masthead']
 	> nav
@@ -108,77 +119,49 @@ html[data-vael-theme='storybook']
 	position: absolute;
 	left: 50%;
 	bottom: 5px;
-	width: 9px;
-	height: 9px;
+	width: 8px;
+	height: 8px;
 	transform: translateX(-50%) rotate(45deg);
-	background: var(--vael-accent-text);
+	background: var(--vael-text-on-accent);
 	pointer-events: none;
 }
 html[data-vael-theme='storybook'] [data-vael-part='navigator-panel'] {
 	grid-area: front;
 	align-self: start;
-	height: calc(100% - 314px);
-	margin: 302px 14px 0;
-	border: 3px double var(--vael-border-strong);
-	border-radius: 10px;
+	height: calc(100% - 334px);
+	margin: 322px 14px 0;
+	border: 1px solid var(--vael-border-default);
+	border-radius: 8px;
 	background: linear-gradient(180deg, var(--vael-bg-surface), var(--vael-bg-sunken));
 }
 html[data-vael-theme='storybook'] [data-vael-part='work-panel'],
 html[data-vael-theme='storybook'] [data-vael-part='view-panel'] {
 	grid-area: main;
 	position: relative;
-	border: 3px double var(--vael-border-strong);
-	border-radius: 10px;
+	border: 1px solid var(--vael-border-default);
+	border-radius: 8px;
 	background: linear-gradient(180deg, var(--vael-bg-surface), var(--vael-bg-canvas));
-}
-/* Gilt spine with clasps down the leaf's left edge; page edges at right. */
-html[data-vael-theme='storybook'] [data-vael-part='work-panel']::before,
-html[data-vael-theme='storybook'] [data-vael-part='view-panel']::before {
-	content: '';
-	position: absolute;
-	left: 0;
-	top: 0;
-	bottom: 0;
-	width: 14px;
-	border-right: 3px double var(--vael-border-strong);
-	background: var(--vael-accent-tint);
-	pointer-events: none;
-}
-html[data-vael-theme='storybook'] [data-vael-part='work-panel']::after,
-html[data-vael-theme='storybook'] [data-vael-part='view-panel']::after {
-	content: '';
-	position: absolute;
-	right: 0;
-	top: 8px;
-	bottom: 8px;
-	width: 10px;
-	background: repeating-linear-gradient(
-		180deg,
-		transparent 0 3px,
-		color-mix(in srgb, var(--vael-border-strong) 45%, transparent) 3px 4px
-	);
-	pointer-events: none;
 }
 html[data-vael-theme='storybook'] [data-vael-part='status'] {
 	grid-area: status;
-	border-top: 3px double var(--vael-border-strong);
-	color: var(--vael-accent-text);
+	border-top: 1px solid var(--vael-border-default);
+	color: var(--vael-text-secondary);
 	background: transparent;
 }
 html[data-vael-theme='storybook'] :is(h1, h2) {
-	font-family: 'Cinzel Decorative', Georgia, serif;
-	letter-spacing: 0.03em;
+	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
+	letter-spacing: 0.01em;
 }
 html[data-vael-theme='storybook'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
-	border-radius: 8px;
+	border-radius: 6px;
 }
 html[data-vael-theme='storybook']
 	[data-vael-part='navigator']
 	ul[aria-label='Workspace files']
 	li
 	> button[aria-current='true'] {
-	background: var(--vael-accent-solid);
-	color: var(--vael-text-on-accent);
+	background: var(--vael-accent-tint);
+	color: var(--vael-text-primary);
 }
 html[data-vael-theme='storybook'] [data-vael-current-marker='true'] {
 	border-radius: 2px 2px 0 0;
@@ -193,7 +176,7 @@ html[data-vael-theme='storybook']
 	width: 10px;
 }
 html[data-vael-theme='storybook'] [data-vael-part='editor'] > div:first-child {
-	border-bottom: 3px double var(--vael-border-strong);
+	border-bottom: 1px solid var(--vael-border-default);
 }
 html[data-vael-theme='storybook']
 	:is(
@@ -201,7 +184,7 @@ html[data-vael-theme='storybook']
 		[data-slot='sheet-content'],
 		[data-slot='dropdown-menu-content']
 	) {
-	border: 3px double var(--vael-border-strong);
+	border: 1px solid var(--vael-border-default);
 	border-radius: 10px;
 }
 html[data-vael-theme='storybook']
@@ -219,7 +202,9 @@ html[data-vael-theme='storybook']
 			'main'
 			'status';
 	}
-	html[data-vael-theme='storybook'] [data-vael-part='theme-backdrop'] {
+	html[data-vael-theme='storybook'] [data-vael-part='theme-backdrop'],
+	html[data-vael-theme='storybook'] [data-vael-part='theme-companion'],
+	html[data-vael-theme='storybook'] [data-vael-part='content-backdrop'] {
 		display: none;
 	}
 	html[data-vael-theme='storybook']
@@ -241,12 +226,12 @@ html[data-vael-theme='storybook']
 		justify-self: start;
 	}
 	html[data-vael-theme='storybook'] [data-vael-part='brand-sign'] {
-		font-size: 0.55rem;
+		font-size: 1rem;
 	}
 	html[data-vael-theme='storybook']
 		[data-vael-part='masthead']
 		> div:not([data-vael-part='theme-companion']) {
-		margin: 48px 0 0 0;
+		margin: 56px 0 0 0;
 		justify-self: end;
 	}
 	html[data-vael-theme='storybook'] [data-vael-part='masthead'] > nav {

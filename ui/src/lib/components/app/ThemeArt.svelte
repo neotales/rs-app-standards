@@ -22,12 +22,25 @@
 	let { themeId, variant, artEnabled = true, class: className, part }: Props = $props();
 
 	const scene = $derived(themeId === null ? undefined : themeScene(themeId));
+	// Spot-only themes (no sceneSrc, e.g. Storybook) never emit a backdrop
+	// or a navigator rail: their close-up shows once as a localized spot.
+	// The Appearance panorama preview falls back to that close-up,
+	// contained, rather than a cropped banner.
 	const src = $derived(
 		!artEnabled || scene === undefined
 			? undefined
-			: variant === 'companion' || variant === 'rail'
+			: variant === 'companion'
 				? scene.hearthSrc
-				: scene.sceneSrc
+				: variant === 'rail'
+					? scene.sceneSrc === undefined
+						? undefined
+						: scene.hearthSrc
+					: variant === 'backdrop'
+						? scene.sceneSrc
+						: (scene.sceneSrc ?? scene.hearthSrc)
+	);
+	const spotPanorama = $derived(
+		variant === 'panorama' && scene !== undefined && scene.sceneSrc === undefined
 	);
 	const pixelated = $derived(themeId === 'pixel-chronicle');
 	const defaultPart = $derived(
@@ -99,13 +112,13 @@
 			<img
 				{src}
 				alt=""
-				width={scene?.sceneWidth ?? 1440}
-				height="420"
+				width={spotPanorama ? 400 : (scene?.sceneWidth ?? 1440)}
+				height={spotPanorama ? 360 : 420}
 				loading="lazy"
 				decoding="async"
-				class="h-full w-full object-cover object-[50%_38%] {pixelated
-					? 'image-rendering-pixelated'
-					: ''}"
+				class="h-full w-full {spotPanorama
+					? 'object-contain'
+					: 'object-cover object-[50%_38%]'} {pixelated ? 'image-rendering-pixelated' : ''}"
 			/>
 		</div>
 	{:else}

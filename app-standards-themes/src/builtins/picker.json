@@ -47,7 +47,7 @@
     "shades-of-jade": "dark",
     "spring-easter": "light",
     "st-patricks": "light",
-    "storybook": "dark",
+    "storybook": "light",
     "vercel": "dark",
     "winter-yuletide": "dark"
   },
@@ -263,8 +263,8 @@
       "group": "expressive",
       "order": 1,
       "swatches": [
-        {"name": "Canvas", "value": "#140B24"},
-        {"name": "Surface", "value": "#1E1233"},
+        {"name": "Canvas", "value": "#141315"},
+        {"name": "Surface", "value": "#1E1D20"},
         {"name": "Accent", "value": "#DE7A26"}
       ]
     },
@@ -295,13 +295,13 @@
     {
       "id": "storybook",
       "label": "Storybook",
-      "mode": "dark",
+      "mode": "light",
       "group": "expressive",
       "order": 4,
       "swatches": [
-        {"name": "Canvas", "value": "#0E1A38"},
-        {"name": "Surface", "value": "#16265C"},
-        {"name": "Accent", "value": "#7A1F2B"}
+        {"name": "Canvas", "value": "#F6EFE0"},
+        {"name": "Surface", "value": "#FCF6E9"},
+        {"name": "Accent", "value": "#6E1F2A"}
       ]
     },
     {
@@ -323,8 +323,8 @@
       "group": "expressive",
       "order": 6,
       "swatches": [
-        {"name": "Canvas", "value": "#170B20"},
-        {"name": "Surface", "value": "#221030"},
+        {"name": "Canvas", "value": "#0F1F18"},
+        {"name": "Surface", "value": "#2B1E16"},
         {"name": "Accent", "value": "#A4133C"}
       ]
     }

@@ -1,16 +1,19 @@
 /**
  * Localized holiday trim catalogue (classic Christmas, Halloween,
- * St Patrick's): small original spot illustrations loaded only for the
- * selected theme, gated exactly like theme scene art (`shouldLoadThemeArt`
- * in theme-scenes.ts — forced colors, Save-Data, reduced-data, 2g-class
- * connections request nothing). These three themes carry no panorama
- * scene, backdrop, or rail art; each spot occupies one bounded slot
- * (nav strip, brand, panel top/spot, sheet, card edge, pocket, or the
- * reserved flight lane over the nav trim) and never covers text or
- * controls. One character per slot, never repeated.
+ * St Patrick's, Fantasy Christmas): small original spot illustrations
+ * loaded only for the selected theme, gated exactly like theme scene
+ * art (`shouldLoadThemeArt` in theme-scenes.ts — forced colors,
+ * Save-Data, reduced-data, 2g-class connections request nothing).
+ * These themes carry no panorama scene, backdrop, or rail art; each
+ * spot occupies one bounded slot (nav strip, brand, panel top/spot,
+ * sheet, card edge, pocket, or the reserved flight lane over the nav
+ * trim) and never covers text or controls. One character per slot,
+ * never repeated.
  *
- * Fantasy Christmas is a separate theme with its own assets and never
- * shares this catalogue or the classic Christmas art.
+ * Fantasy Christmas is a separate theme: it uses this slot machinery
+ * with its own never-shared assets (evergreen lights strip, snow cap
+ * and snow lip; no classic-Christmas art) alongside its independent
+ * narrative scenes (`fantasy-scenes.ts`).
  */
 
 /** One trim illustration file (same-origin static SVG). */
@@ -66,6 +69,11 @@ export const HOLIDAY_TRIM: Readonly<
 		'panel-spot': asset('st-patricks', 'leprechaun.svg', 96, 96),
 		pocket: asset('st-patricks', 'fiddle-sheep.svg', 100, 96),
 		flight: asset('st-patricks', 'lucky-coin.svg', 88, 56)
+	},
+	'fantasy-christmas': {
+		nav: asset('fantasy-christmas', 'evergreen-lights.svg', 324, 20),
+		brand: asset('fantasy-christmas', 'snow-cap.svg', 96, 24),
+		'panel-top': asset('fantasy-christmas', 'snow-lip.svg', 512, 14)
 	}
 };
 

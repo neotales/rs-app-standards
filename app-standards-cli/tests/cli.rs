@@ -66,7 +66,7 @@ fn list_is_sorted_id_tab_mode() {
          shades-of-jade\tdark\n\
          spring-easter\tlight\n\
          st-patricks\tlight\n\
-         storybook\tdark\n\
+         storybook\tlight\n\
          vercel\tdark\n\
          winter-yuletide\tdark\n"
     );

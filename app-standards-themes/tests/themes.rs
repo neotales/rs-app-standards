@@ -72,7 +72,7 @@ fn builtin_set_is_sorted_complete_and_system_free() {
             ("shades-of-jade", ThemeMode::Dark),
             ("spring-easter", ThemeMode::Light),
             ("st-patricks", ThemeMode::Light),
-            ("storybook", ThemeMode::Dark),
+            ("storybook", ThemeMode::Light),
             ("vercel", ThemeMode::Dark),
             ("winter-yuletide", ThemeMode::Dark),
         ]
@@ -1016,6 +1016,6 @@ fn expressive_palettes_are_bespoke_and_distinct() {
     assert_eq!(builtin("halloween").mode(), ThemeMode::Dark);
     assert_eq!(builtin("st-patricks").mode(), ThemeMode::Light);
     assert_eq!(builtin("spring-easter").mode(), ThemeMode::Light);
-    assert_eq!(builtin("storybook").mode(), ThemeMode::Dark);
+    assert_eq!(builtin("storybook").mode(), ThemeMode::Light);
     assert_eq!(builtin("pixel-chronicle").mode(), ThemeMode::Dark);
 }

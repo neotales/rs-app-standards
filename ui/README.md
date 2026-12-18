@@ -267,10 +267,13 @@ every build instead of 404ing.
   editor (`christmas-paper-follow`, in
   `src/lib/editor/follow-palettes.json`; an explicit editor palette
   still overrides it) — now in a single top row over the lights strip.
-  Fantasy Christmas (`fantasy-christmas`) is a separate opt-in expressive theme — dark-plum guildhall with Cinzel Decorative display type, antique-gold filigree rules, and ruby bookmark active states — carrying four small transparent narrative WebPs (goblin snowblower duel, orc Santa gift parade, blizzard caster, healer cookie break; 15,216 bytes total) in single bounded slots. It shares no art with classic Christmas, whose stored preference and trim kit are untouched. Easter, Storybook, and Pixel Chronicle keep their panorama/companion
+  Fantasy Christmas (`fantasy-christmas`) is a separate opt-in expressive theme — deep spruce and dark walnut surfaces with Cinzel Decorative display type, restrained antique brass, and cranberry active states — carrying four small transparent narrative WebPs (goblin snowblower duel, orc Santa gift parade, blizzard caster, healer cookie break; 13,130 bytes total) in single bounded slots, plus its own evergreen-lights strip, logo snow cap, and panel-top snow lip in the shared trim slots (scenes + trim 14,752 gzip bytes, inside the same Layer 2 budget). It shares no art with classic Christmas, whose stored preference and trim kit are untouched. Easter and Pixel Chronicle keep their panorama/companion
   scene art and Layer 1 structure in the shared shell slots (masthead
   backdrop scrimmed for legibility, companion at the navigator rail
-  foot, Appearance previews). Identity lives in the controls, not the
+  foot, Appearance previews); Storybook instead shows its hearth
+  close-up once as a localized chapter spot on a paper plate — warm
+  ivory and cream paper, dark ink-green markers, a small oxblood
+  bookmark, and no panorama banner. Identity lives in the controls, not the
   artwork: each theme's file marker has its own silhouette (ribbon
   notch, pointed arch, pill, egg, bookmark, block cursor) echoed at the
   editor toolbar joint and on the current route, so the six stay
@@ -405,7 +408,8 @@ every build instead of 404ing.
   and scroll. Budgets are enforced in `tests/theme-art.test.ts` and pass:
   Layer 2 art (scene + close-up, gzip) measures Christmas 15,192 bytes,
   Halloween 11,681 bytes, St Patrick’s 12,147 bytes, Easter
-  12,660 bytes, Storybook 13,376 bytes, and Pixel Chronicle 14,083 bytes
+  12,660 bytes, Storybook 4,546 bytes (hearth spot only, no panorama),
+  and Pixel Chronicle 14,083 bytes
   against the 15 KiB per-theme limit; each theme's Layer 1 CSS block is
   within the 6 KiB gzip limit (Christmas, the richest, is 3,932 bytes).
 - Logs view (`/logs`): in the server build, the full-height log dock

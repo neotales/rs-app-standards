@@ -1,10 +1,13 @@
 /*
  * Fantasy Christmas Layer 1 structure (separate opt-in whole theme,
- * distinct from classic winter-yuletide): dark-plum guildhall surfaces,
- * antique-gold filigree rules, ruby bookmark active states, bookish
- * Cinzel Decorative display type (existing licensed local face).
- * Localized transparent narrative scenes sit in bounded slots
- * (fantasy-scenes.ts); no panorama, backdrop, or classic art.
+ * distinct from classic winter-yuletide): deep spruce and dark walnut
+ * surfaces (31-token JSON), parchment-ivory ink, restrained antique
+ * brass, cranberry active states, bookish Cinzel Decorative display
+ * type (existing licensed local face). Irregular warm snow rests along
+ * the logo and panel tops and tiny ruby/gold/green lights along the
+ * nav (own trim assets in holiday-trim.ts, same art gates). Localized
+ * transparent narrative scenes sit in bounded slots (fantasy-scenes.ts);
+ * no panorama, backdrop, or classic art, and no Santa flight.
  */
 
 html[data-vael-theme='fantasy-christmas'][data-theme='dark'] {
@@ -15,8 +18,8 @@ html[data-vael-theme='fantasy-christmas'][data-theme='dark'] [data-vael-part='ap
 	height: auto;
 	min-height: 3.4rem;
 	padding-top: 0.4rem;
-	padding-bottom: 0.7rem;
-	border-bottom: 3px double var(--vael-border-strong);
+	padding-bottom: 1.6rem;
+	border-bottom: 1px solid var(--vael-border-default);
 	background: linear-gradient(180deg, var(--vael-bg-elevated), var(--vael-bg-sunken));
 }
 
@@ -24,6 +27,25 @@ html[data-vael-theme='fantasy-christmas'][data-theme='dark'] [data-vael-part='na
 html[data-vael-theme='fantasy-christmas'][data-theme='dark'] [data-vael-part='view-panel'],
 html[data-vael-theme='fantasy-christmas'][data-theme='dark'] [data-vael-part='work-panel'] {
 	position: relative;
+}
+
+/* Accumulated snow along each panel top, clear of tabs and controls. */
+html[data-vael-theme='fantasy-christmas'][data-theme='dark']
+	:is(
+		[data-vael-part='navigator-panel'],
+		[data-vael-part='work-panel'],
+		[data-vael-part='view-panel']
+	)::after {
+	content: '';
+	position: absolute;
+	top: -4px;
+	left: 10px;
+	right: 10px;
+	height: 9px;
+	pointer-events: none;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 10' preserveAspectRatio='none'%3E%3Cpath d='M0 2Q20 0 40 2T80 2T120 2T160 2T200 2T240 2T280 2T300 2L300 5Q285 9 270 6Q255 8 240 5Q225 9 210 6Q195 8 180 5Q165 9 150 6Q135 8 120 5Q105 9 90 6Q75 8 60 5Q45 9 30 6Q15 8 0 5Z' fill='%23FFFDF4'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-size: 100% 100%;
 }
 
 /* The gift-parade scene peeks over the panel top edge (reserved overlap
@@ -53,14 +75,20 @@ html[data-vael-theme='fantasy-christmas'][data-theme='dark']
 	display: none;
 }
 
-/* Ruby bookmark marks the current route. */
+/* Wider snow cap resting along the top of the wordmark. */
+html[data-vael-theme='fantasy-christmas'][data-theme='dark'] [data-vael-slot='brand'] {
+	top: -1rem;
+	width: 6.2rem;
+}
+
+/* Cranberry bookmark marks the current route. */
 html[data-vael-theme='fantasy-christmas'][data-theme='dark']
 	[data-vael-part='app-header']
 	nav
 	[data-slot='button'][aria-current='page'] {
 	color: var(--vael-text-on-accent);
 	background: var(--vael-accent-solid);
-	box-shadow: inset 0 -3px 0 var(--vael-border-strong);
+	box-shadow: inset 0 -2px 0 var(--vael-chart-1);
 }
 
 html[data-vael-theme='fantasy-christmas'][data-theme='dark']
@@ -69,11 +97,9 @@ html[data-vael-theme='fantasy-christmas'][data-theme='dark']
 		[data-vael-part='work-panel'],
 		[data-vael-part='view-panel']
 	) {
-	border: 2px solid var(--vael-border-default);
+	border: 1px solid var(--vael-border-default);
 	border-radius: 10px;
-	box-shadow:
-		inset 0 0 0 1px var(--vael-border-subtle),
-		0 10px 24px rgb(0 0 0 / 35%);
+	box-shadow: 0 8px 20px rgb(0 0 0 / 35%);
 }
 
 html[data-vael-theme='fantasy-christmas'][data-theme='dark'] :is(h1, h2) {
@@ -84,12 +110,12 @@ html[data-vael-theme='fantasy-christmas'][data-theme='dark'] :is(h1, h2) {
 html[data-vael-theme='fantasy-christmas'][data-theme='dark']
 	[data-vael-part='editor']
 	> div:first-child {
-	border-bottom: 3px double var(--vael-border-strong);
+	border-bottom: 1px solid var(--vael-border-default);
 	background: linear-gradient(180deg, var(--vael-bg-elevated), var(--vael-bg-surface));
 }
 
 html[data-vael-theme='fantasy-christmas'][data-theme='dark'] [data-vael-part='status'] {
-	border-top: 3px double var(--vael-border-strong);
+	border-top: 1px solid var(--vael-border-default);
 	color: var(--vael-accent-text);
 	background: var(--vael-bg-sunken);
 }
@@ -100,7 +126,7 @@ html[data-vael-theme='fantasy-christmas'][data-theme='dark']
 		[data-slot='sheet-content'],
 		[data-slot='dropdown-menu-content']
 	) {
-	border: 2px solid var(--vael-border-strong);
+	border: 1px solid var(--vael-border-default);
 	border-radius: 12px;
 }
 
