@@ -150,8 +150,9 @@
 			</div>
 
 			<p class="text-xs text-muted-foreground">
-				Portraits are MIT licensed artwork (Vaelhall contributors); the full license notice ships
-				with them at <span class="font-mono">avatars/LICENSE-MIT.txt</span> in this sample.
+				Portraits are original artwork created for this sample; see
+				<span class="font-mono">avatars-astra-v1/NOTICE.txt</span>. The earlier legacy portraits
+				kept for the upgrade overlap remain MIT licensed (Vaelhall contributors).
 			</p>
 		</div>
 	</Dialog.Content>

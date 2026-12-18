@@ -1,4 +1,4 @@
-import { avatarById, resolveAvatar, type AvatarPortrait } from './avatars.js';
+import { avatarById, canonicalAvatarId, resolveAvatar, type AvatarPortrait } from './avatars.js';
 import { isSkinId, type SkinId } from './skins.js';
 import {
 	applyPersonalSettings,
@@ -55,9 +55,14 @@ export class PersonalSettingsController {
 		return resolveAvatar(this.settings.localId, this.settings.avatarOverride);
 	}
 
-	/** Whether the user has picked a portrait instead of the assigned one. */
+	/**
+	 * Whether the user has picked a portrait instead of the assigned one.
+	 * Settings loaded from storage already hold canonical ids (legacy ids
+	 * migrate on load); `canonicalAvatarId` also covers a legacy value
+	 * assigned directly, matching `resolveAvatar`.
+	 */
 	get hasAvatarOverride(): boolean {
-		return avatarById(this.settings.avatarOverride) !== undefined;
+		return canonicalAvatarId(this.settings.avatarOverride) !== null;
 	}
 
 	/** (Re)read settings from storage and apply them to the root element. */
@@ -73,7 +78,11 @@ export class PersonalSettingsController {
 		this.#commit({ ...this.settings, displayName: sanitizeDisplayName(name) }, 'display_name');
 	}
 
-	/** Choose an approved portrait, ignoring unknown ids. */
+	/**
+	 * Choose an approved portrait by canonical id (the picker passes ids
+	 * from `AVATAR_PORTRAITS`), ignoring unknown and legacy ids. Legacy
+	 * stored overrides are migrated on load, not accepted here.
+	 */
 	setAvatarOverride(avatarId: string): void {
 		if (!avatarById(avatarId)) return;
 		this.#commit({ ...this.settings, avatarOverride: avatarId }, 'avatar');

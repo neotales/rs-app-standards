@@ -140,8 +140,12 @@ every build instead of 404ing.
   browser. **Profile** (dialog) edits the display name (applied on Save)
   and picks a portrait from the 22 approved static SVGs; portraits apply
   immediately, and Reset returns to the portrait deterministically
-  assigned from the opaque stable local profile id (same id, same
-  portrait, offline). **Personal settings** (sheet) covers appearance
+  assigned from the opaque stable local profile id (same id, same slot,
+  offline). Stored portrait choices from the earlier catalog migrate to
+  their successors by slot on load and persist as canonical ids on the
+  next successful save; the artwork at every slot is new on this upgrade
+  (see [Local avatar portraits](#local-avatar-portraits) below).
+  **Personal settings** (sheet) covers appearance
   (the shared theme picker above), the editor palette (its own
   searchable picker with a live sample, see below), density
   (Comfortable/Compact — compact
@@ -352,12 +356,29 @@ reported as `data-vael-skin` on the shell and on `<html>`):
 
 ### Local avatar portraits
 
-The 22 portraits are same-origin static SVGs in `static/avatars/`,
+The 22 portraits are same-origin static SVGs in the versioned
+`static/avatars-astra-v1/` directory,
 indexed by the curated `src/lib/account/avatar-manifest.json` (stable
-order: the sixteen preserved Vaelhall ids, then six new classes).
-Portraits are MIT licensed — Copyright (c) 2026 Vaelhall contributors;
-the full notice ships at `static/avatars/LICENSE-MIT.txt` and is named
-in the profile dialog. The trigger loads only the current portrait;
+picker order, Shieldmaiden through Abbey Healer).
+They are original artwork created for this sample — not derived from
+Vaelhall data; `static/avatars-astra-v1/NOTICE.txt` carries the
+provenance note named in the profile dialog. The earlier legacy
+portraits remain served unchanged in `static/avatars/` for the
+deployment overlap and rollback window (already-open older bundles
+keep resolving their URLs); they stay MIT licensed — Copyright (c) 2026
+Vaelhall contributors, `static/avatars/LICENSE-MIT.txt` — and are no
+longer presented as current portraits: the manifest references only the
+new originals, so a new bundle can never serve stale art under a new
+name. Deterministic assignment keeps its slot rule (stable hash of the
+opaque local id modulo 22, same order), so a profile keeps its slot;
+every slot's artwork changed once on this upgrade, including the three
+ids that kept their name (`ember-dragon`, `rune-raven`, `oath-knight`).
+A stored legacy override migrates to the canonical id for its slot when
+personal settings load (in memory; the next successful settings commit
+persists the canonical id, and unrelated preferences are untouched).
+An older bundle cannot read newly persisted canonical ids and may clear
+such an override on a later commit of its own, so roll back only within
+that caveat. The trigger loads only the current portrait;
 the picker loads the set when the profile dialog opens.
 
 Regenerate the shipped prepaint copy after changing themes:
