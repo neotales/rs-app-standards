@@ -1,10 +1,14 @@
 <script lang="ts">
+	import { getContext } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { APP_SHELL_CONTEXT, type AppShellContext } from '#lib/shell-context.js';
 	import { Columns2, Compass, LayoutGrid, Settings } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	const shell = getContext<AppShellContext | undefined>(APP_SHELL_CONTEXT);
 
 	const pathname = $derived(page.url.pathname);
 
@@ -38,16 +42,30 @@
 			{/each}
 		</nav>
 		<div class="hairline-t mt-auto p-2">
-			<Button
-				variant="ghost"
-				size="sm"
-				href="/appearance"
-				class="h-11 min-h-11 w-full justify-start gap-2 px-2"
-				aria-label="Global settings"
-			>
-				<Settings />
-				Global settings
-			</Button>
+			{#if shell}
+				<Button
+					id="layouts-global-settings-cog"
+					variant="ghost"
+					size="sm"
+					class="h-11 min-h-11 w-full justify-start gap-2 px-2"
+					aria-label="Global settings"
+					onclick={() => shell.openAppSettings()}
+				>
+					<Settings />
+					Global settings
+				</Button>
+			{:else}
+				<Button
+					variant="ghost"
+					size="sm"
+					href="/appearance"
+					class="h-11 min-h-11 w-full justify-start gap-2 px-2"
+					aria-label="Global settings"
+				>
+					<Settings />
+					Global settings
+				</Button>
+			{/if}
 		</div>
 	</aside>
 

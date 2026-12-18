@@ -42,6 +42,8 @@ export interface AppShellContext {
 	onThemeChange: (value: string) => void;
 	/** Choose an editor palette (records local activity). */
 	onEditorPaletteChange: (value: string) => void;
+	/** Open the shared app-wide Personal settings sheet (Global settings). */
+	openAppSettings: () => void;
 	/** Navigate back to the workspace (client-side, no reload). */
 	goHome: () => void | Promise<void>;
 }

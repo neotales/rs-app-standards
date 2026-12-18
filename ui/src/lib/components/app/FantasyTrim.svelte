@@ -52,9 +52,9 @@
 
 <style>
 	.fantasy-img[data-vael-spot='panel-spot'] {
-		top: -2rem;
+		top: -2.4rem;
 		right: 0.5rem;
-		width: 120px;
+		width: 96px;
 		height: auto;
 	}
 	.fantasy-img[data-vael-spot='pocket'] {
@@ -63,14 +63,14 @@
 		width: 120px;
 		height: auto;
 	}
-	.fantasy-img[data-vael-spot='pocket-high'] {
+	.fantasy-img[data-vael-spot='card-spot'] {
 		right: 0.5rem;
-		bottom: calc(3.9rem + 104px);
+		bottom: 0.5rem;
 		width: 120px;
 		height: auto;
 	}
-	@media (max-height: 640px) {
-		.fantasy-img[data-vael-spot='pocket-high'] {
+	@media (max-width: 767px) {
+		.fantasy-img[data-vael-spot='card-spot'] {
 			display: none;
 		}
 	}

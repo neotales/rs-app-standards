@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-
 	interface Props {
 		/** Which editorial header illustration to reserve space for. */
 		art: 'airship' | 'compass';
@@ -47,8 +45,34 @@
 		return true;
 	}
 
-	onMount(() => {
-		showArt = artAllowed();
+	// Reactive gate: re-evaluate when art changes and whenever the
+	// forced-colors, reduced-data, or connection facts change, cleaning
+	// up every listener so no image is inserted under stale conditions.
+	$effect(() => {
+		void art;
+		const update = () => {
+			showArt = artAllowed();
+		};
+		update();
+		const forcedQuery = window.matchMedia('(forced-colors: active)');
+		const reducedDataQuery = window.matchMedia('(prefers-reduced-data: reduce)');
+		forcedQuery.addEventListener('change', update);
+		reducedDataQuery.addEventListener('change', update);
+		const connection = (
+			navigator as Navigator & {
+				connection?: {
+					addEventListener?: (t: string, fn: () => void) => void;
+					removeEventListener?: (t: string, fn: () => void) => void;
+				};
+			}
+		).connection;
+		connection?.addEventListener?.('change', update);
+		return () => {
+			showArt = false;
+			forcedQuery.removeEventListener('change', update);
+			reducedDataQuery.removeEventListener('change', update);
+			connection?.removeEventListener?.('change', update);
+		};
 	});
 </script>
 
@@ -81,15 +105,15 @@
 		object-position: right bottom;
 		/* Edge fade so the ink merges into the header rule with no box. */
 		-webkit-mask-image:
-			linear-gradient(to top, transparent 0%, black 22%),
-			linear-gradient(to right, transparent 0%, black 26%),
-			linear-gradient(to bottom, transparent 0%, black 18%),
-			linear-gradient(to left, transparent 0%, black 14%);
+			linear-gradient(to top, transparent 0%, black 30%),
+			linear-gradient(to right, transparent 0%, black 55%),
+			linear-gradient(to bottom, transparent 0%, black 30%),
+			linear-gradient(to left, transparent 0%, black 22%);
 		mask-image:
-			linear-gradient(to top, transparent 0%, black 22%),
-			linear-gradient(to right, transparent 0%, black 26%),
-			linear-gradient(to bottom, transparent 0%, black 18%),
-			linear-gradient(to left, transparent 0%, black 14%);
+			linear-gradient(to top, transparent 0%, black 30%),
+			linear-gradient(to right, transparent 0%, black 55%),
+			linear-gradient(to bottom, transparent 0%, black 30%),
+			linear-gradient(to left, transparent 0%, black 22%);
 		-webkit-mask-composite: source-in;
 		mask-composite: intersect;
 	}

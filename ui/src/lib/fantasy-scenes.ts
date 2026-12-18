@@ -7,7 +7,9 @@
  * 2g-class connections request nothing). No animation, no overlay, and
  * no classic-Christmas art: this catalogue is independent of
  * `holiday-trim.ts` and of the portrait pack. Aggregate payload is the
- * four small files (15,216 bytes), inside the 15 KiB Layer 2 budget.
+ * four small files: 15,216 raw bytes and 15,308 bytes as the sum of
+ * per-file Node `gzipSync` sizes, both inside the 15 KiB Layer 2 budget
+ * (asserted in tests/theme-art.test.ts).
  */
 
 /** One fantasy scene file (same-origin static WebP). */
@@ -25,11 +27,11 @@ export interface FantasyScene {
 }
 
 /** Bounded decorative slot for a fantasy scene. */
-export type FantasySpot = 'panel-spot' | 'pocket' | 'sheet-spot' | 'pocket-high';
+export type FantasySpot = 'panel-spot' | 'pocket' | 'sheet-spot' | 'card-spot';
 
 /** The four scenes, by context: goblin snowblower duel in the navigator
  *  pocket, orc Santa gift parade peeking over the panel header, blizzard
- *  caster stacked above it in the same empty pocket, healer cookie break in the sheet. */
+ *  caster on the view-panel card corner, healer cookie break in the sheet. */
 export const FANTASY_SCENES: readonly FantasyScene[] = [
 	{
 		id: 'gift-parade',
@@ -57,7 +59,7 @@ export const FANTASY_SCENES: readonly FantasyScene[] = [
 		src: '/skins-fantasy/snow-spell.webp',
 		width: 120,
 		height: 110,
-		spot: 'pocket-high'
+		spot: 'card-spot'
 	}
 ];
 

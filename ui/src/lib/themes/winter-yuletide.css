@@ -721,3 +721,10 @@ html[data-vael-theme='winter-yuletide'] [data-vael-part='lists-scroll-fade'] {
 		border-radius: 12px;
 	}
 }
+
+/* Theme picker + account anchor to the actual far right of the header. */
+html[data-vael-theme='winter-yuletide']
+	[data-vael-part='masthead']
+	> div:not([data-vael-part='theme-companion']) {
+	margin-left: auto;
+}

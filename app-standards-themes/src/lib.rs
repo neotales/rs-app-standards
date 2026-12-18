@@ -1972,9 +1972,23 @@ pub fn generate_css(themes: &[Theme]) -> Result<String, ThemeError> {
 
     let mut out = String::with_capacity(4096);
     out.push_str("/* app-standards: generated from src/builtins/*.json by app-standards-themes; do not edit. */\n");
-    push_theme_block(&mut out, ":root", dark_fallback, "", true);
+    push_theme_block(
+        &mut out,
+        ":root",
+        dark_fallback,
+        "",
+        true,
+        dark_fallback.is_high_contrast(),
+    );
     out.push_str("@media (prefers-color-scheme: light) {\n");
-    push_theme_block(&mut out, ":root", light_fallback, "  ", false);
+    push_theme_block(
+        &mut out,
+        ":root",
+        light_fallback,
+        "  ",
+        false,
+        dark_fallback.is_high_contrast(),
+    );
     out.push_str("}\n");
     for theme in &sorted {
         let selector = format!(
@@ -1982,12 +1996,26 @@ pub fn generate_css(themes: &[Theme]) -> Result<String, ThemeError> {
             theme.id().as_str(),
             theme.mode().as_str()
         );
-        push_theme_block(&mut out, &selector, theme, "", false);
+        push_theme_block(
+            &mut out,
+            &selector,
+            theme,
+            "",
+            false,
+            dark_fallback.is_high_contrast(),
+        );
     }
     Ok(out)
 }
 
-fn push_theme_block(out: &mut String, selector: &str, theme: &Theme, indent: &str, full: bool) {
+fn push_theme_block(
+    out: &mut String,
+    selector: &str,
+    theme: &Theme,
+    indent: &str,
+    full: bool,
+    base_high_contrast: bool,
+) {
     let line = |out: &mut String, text: &str| {
         out.push_str(indent);
         out.push_str("  ");
@@ -2004,7 +2032,10 @@ fn push_theme_block(out: &mut String, selector: &str, theme: &Theme, indent: &st
     // Layer 0 compaction (22 themes): the fixed font/radius/border-style/
     // skin-tier lines are theme-independent, so only the bare-:root dark
     // block emits them and every other block inherits the identical
-    // values. The one theme-dependent fixed line is high-contrast width.
+    // values. Border width is the one theme-dependent fixed line: a block
+    // emits it whenever its own width differs from the dark fallback's
+    // (the cascade base), so a high-contrast dark fallback can never leak
+    // 2px into ordinary named themes or the light system fallback.
     if full {
         line(out, &format!("--vael-font-sans: {FONT_SANS_LINE};"));
         line(out, &format!("--vael-font-mono: {FONT_MONO_LINE};"));
@@ -2020,8 +2051,13 @@ fn push_theme_block(out: &mut String, selector: &str, theme: &Theme, indent: &st
         line(out, &format!("--vael-border-width: {border_width};"));
         line(out, "--vael-border-style: solid;");
         line(out, "--vael-skin-tier: minimal;");
-    } else if theme.is_high_contrast() {
-        line(out, "--vael-border-width: 2px;");
+    } else if theme.is_high_contrast() != base_high_contrast {
+        let border_width = if theme.is_high_contrast() {
+            "2px"
+        } else {
+            "1px"
+        };
+        line(out, &format!("--vael-border-width: {border_width};"));
     }
     out.push_str(indent);
     out.push_str("}\n");

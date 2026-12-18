@@ -53,7 +53,7 @@
 		Settings,
 		Shapes
 	} from '@lucide/svelte';
-	import { onMount, setContext } from 'svelte';
+	import { onMount, setContext, tick } from 'svelte';
 	import type { Snippet } from 'svelte';
 
 	interface Props {
@@ -122,6 +122,30 @@
 	/** Live system colour scheme, for resolving the `system` app theme in JS. */
 	let systemPrefersDark = $state(false);
 	let navigatorSheetOpen = $state(false);
+	/** Shared Personal settings sheet (Global settings cog), owned here so
+	    every cog (workspace pane, sheets, Layouts pane) opens the same
+	    working surface: theme, editor palette, density, and motion. */
+	let appSettingsOpen = $state(false);
+	let settingsOpenerId: string | null = null;
+	let wasAppSettingsOpen = false;
+
+	function openAppSettings(openerId: string): void {
+		settingsOpenerId = openerId;
+		appSettingsOpen = true;
+	}
+
+	// Closing the settings sheet returns focus to the cog that opened it.
+	$effect(() => {
+		const open = appSettingsOpen;
+		if (wasAppSettingsOpen && !open && settingsOpenerId !== null) {
+			const openerId = settingsOpenerId;
+			settingsOpenerId = null;
+			void tick().then(() => {
+				document.getElementById(openerId)?.focus();
+			});
+		}
+		wasAppSettingsOpen = open;
+	});
 	let navSheetOpen = $state(false);
 	/** Forced-colors mode suppresses theme art entirely (checked in onMount). */
 	let forcedColors = $state(false);
@@ -373,6 +397,7 @@
 		get themeArtEnabled() {
 			return themeArtEnabled;
 		},
+		openAppSettings: () => openAppSettings('layouts-global-settings-cog'),
 		onThemeChange: handleThemeChange,
 		onEditorPaletteChange: handleEditorPaletteChange,
 		goHome: () => onGoHome?.()
@@ -410,6 +435,7 @@
 					variant="ghost"
 					size="icon-sm"
 					class="min-h-11 min-w-11 md:hidden"
+					id="workspace-navigator-button"
 					aria-label="Open workspace navigator"
 					onclick={() => (navigatorSheetOpen = true)}
 				>
@@ -421,12 +447,12 @@
 				<span data-vael-part="brand-sign" class="relative text-sm whitespace-nowrap">
 					<span data-vael-part="brand-mark" class="hidden shrink-0" aria-hidden="true">
 						<svg
-							width="15"
-							height="15"
+							width="17"
+							height="17"
 							viewBox="0 0 24 24"
 							fill="none"
 							stroke="currentColor"
-							stroke-width="1.8"
+							stroke-width="2"
 							stroke-linejoin="round"
 							aria-hidden="true"
 						>
@@ -522,6 +548,7 @@
 			<div class="ml-auto flex items-center gap-2 min-[1100px]:ml-0">
 				<ThemePicker value={themeValue} onChange={handleThemeChange} />
 				<AccountMenu
+					bind:settingsOpen={appSettingsOpen}
 					controller={account}
 					{themeValue}
 					onThemeChange={handleThemeChange}
@@ -684,15 +711,14 @@
 					/>
 					<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="pocket" />
 					<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="pocket" />
-					<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="pocket-high" />
-					<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="card-spot" />
 					<div class="hairline-t shrink-0 p-2">
 						<Button
+							id="global-settings-cog"
 							variant="ghost"
 							size="sm"
-							href="/appearance"
 							class="h-11 min-h-11 w-full justify-start gap-2 px-2"
 							aria-label="Global settings"
+							onclick={() => openAppSettings('global-settings-cog')}
 						>
 							<Settings />
 							Global settings
@@ -731,12 +757,15 @@
 						<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="sheet-spot" />
 						<div class="hairline-t shrink-0 p-2">
 							<Button
+								id="global-settings-cog-sheet"
 								variant="ghost"
 								size="sm"
-								href="/appearance"
 								class="h-11 min-h-11 w-full justify-start gap-2 px-2"
 								aria-label="Global settings"
-								onclick={() => (navigatorSheetOpen = false)}
+								onclick={() => {
+									navigatorSheetOpen = false;
+									void tick().then(() => openAppSettings('workspace-navigator-button'));
+								}}
 							>
 								<Settings />
 								Global settings
@@ -789,6 +818,10 @@
 					? 'flex min-h-0 flex-1 flex-col bg-[var(--vael-bg-canvas)]'
 					: 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-canvas)]'}
 			>
+				{#if pathname !== '/chat' && pathname !== '/appearance'}
+					<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="card-spot" />
+					<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="card-spot" />
+				{/if}
 				{@render children?.()}
 			</div>
 		</div>

@@ -106,6 +106,28 @@ describe('sample workspace page', () => {
 		expect(editor().selectionStart).toBeGreaterThan(0);
 	});
 
+	it('global settings cog opens the personal settings sheet and returns focus', async () => {
+		const { container } = renderShell();
+		const cog = container.querySelector<HTMLElement>('#global-settings-cog');
+		expect(cog).toBeTruthy();
+		await fireEvent.click(cog as HTMLElement);
+		const sheet = await vi.waitFor(() => {
+			const found = document.querySelector('[data-vael-part="personal-settings"]');
+			expect(found).toBeTruthy();
+			return found as HTMLElement;
+		});
+		expect(within(sheet).getByText('Theme')).toBeTruthy();
+		expect(within(sheet).getByText('Density')).toBeTruthy();
+		expect(within(sheet).getByText('Motion')).toBeTruthy();
+		// Not the read-only defaults preview and not the Appearance route.
+		expect(within(sheet).queryByText(/Preview local defaults/)).toBeNull();
+		await fireEvent.keyDown(document, { key: 'Escape' });
+		await vi.waitFor(() => {
+			expect(document.querySelector('[data-vael-part="personal-settings"]')).toBeNull();
+		});
+		expect(document.activeElement?.id).toBe('global-settings-cog');
+	});
+
 	it('marks shell regions with stable data-vael-part hooks', async () => {
 		const { container } = renderShell();
 		const part = (name: string) => container.querySelector(`[data-vael-part="${name}"]`);

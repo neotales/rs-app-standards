@@ -188,15 +188,23 @@ describe('whole-theme scene catalogue', () => {
 			'cookie-break',
 			'snow-spell'
 		]);
-		let total = 0;
+		// Both measures must fit: raw transfer bytes and the aggregate of
+		// per-file gzipSync sizes (the Node convention used for every
+		// other theme's Layer 2 accounting above).
+		let rawTotal = 0;
+		let gzipTotal = 0;
 		for (const scene of FANTASY_SCENES) {
 			const file = join(process.cwd(), 'static', scene.src);
 			expect(existsSync(file), scene.src).toBe(true);
 			expect(scene.width, scene.id).toBe(120);
-			// WebP payloads are served as-is; the budget covers actual bytes.
-			total += readFileSync(file).length;
+			const bytes = readFileSync(file);
+			rawTotal += bytes.length;
+			gzipTotal += gzipSync(bytes).length;
 		}
-		expect(total, `fantasy art totals ${total} bytes`).toBeLessThanOrEqual(
+		expect(rawTotal, `fantasy art raw total ${rawTotal} bytes`).toBeLessThanOrEqual(
+			LAYER2_BUDGET_GZIP_BYTES
+		);
+		expect(gzipTotal, `fantasy art gzipSync total ${gzipTotal} bytes`).toBeLessThanOrEqual(
 			LAYER2_BUDGET_GZIP_BYTES
 		);
 		// No classic-Christmas or trim asset is reused by fantasy scenes.

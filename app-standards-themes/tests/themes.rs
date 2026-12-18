@@ -496,6 +496,60 @@ fn fallback_selection_matches_mode_not_only_preferred_id() {
     assert!(bare.contains("--vael-bg-canvas: #000000;"), "{bare}");
     let media = &css[css.find("@media").expect("media")..];
     assert!(media.contains("--vael-bg-canvas: #F8F8FA;"), "{media}");
+    // Cascade widths: the dark fallback here is high-contrast-dark (2px),
+    // so the light system fallback must re-emit 1px instead of inheriting
+    // the fallback's width.
+    assert!(bare.contains("--vael-border-width: 2px;"), "{bare}");
+    assert!(media.contains("--vael-border-width: 1px;"), "{media}");
+    let hc_named = block_for(
+        &css,
+        ":root[data-vael-theme=\"high-contrast-dark\"][data-theme=\"dark\"]",
+    );
+    // The HC named theme matches the HC base width, so it inherits 2px
+    // from the bare-:root block without re-emitting the line.
+    assert!(!hc_named.contains("--vael-border-width:"), "{hc_named}");
+}
+
+#[test]
+fn generated_css_border_widths_follow_the_dark_fallback_base() {
+    // With a high-contrast dark fallback, ordinary named themes must emit
+    // 1px explicitly; with an ordinary fallback they inherit it silently.
+    let hc_base = generate_css(&[
+        builtin("high-contrast-dark"),
+        builtin("alabaster-amethyst"),
+        builtin("obsidian-silver"),
+    ])
+    .expect("css generates");
+    let media = &hc_base[hc_base.find("@media").expect("media")..];
+    assert!(media.contains("--vael-border-width: 1px;"), "{media}");
+    let ordinary = block_for(
+        &hc_base,
+        ":root[data-vael-theme=\"obsidian-silver\"][data-theme=\"dark\"]",
+    );
+    assert!(ordinary.contains("--vael-border-width: 1px;"), "{ordinary}");
+    let ordinary_light = block_for(
+        &hc_base,
+        ":root[data-vael-theme=\"alabaster-amethyst\"][data-theme=\"light\"]",
+    );
+    assert!(
+        ordinary_light.contains("--vael-border-width: 1px;"),
+        "{ordinary_light}"
+    );
+
+    // Built-in set: ordinary dark fallback, so ordinary named blocks omit
+    // the width (inherit 1px) and high-contrast blocks emit 2px.
+    let themes = builtin_themes().expect("built-ins");
+    let css = generate_css(&themes).expect("css generates");
+    let ordinary = block_for(
+        &css,
+        ":root[data-vael-theme=\"obsidian-silver\"][data-theme=\"dark\"]",
+    );
+    assert!(!ordinary.contains("--vael-border-width:"), "{ordinary}");
+    let hc = block_for(
+        &css,
+        ":root[data-vael-theme=\"high-contrast-light\"][data-theme=\"light\"]",
+    );
+    assert!(hc.contains("--vael-border-width: 2px;"), "{hc}");
 }
 
 #[test]

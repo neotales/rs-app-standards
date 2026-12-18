@@ -38,10 +38,25 @@ html[data-vael-theme='vercel'][data-theme='dark'] [data-vael-part='navigator-pan
    text beside it names the app, so the mark itself stays decorative). */
 html[data-vael-theme='vercel'][data-theme='dark'] [data-vael-part='brand-mark'] {
 	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.5rem;
+	height: 1.5rem;
+	border-radius: 7px;
+	background: var(--vael-accent-solid);
+	color: var(--vael-text-on-accent);
+	box-shadow: inset 0 0 0 1px var(--vael-border-default);
 }
 
 html[data-vael-theme='vercel'][data-theme='dark'] [data-vael-part='brand-sign'] {
 	display: inline-flex;
 	align-items: center;
 	gap: 0.45rem;
+}
+
+/* Theme picker + account anchor to the actual far right of the header. */
+html[data-vael-theme='vercel']
+	[data-vael-part='masthead']
+	> div:not([data-vael-part='theme-companion']) {
+	margin-left: auto;
 }

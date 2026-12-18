@@ -24,15 +24,14 @@
 	const showSnow = $derived(themeId === 'winter-yuletide');
 	/** Motion requires the personal setting to allow it, the OS to allow
 	    it, and a visible tab — checked again at every cycle start. */
+	// Explicit opt-in only: the default `system` (or `reduced`) setting
+	// never starts snow or flights; the user must choose "Allow motion".
+	const motionAllowed = $derived(accountMotion === 'allowed');
 	const motionOk = $derived(
-		artEnabled &&
-			flight !== undefined &&
-			accountMotion !== 'reduced' &&
-			!osReducedMotion &&
-			!tabHidden
+		artEnabled && flight !== undefined && motionAllowed && !osReducedMotion && !tabHidden
 	);
 	const snowOk = $derived(
-		artEnabled && showSnow && accountMotion !== 'reduced' && !osReducedMotion && !tabHidden
+		artEnabled && showSnow && motionAllowed && !osReducedMotion && !tabHidden
 	);
 
 	const FLAKES = [
@@ -77,11 +76,7 @@
 	 */
 	$effect(() => {
 		const eligible =
-			artEnabled &&
-			flight !== undefined &&
-			accountMotion !== 'reduced' &&
-			!osReducedMotion &&
-			!tabHidden;
+			artEnabled && flight !== undefined && motionAllowed && !osReducedMotion && !tabHidden;
 		if (!eligible) {
 			flightActive = false;
 			return;
@@ -166,10 +161,7 @@
 		height: 3px;
 		border-radius: 999px;
 		background: var(--vael-text-primary);
-		opacity: 0.75;
-		animation-name: snow-fall;
-		animation-iteration-count: infinite;
-		animation-timing-function: linear;
+		opacity: 0;
 	}
 	@keyframes snow-fall {
 		from {
@@ -182,20 +174,15 @@
 	.flight-cross {
 		position: absolute;
 		bottom: 2px;
-		display: flex;
+		display: none;
 		align-items: flex-end;
 		gap: 0.25rem;
-		animation-duration: 13s;
-		animation-timing-function: linear;
-		animation-fill-mode: forwards;
 	}
 	.flight-leftward {
 		right: -180px;
-		animation-name: flight-left;
 	}
 	.flight-rightward {
 		left: -180px;
-		animation-name: flight-right;
 	}
 	.flight-img {
 		height: 1.75rem;
@@ -220,13 +207,25 @@
 			transform: translateX(118vw);
 		}
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.snowflake,
-		.flight-cross {
-			animation: none;
+	/* All animation declarations live inside the no-preference gate. */
+	@media (prefers-reduced-motion: no-preference) {
+		.snowflake {
+			opacity: 0.75;
+			animation-name: snow-fall;
+			animation-iteration-count: infinite;
+			animation-timing-function: linear;
 		}
 		.flight-cross {
-			display: none;
+			display: flex;
+			animation-duration: 13s;
+			animation-timing-function: linear;
+			animation-fill-mode: forwards;
+		}
+		.flight-leftward {
+			animation-name: flight-left;
+		}
+		.flight-rightward {
+			animation-name: flight-right;
 		}
 	}
 </style>
