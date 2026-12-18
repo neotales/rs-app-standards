@@ -6,13 +6,13 @@ Runnable single-repo reference app for the Neotales stack. It validates the spec
 
 By [x0craft](https://github.com/x0craft).
 
-Status: **first milestone runnable.** The shared theme library (`app-standards-themes`) and the `app-standards` CLI (`themes list` / `themes check` / `themes css`) run and are tested in this repo, the first web slice (`ui/`: searchable sample workspace, editable files in lazy CodeMirror 6 by default with opt-in desktop Monaco and a textarea fallback, shared offline JSON/YAML schema intelligence for the workspace config examples, live theme switching, verified in a real browser against the fake-only backend) runs here as a browser-local sample, and the local coding chat sample backend (`app-standards-server`: loopback-only, serves `ui/build`, streams chat turns as SSE) runs here verified offline against a fake provider — a live OpenCode turn through it is still pending verification. The UI chat pane is wired to that backend (same-origin SSE, fake-provider verified end to end in the browser); editor saves remain browser-local. Nothing here is a published release. Every other surface and sample stays labelled planned until it runs in this repo. External foundation, Vaelx, and Laravel adapter crates referenced below are shipped at their current versions.
+Status: **first milestone runnable.** The shared theme library (`app-standards-themes`) and the `app-standards` CLI (the `themes` commands, build-time-generated shell `completions` for bash/zsh/fish/PowerShell/Nushell, and the optional feature-gated `shell-env emit`/`check` — see the CLI section below) run and are tested in this repo, the first web slice (`ui/`: searchable sample workspace, editable files in lazy CodeMirror 6 by default with opt-in desktop Monaco and a textarea fallback, shared offline JSON/YAML schema intelligence for the workspace config examples, live theme switching, verified in a real browser against the fake-only backend) runs here as a browser-local sample, and the local coding chat sample backend (`app-standards-server`: loopback-only, serves `ui/build`, streams chat turns as SSE) runs here verified offline against a fake provider — a live OpenCode turn through it is still pending verification. The UI chat pane is wired to that backend (same-origin SSE, fake-provider verified end to end in the browser); editor saves remain browser-local. Nothing here is a published release. Every other surface and sample stays labelled planned until it runs in this repo. External foundation, Vaelx, and Laravel adapter crates referenced below are shipped at their current versions.
 
-## Reference app (all code in this repo; themes CLI, first web slice, and the loopback chat backend runnable, the rest planned)
+## Reference app (all code in this repo; themes/completions CLI, first web slice, and the loopback chat backend runnable, the rest planned)
 
 | Surface | Form | Status |
 |---|---|---|
-| CLI | Rust | Runnable here (themes commands only; wider CLI surface planned) |
+| CLI | Rust | Runnable here (themes commands and shell completions; `shell-env` behind an opt-in feature; wider CLI surface planned) |
 | Desktop | Rust with Rune, in an isolated workspace | Planned |
 | Mobile | Rust | Planned |
 | Backend | Rust on the foundation -> Vaelx -> Laravel layers below | Runnable here for the local chat sample only (`app-standards-server`, loopback SSE backend on published `laravel-rust` 0.4.0, fake-verified; live OpenCode turn pending); the wider backend stays planned, adapters shipped externally (see Versions) |
@@ -52,6 +52,9 @@ cargo run --locked -- themes check
 cargo run --locked -- themes css
 cargo run --locked -- themes picker
 cargo run --locked -- themes prepaint
+cargo run --locked -- completions bash
+cargo run --locked -p app-standards-cli --features shell-env -- shell-env check \
+  --shell bash --root /work/app --set APP_LOG_LEVEL=debug
 ```
 
 See [`app-standards-themes/README.md`](app-standards-themes/README.md) for the complete `--vael-*` token table and validation matrix, and [`app-standards-cli/README.md`](app-standards-cli/README.md) for the CLI contract and exit codes.
@@ -61,6 +64,12 @@ See [`app-standards-themes/README.md`](app-standards-themes/README.md) for the c
 - Colour rule for every surface: zero cyan/teal/sky. HSL 165-205 is banned.
 
 Canonical detail: [Frontend](https://github.com/neotales/docs/blob/dev/standards/frontend.md) for the `ui/` stack and component rules, [Vael themes](https://github.com/neotales/docs/blob/dev/standards/vael-themes.md) for `--vael-*` tokens, [Code ergonomics](https://github.com/neotales/docs/blob/dev/standards/code-ergonomics.md) for public Rust signatures and documentation at the point of use. The themes built from those standards for the apps live here.
+
+## CLI parsing, completions, and optional shell-env
+
+The CLI parses against a static command tree in the zero-dependency [`app-standards-command`](app-standards-command/README.md) library: `-h`/`--help` after any valid command path prints that node's help (exit 0, stdout), `--` ends option parsing (`themes check -- -h` still names the file `-h`), and usage errors exit 2 on stderr with the node's usage. `app-standards completions <shell>` prints one of five static, names-only scripts (bash, zsh, fish, PowerShell, Nushell/`nu`) generated at build time from the same tree by the CLI's `build.rs` build-dependency — the generator code is never linked into the shipped binary, and the offered commands match the features the binary was built with.
+
+Behind the off-by-default `shell-env` feature, `app-standards shell-env emit`/`check` expose the typed plans of [`app-standards-shell-env`](app-standards-shell-env/README.md): explicit absolute `--root` directories only (operations attach to the most recent root), `check` prints roots/names/counts only and never values, and neither command installs anything, edits dotfiles, sources external configuration, or reads the process environment — `emit` prints a script for the user to install by hand. Tested boundaries: bash and zsh integrations and completions are verified live (including the isolated `vjs app-standards-shell-env/eng/smoke.vts` matrix); fish, PowerShell, and Nushell scripts are generated and syntax-checked where a shell binary exists but remain runtime-**untested** on hosts without them. Default stripped CLI size is +32,128 bytes over the pre-migration baseline under identical release settings (see the CLI README size record); enabling `shell-env` links the five renderers and costs substantially more.
 
 ## Backend layers
 

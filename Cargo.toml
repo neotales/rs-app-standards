@@ -7,6 +7,8 @@ members = [
     "app-standards-themes",
     "app-standards-cli",
     "app-standards-server",
+    "app-standards-command",
+    "app-standards-shell-env",
 ]
 
 [workspace.package]

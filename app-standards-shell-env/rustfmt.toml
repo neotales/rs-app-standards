@@ -1,0 +1,7 @@
+# Stable rustfmt only; see the workspace convention for why nightly-only
+# import options are deliberately not set.
+edition = "2024"
+max_width = 100
+use_field_init_shorthand = true
+use_try_shorthand = true
+newline_style = "Unix"
