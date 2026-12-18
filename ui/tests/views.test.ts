@@ -332,6 +332,7 @@ describe('static-mode views', () => {
 			'/diagnostics',
 			'/chat',
 			'/components/forms',
+			'/layouts/overview',
 			'/appearance'
 		]);
 	});

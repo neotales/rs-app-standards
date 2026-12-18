@@ -41,11 +41,13 @@
 	import type { SearchHit } from '#lib/workspace/search.js';
 	import {
 		Activity,
+		LayoutGrid,
 		Menu,
 		MessageSquare,
 		Palette,
 		PanelLeft,
 		ScrollText,
+		Settings,
 		Shapes
 	} from '@lucide/svelte';
 	import { onMount, setContext } from 'svelte';
@@ -125,6 +127,7 @@
 
 	const isWorkspace = $derived(pathname === '/');
 	const isComponents = $derived(pathname.startsWith('/components/'));
+	const isLayouts = $derived(pathname.startsWith('/layouts'));
 
 	/**
 	 * Read the environment facts that gate theme art. Unknowns (no
@@ -213,7 +216,9 @@
 								? 'appearance'
 								: current.startsWith('/components/')
 									? 'components'
-									: undefined;
+									: current.startsWith('/layouts')
+										? 'layouts'
+										: undefined;
 		if (outcome !== undefined) activity.record('view.opened', outcome);
 	});
 
@@ -409,6 +414,21 @@
 
 			<Button variant="ghost" size="sm" href="/" class="h-11 min-h-11 shrink-0 px-2">
 				<span data-vael-part="brand-sign" class="text-sm whitespace-nowrap">
+					<span data-vael-part="brand-mark" class="hidden shrink-0" aria-hidden="true">
+						<svg
+							width="15"
+							height="15"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.8"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M6 3h8l5 5v13H6z" />
+							<path d="M14 3v5h5" />
+						</svg>
+					</span>
 					<span class="font-semibold">fieldnotes</span>
 					<span class="hidden text-muted-foreground lg:inline"> sample workspace</span>
 				</span>
@@ -467,6 +487,17 @@
 				>
 					<Shapes />
 					<span class="hidden lg:inline">Components</span>
+				</Button>
+				<Button
+					variant={isLayouts ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/layouts/overview"
+					class="h-11 min-h-11 px-2 lg:px-3"
+					aria-label="Layouts"
+					aria-current={isLayouts ? 'page' : undefined}
+				>
+					<LayoutGrid />
+					<span class="hidden lg:inline">Layouts</span>
 				</Button>
 				<Button
 					variant={pathname === '/appearance' ? 'secondary' : 'ghost'}
@@ -565,6 +596,18 @@
 					Components
 				</Button>
 				<Button
+					variant={isLayouts ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/layouts/overview"
+					class="h-11 min-h-11 justify-start px-3"
+					aria-label="Layouts"
+					aria-current={isLayouts ? 'page' : undefined}
+					onclick={() => (navSheetOpen = false)}
+				>
+					<LayoutGrid />
+					Layouts
+				</Button>
+				<Button
 					variant={pathname === '/appearance' ? 'secondary' : 'ghost'}
 					size="sm"
 					href="/appearance"
@@ -629,6 +672,18 @@
 						artEnabled={themeArtEnabled}
 						class="h-[min(270px,26dvh)] w-full shrink-0"
 					/>
+					<div class="hairline-t shrink-0 p-2">
+						<Button
+							variant="ghost"
+							size="sm"
+							href="/appearance"
+							class="h-11 min-h-11 w-full justify-start gap-2 px-2"
+							aria-label="Global settings"
+						>
+							<Settings />
+							Global settings
+						</Button>
+					</div>
 				</aside>
 			{/snippet}
 			{@render navigatorPanel()}
@@ -658,6 +713,19 @@
 							artEnabled={themeArtEnabled}
 							class="h-[min(270px,26dvh)] w-full shrink-0"
 						/>
+						<div class="hairline-t shrink-0 p-2">
+							<Button
+								variant="ghost"
+								size="sm"
+								href="/appearance"
+								class="h-11 min-h-11 w-full justify-start gap-2 px-2"
+								aria-label="Global settings"
+								onclick={() => (navigatorSheetOpen = false)}
+							>
+								<Settings />
+								Global settings
+							</Button>
+						</div>
 					</div>
 				</Sheet.Content>
 			</Sheet.Root>

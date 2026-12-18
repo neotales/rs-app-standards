@@ -38,6 +38,7 @@ describe('theme preferences', () => {
 			'alabaster-creme',
 			'obsidian-amethyst',
 			'alabaster-amethyst',
+			'vercel',
 			'high-contrast-dark',
 			'high-contrast-light',
 			'winter-yuletide',
@@ -63,7 +64,7 @@ describe('theme preferences', () => {
 			['vaeljs', 4],
 			['bright', 2],
 			['muted', 4],
-			['classic', 2],
+			['classic', 3],
 			['contrast', 2],
 			['expressive', 6]
 		]);

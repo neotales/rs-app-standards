@@ -28,6 +28,7 @@ function htmlFiles(dir) {
 
 const files = htmlFiles(buildDir);
 const failures = [];
+if (files.length === 0) failures.push('no prerendered HTML pages found in build output');
 for (const file of files) {
 	const html = readFileSync(file, 'utf8');
 	const rel = file.slice(buildDir.length + 1);

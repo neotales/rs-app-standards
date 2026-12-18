@@ -42,6 +42,7 @@ export type ActivityOutcome =
 	| 'diagnostics'
 	| 'appearance'
 	| 'components'
+	| 'layouts'
 	| 'display_name'
 	| 'avatar'
 	| 'density'
@@ -107,6 +108,7 @@ const OUTCOME_LABELS: Record<ActivityOutcome, string> = {
 	diagnostics: 'Diagnostics',
 	appearance: 'Appearance',
 	components: 'Components',
+	layouts: 'Layouts',
 	display_name: 'Display name',
 	avatar: 'Portrait',
 	density: 'Density',

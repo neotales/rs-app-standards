@@ -22,6 +22,7 @@ import stPatricksUrl from './themes/st-patricks.css?url';
 import springEasterUrl from './themes/spring-easter.css?url';
 import storybookUrl from './themes/storybook.css?url';
 import pixelChronicleUrl from './themes/pixel-chronicle.css?url';
+import vercelUrl from './themes/vercel.css?url';
 
 /** Structure stylesheet URL per expressive theme ID (built asset chunks). */
 export const THEME_STRUCTURE_URLS: Readonly<Record<string, string>> = {
@@ -30,7 +31,10 @@ export const THEME_STRUCTURE_URLS: Readonly<Record<string, string>> = {
 	'st-patricks': stPatricksUrl,
 	'spring-easter': springEasterUrl,
 	storybook: storybookUrl,
-	'pixel-chronicle': pixelChronicleUrl
+	'pixel-chronicle': pixelChronicleUrl,
+	// Non-scene structure: loaded for the vercel theme alone, never via
+	// the expressive/scene registry in theme-scenes.ts.
+	vercel: vercelUrl
 };
 
 /**
@@ -40,6 +44,7 @@ export const THEME_STRUCTURE_URLS: Readonly<Record<string, string>> = {
  * picker metadata, never a hand-listed theme set.
  */
 export function themeStructureId(preference: string | null | undefined): string | null {
+	if (typeof preference === 'string' && preference in THEME_STRUCTURE_URLS) return preference;
 	const id = pickerExpressiveId(preference);
 	return id !== null && id in THEME_STRUCTURE_URLS ? id : null;
 }
