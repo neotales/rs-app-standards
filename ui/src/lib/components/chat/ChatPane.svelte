@@ -84,7 +84,7 @@
 			submit();
 		}
 	}
-// No window-level Escape handler: Escape dismisses only the top
+	// No window-level Escape handler: Escape dismisses only the top
 	// dialog/drawer (bits-ui), never the whole chat view. Focus returns
 	// to the triggering control when a dialog/sheet closes.
 	let conflictAlertEl = $state<HTMLDivElement | null>(null);
