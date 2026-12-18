@@ -22,9 +22,15 @@
 		controller: ActivityController;
 		/** Back to the workspace, when the host provides navigation. */
 		onClose?: () => void;
+		/**
+		 * Compact chrome for the diagnostics dock sheet: the explanatory
+		 * caption stays available to assistive tech but takes no vertical
+		 * space, and button labels collapse to icons on narrow widths.
+		 */
+		compact?: boolean;
 	}
 
-	let { controller, onClose }: Props = $props();
+	let { controller, onClose, compact = false }: Props = $props();
 
 	const LEVEL_OPTIONS: { value: ActivityViewerLevel; label: string }[] = [
 		{ value: 'all', label: 'All levels' },
@@ -152,7 +158,7 @@
 					· {pendingCount} new hidden{/if}
 			{/if}
 		</p>
-		<div class="ml-auto flex items-center gap-1.5">
+		<div class="ml-auto flex flex-wrap items-center gap-1.5">
 			<Button
 				variant="outline"
 				size="sm"
@@ -231,7 +237,7 @@
 				</Select.Content>
 			</Select.Root>
 		</span>
-		<p class="w-full text-xs text-muted-foreground">
+		<p class={compact ? 'sr-only' : 'w-full text-xs text-muted-foreground'}>
 			Recorded on this device from real actions (saves, theme and editor changes, settings, views).
 			Entries hold only the action and result — no file names, search text, prompts, or settings
 			values — and clear with the button above.

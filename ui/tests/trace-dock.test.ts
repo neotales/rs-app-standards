@@ -3,6 +3,7 @@ import { axe } from 'vitest-axe';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DiagnosticsDock from '#lib/components/diagnostics/DiagnosticsDock.svelte';
 import TraceDockHarness from './trace-dock-harness.svelte';
+import StreamOwnershipHarness from './stream-ownership-harness.svelte';
 import { parseSgrSegments, MAX_ANSI_SEGMENTS } from '#lib/logs/ansi.js';
 import { isBannedHueHex, plainLogLine } from '#lib/logs/client.js';
 import {
@@ -374,6 +375,36 @@ describe('DiagnosticsDock (static)', () => {
 		expect(results.violations).toEqual([]);
 	});
 
+	it('lets a nested Select dismiss on Escape before the dock closes', async () => {
+		const logs = new LogsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
+		const metrics = new MetricsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
+		const diagnostics = new DiagnosticsController({
+			fetchFn: throwingFetch() as unknown as typeof fetch
+		});
+		render(TraceDockHarness, {
+			props: { logs, metrics, diagnostics, activity: seededActivity() }
+		});
+		const trigger = screen.getByLabelText(/Show minimum example log level/);
+		await fireEvent.click(trigger);
+		await vi.waitFor(() =>
+			expect(
+				document.querySelector('[data-slot="select-content"]')?.getAttribute('data-state')
+			).toBe('open')
+		);
+		// First Escape dismisses only the select; the sheet stays open and
+		// nothing reaches the bubble-phase listener behind the dock.
+		await fireEvent.keyDown(document.activeElement ?? trigger, { key: 'Escape' });
+		await vi.waitFor(() =>
+			expect(document.querySelector('[data-slot="select-content"]')).toBeNull()
+		);
+		expect(screen.getByLabelText('dock open').textContent).toBe('true');
+		expect(screen.getByLabelText('window escapes').textContent).toBe('0');
+		// Second Escape closes the sheet itself, still without leaking.
+		await fireEvent.keyDown(screen.getByLabelText('Filter activity'), { key: 'Escape' });
+		expect(screen.getByLabelText('dock open').textContent).toBe('false');
+		expect(screen.getByLabelText('window escapes').textContent).toBe('0');
+	});
+
 	it('closes on Escape inside the dock without letting it reach panes behind', async () => {
 		const logs = new LogsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
 		const metrics = new MetricsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
@@ -489,5 +520,248 @@ describe('DiagnosticsDock (server)', () => {
 		const linked = await screen.findByRole('table', { name: 'Linked log records' });
 		expect(within(linked).getByText(/Linked server line/)).toBeTruthy();
 		expect(linked.textContent).not.toContain('Unrelated server line');
+	});
+
+	function heldStream() {
+		let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+		const stream = new ReadableStream<Uint8Array>({
+			start(c) {
+				controller = c;
+			}
+		});
+		return {
+			stream,
+			enqueue(text: string) {
+				try {
+					controller?.enqueue(new TextEncoder().encode(text));
+				} catch {
+					// Stream cancelled after final release: enqueue is a no-op here.
+				}
+			}
+		};
+	}
+
+	function logEvent(seq: number, message: string): string {
+		const payload = {
+			seq,
+			ts_ms: T0 + seq * 10,
+			level: 'info',
+			target: 'app_standards_server::provider',
+			message,
+			fields: {},
+			trace_id: null,
+			segments: [{ text: message, fg: null, bold: false, dim: false, italic: false }],
+			line: `INFO app_standards_server::provider ${message}`
+		};
+		return `event: log\ndata: ${JSON.stringify(payload)}\n\n`;
+	}
+
+	const helloEvent =
+		'event: hello\ndata: {"kind":"hello","boot_id":"' +
+		'b'.repeat(32) +
+		'","oldest_seq":1,"latest_seq":0,"capture_level":"info","dropped":0}\n\n';
+
+	function rawErrorsPayload() {
+		return {
+			enabled: true,
+			persistence: 'sqlite_sample',
+			boot_id: TRACE,
+			generated_at_ms: T0 + 60_000,
+			errors: [
+				{
+					id: 7,
+					at_ms: T0 + 1_100,
+					boot_id: TRACE,
+					code: 'provider_error',
+					message: 'The provider failed.',
+					route: '/api/chat/turns',
+					trace_id: TRACE,
+					span_id: ROOT
+				}
+			],
+			meta: { returned: 1, dropped_traces: 0, pending_traces: 0 },
+			limits: rawTraces().limits
+		};
+	}
+
+	function rawMetricsPayload() {
+		return {
+			enabled: true,
+			persistence: 'sqlite_sample',
+			boot_id: TRACE,
+			generated_at_ms: T0 + 60_000,
+			range: '24h',
+			range_start_ms: T0 - 3_600_000,
+			range_end_ms: T0 + 60_000,
+			series: [],
+			meta: {
+				series_count: 0,
+				points_returned: 0,
+				truncated: false,
+				dropped_measurements: 0,
+				dropped_flush_batches: 0,
+				flush_errors: 0,
+				pending_series: 0
+			},
+			limits: {
+				retention_ms: 604_800_000,
+				max_stored_points: 100_000,
+				max_series: 512,
+				max_series_per_instrument: 64,
+				max_points_returned: 5_000,
+				flush_interval_secs: 5,
+				histogram_bounds_ms: [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000]
+			}
+		};
+	}
+
+	it('loads each server tab exactly once, incl. the error-to-trace jump', async () => {
+		const counts = { stream: 0, traces: 0, detail: 0, errors: 0, metrics: 0 };
+		const fetchFn = vi.fn(async (url: unknown) => {
+			const target = String(url);
+			if (target.includes('/observability/session')) return okJson({ ok: true });
+			if (target.includes('/observability/status'))
+				return okJson({ boot_id: 'b'.repeat(32), capture_level: 'info' });
+			if (target.includes('/logs/stream')) {
+				counts.stream += 1;
+				return {
+					ok: true,
+					status: 200,
+					headers: new Headers(),
+					body: heldStream().stream
+				} as unknown as Response;
+			}
+			if (target.includes(`/traces/${TRACE}`)) {
+				counts.detail += 1;
+				return okJson(rawDetail());
+			}
+			if (target.includes('/observability/traces')) {
+				counts.traces += 1;
+				return okJson(rawTraces());
+			}
+			if (target.includes('/observability/errors')) {
+				counts.errors += 1;
+				return okJson(rawErrorsPayload());
+			}
+			if (target.includes('/observability/metrics')) {
+				counts.metrics += 1;
+				return okJson(rawMetricsPayload());
+			}
+			throw new Error(`unexpected fetch ${target}`);
+		});
+		const shared = fetchFn as unknown as typeof fetch;
+		const logs = new LogsController({ fetchFn: shared, sleepFn: async () => undefined });
+		const diagnostics = new DiagnosticsController({ fetchFn: shared });
+		const metrics = new MetricsController({ fetchFn: shared });
+		render(DiagnosticsDock, {
+			props: {
+				open: true,
+				tab: 'logs',
+				mode: 'server',
+				logs,
+				metrics,
+				diagnostics,
+				activity: seededActivity()
+			}
+		});
+		await vi.waitFor(() => expect(counts.stream).toBe(1));
+
+		await fireEvent.click(screen.getByRole('tab', { name: 'Traces' }));
+		await vi.waitFor(() => expect(counts.traces).toBe(1));
+		expect(counts.errors + counts.metrics + counts.detail).toBe(0);
+
+		await fireEvent.click(screen.getByRole('tab', { name: 'Errors' }));
+		await vi.waitFor(() => expect(counts.errors).toBe(1));
+		expect(counts.traces).toBe(1);
+
+		// Error -> trace jump: one more list load (tab switch) + one detail.
+		// (Inactive tab panels stay in the DOM, so pick the button in the
+		// active tabpanel.)
+		const jumpName = `View trace ${TRACE.slice(0, 8)}`;
+		const inActivePanel = () =>
+			screen
+				.getAllByRole('button', { name: jumpName, hidden: true })
+				.find((b) => b.closest('[role="tabpanel"]')?.getAttribute('data-state') === 'active');
+		await vi.waitFor(() => expect(inActivePanel()).toBeTruthy());
+		await fireEvent.click(inActivePanel() as HTMLElement);
+		await vi.waitFor(() => expect(counts.detail).toBe(1));
+		await vi.waitFor(() => expect(counts.traces).toBe(2));
+		expect(counts.errors).toBe(1);
+		expect(counts.metrics).toBe(0);
+		expect(counts.stream).toBe(1);
+
+		await fireEvent.click(screen.getByRole('tab', { name: 'Metrics' }));
+		await vi.waitFor(() => expect(counts.metrics).toBe(1));
+		expect(counts.stream).toBe(1);
+	});
+
+	it('shares one stream between the /logs page and the dock across unmounts', async () => {
+		const held: ReturnType<typeof heldStream>[] = [];
+		const streamUrls: string[] = [];
+		const fetchFn = vi.fn(async (url: unknown) => {
+			const target = String(url);
+			if (target.includes('/observability/session')) return okJson({ ok: true });
+			if (target.includes('/observability/status'))
+				return okJson({ boot_id: 'b'.repeat(32), capture_level: 'info' });
+			if (target.includes('/logs/stream')) {
+				streamUrls.push(target);
+				const next = heldStream();
+				held.push(next);
+				return {
+					ok: true,
+					status: 200,
+					headers: new Headers(),
+					body: next.stream
+				} as unknown as Response;
+			}
+			throw new Error(`unexpected fetch ${target}`);
+		});
+		const shared = fetchFn as unknown as typeof fetch;
+		const logs = new LogsController({ fetchFn: shared, sleepFn: async () => undefined });
+		const diagnostics = new DiagnosticsController({ fetchFn: shared });
+		const metrics = new MetricsController({ fetchFn: shared });
+		const { rerender } = render(StreamOwnershipHarness, {
+			props: {
+				logs,
+				metrics,
+				diagnostics,
+				activity: seededActivity(),
+				showRoute: true,
+				dockOpen: true
+			}
+		});
+		await vi.waitFor(() => expect(held.length).toBe(1));
+		expect(logs.consumerCount).toBe(2);
+		held[0].enqueue(helloEvent);
+		held[0].enqueue(logEvent(1, 'first line'));
+		await vi.waitFor(() => expect(logs.entries.length).toBe(1));
+
+		// Dock closes over the page: page keeps the shared stream alive.
+		await rerender({ dockOpen: false });
+		expect(logs.consumerCount).toBe(1);
+		held[0].enqueue(logEvent(2, 'page still flowing'));
+		await vi.waitFor(() => expect(logs.entries.length).toBe(2));
+		expect(held.length).toBe(1);
+
+		// Reopen the dock, then unmount the page: dock keeps it alive.
+		await rerender({ dockOpen: true });
+		expect(logs.consumerCount).toBe(2);
+		await rerender({ showRoute: false });
+		expect(logs.consumerCount).toBe(1);
+		held[0].enqueue(logEvent(3, 'dock still flowing'));
+		await vi.waitFor(() => expect(logs.entries.length).toBe(3));
+		expect(held.length).toBe(1);
+
+		// Last consumer leaves: stream stops; reopening resumes by cursor.
+		await rerender({ dockOpen: false });
+		await vi.waitFor(() => expect(logs.status).toBe('idle'));
+		await rerender({ dockOpen: true });
+		await vi.waitFor(() => expect(held.length).toBe(2));
+		expect(streamUrls[1]).toContain('after=3');
+		held[1].enqueue(logEvent(3, 'replayed duplicate'));
+		held[1].enqueue(logEvent(4, 'resumed line'));
+		await vi.waitFor(() => expect(logs.entries.length).toBe(4));
+		const seqs = logs.entries.map((e) => (e.type === 'log' ? e.record.seq : -1));
+		expect(seqs).toEqual([1, 2, 3, 4]);
 	});
 });

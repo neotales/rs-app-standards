@@ -16,10 +16,13 @@
 	import { pipelineExampleRecords } from '#lib/logs/pipeline-example.js';
 	import type { LogRecord } from '#lib/logs/client.js';
 	import type { DiagnosticsDockTab } from '#lib/shell-context.js';
+	import { isInsideSurface, layeredEscape } from '#lib/layered-escape.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
-	import { Maximize2, Minimize2, RefreshCw } from '@lucide/svelte';
+	import { ChevronDown, Maximize2, Minimize2, RefreshCw } from '@lucide/svelte';
+	import { untrack } from 'svelte';
 
 	interface Props {
 		/** Whether the dock sheet is open. */
@@ -67,14 +70,10 @@
 		else if (active === 'metrics') void metrics.refresh();
 	}
 
-	function handleTabChange(value: string): void {
-		tab = value as DiagnosticsDockTab;
-		loadActiveTab(tab);
-	}
-
 	function openTraceFromError(traceId: string): void {
+		// Switching to Traces loads the list via the single load effect;
+		// only the detail read is explicit here.
 		tab = 'traces';
-		void diagnostics.refreshTraces();
 		void diagnostics.openTrace(traceId);
 	}
 
@@ -84,32 +83,36 @@
 	}
 
 	/**
-	 * Escape inside the dock closes only the dock (capture phase, so a
-	 * pane behind the sheet — e.g. chat's own Escape-to-home — does not
-	 * also fire). Focus return to the opener is handled by the shell.
+	 * Layered Escape: nested popups (Selects, this dock's menu) dismiss
+	 * first; the next press closes the sheet — without leaking to panes
+	 * behind it. Focus return to the opener is handled by the shell.
 	 */
 	function handleWindowKeydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape' || !open) return;
-		const target = event.target as HTMLElement | null;
-		if (!target?.closest?.('[data-vael-part="diagnostics-dock"]')) return;
-		event.preventDefault();
-		event.stopPropagation();
-		open = false;
+		if (!open) return;
+		const dockElement = document.querySelector('[data-vael-part="diagnostics-dock"]');
+		layeredEscape(event, isInsideSurface(event.target, dockElement), () => {
+			open = false;
+		});
 	}
 
-	// Server mode only: opening the dock starts (or resumes) the guarded
-	// log stream so trace-linked records can match, and closing pauses
-	// it with entries and the resume cursor intact — the same lifecycle
-	// as the full Logs page. Static mode never touches the stream.
+	// Shared stream ownership (server mode only): the dock is one
+	// consumer of the shell's single log connection alongside the full
+	// Logs page. Acquire on open, release on close — the connection
+	// stops only when the last consumer leaves, and a user pause inside
+	// LogDock survives tab switches and close/reopen. Static mode never
+	// touches the stream.
 	$effect(() => {
 		const isOpen = open;
-		const activeTab = tab;
-		if (isOpen && mode === 'server') {
-			void logs.open();
-			loadActiveTab(activeTab);
-		}
-		if (!isOpen && wasOpen && mode === 'server') logs.close();
+		if (mode === 'server' && isOpen && !wasOpen) untrack(() => logs.acquire());
+		else if (mode === 'server' && !isOpen && wasOpen) untrack(() => logs.release());
 		wasOpen = isOpen;
+	});
+
+	// Single tab-load path: the load effect (untracked controller reads,
+	// so payload updates never retrigger it) — no duplicate handler.
+	$effect(() => {
+		const activeTab = tab;
+		if (open && mode === 'server') untrack(() => loadActiveTab(activeTab));
 	});
 </script>
 
@@ -117,7 +120,8 @@
 	Global diagnostics dock: an overlay over any route, never a
 	navigation. The page beneath (editor drafts, chat, focus) is not
 	remounted; closing returns focus to the trigger (handled by the
-	shell) and pauses the server stream with its cursor intact.
+	shell) and releases this surface's share of the server stream with
+	entries and the resume cursor intact.
 -->
 <svelte:window onkeydowncapture={handleWindowKeydown} />
 
@@ -127,11 +131,74 @@
 		data-vael-part="diagnostics-dock"
 		class={expanded
 			? 'gap-0 p-0 data-[side=bottom]:h-[92dvh] data-[side=bottom]:max-h-[92dvh]'
-			: 'gap-0 p-0 data-[side=bottom]:h-[68dvh] data-[side=bottom]:max-h-[68dvh] sm:data-[side=bottom]:h-[38dvh] sm:data-[side=bottom]:max-h-[38dvh]'}
+			: 'gap-0 p-0 data-[side=bottom]:h-[76dvh] data-[side=bottom]:max-h-[76dvh] sm:data-[side=bottom]:h-[46dvh] sm:data-[side=bottom]:max-h-[46dvh]'}
 	>
-		<Sheet.Header class="hairline-b shrink-0 px-4 pt-3 pr-14 pb-2">
-			<Sheet.Title>Diagnostics</Sheet.Title>
-			<Sheet.Description>
+		<Sheet.Header class="hairline-b shrink-0 px-4 pt-3 pb-2">
+			<div class="flex items-center gap-2 pr-10">
+				<Sheet.Title>Diagnostics</Sheet.Title>
+				<div class="ml-auto flex items-center gap-1">
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						class="h-11 min-h-11 min-w-11"
+						aria-pressed={expanded}
+						aria-label={expanded ? 'Restore diagnostics dock size' : 'Expand diagnostics dock'}
+						title={expanded ? 'Restore size' : 'Expand'}
+						onclick={() => (expanded = !expanded)}
+					>
+						{#if expanded}
+							<Minimize2 />
+						{:else}
+							<Maximize2 />
+						{/if}
+					</Button>
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger>
+							{#snippet child({ props })}
+								<Button variant="ghost" size="sm" class="h-11 min-h-11 px-3" {...props}>
+									More
+									<ChevronDown />
+								</Button>
+							{/snippet}
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Content align="end">
+							<DropdownMenu.Item>
+								{#snippet child({ props })}
+									<Button
+										variant="ghost"
+										size="sm"
+										href="/logs"
+										class="w-full justify-start"
+										{...props}
+									>
+										Full Logs page
+									</Button>
+								{/snippet}
+							</DropdownMenu.Item>
+							<DropdownMenu.Item>
+								{#snippet child({ props })}
+									<Button
+										variant="ghost"
+										size="sm"
+										href="/diagnostics"
+										class="w-full justify-start"
+										{...props}
+									>
+										Full Diagnostics page
+									</Button>
+								{/snippet}
+							</DropdownMenu.Item>
+							{#if mode === 'server' && (tab === 'traces' || tab === 'errors')}
+								<DropdownMenu.Item onSelect={() => loadActiveTab(tab)}>
+									<RefreshCw />
+									Refresh
+								</DropdownMenu.Item>
+							{/if}
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
+				</div>
+			</div>
+			<Sheet.Description class="sr-only">
 				{#if mode === 'server'}
 					Logs, traces, metrics, and errors from this local server. The page behind stays open;
 					closing this dock returns you to it.
@@ -142,43 +209,7 @@
 			</Sheet.Description>
 		</Sheet.Header>
 
-		<div class="flex shrink-0 flex-wrap items-center gap-2 px-4 pb-2">
-			<Button variant="ghost" size="sm" class="h-11 min-h-11 px-3" href="/logs">
-				Full Logs page
-			</Button>
-			<Button variant="ghost" size="sm" class="h-11 min-h-11 px-3" href="/diagnostics">
-				Full Diagnostics page
-			</Button>
-			<Button
-				variant="ghost"
-				size="sm"
-				class="ml-auto h-11 min-h-11 px-3"
-				aria-pressed={expanded}
-				aria-label={expanded ? 'Restore diagnostics dock size' : 'Expand diagnostics dock'}
-				title={expanded ? 'Restore size' : 'Expand'}
-				onclick={() => (expanded = !expanded)}
-			>
-				{#if expanded}
-					<Minimize2 />
-					<span class="hidden sm:inline">Restore</span>
-				{:else}
-					<Maximize2 />
-					<span class="hidden sm:inline">Expand</span>
-				{/if}
-			</Button>
-			{#if mode === 'server' && (tab === 'traces' || tab === 'errors')}
-				<Button size="sm" class="h-11 min-h-11 px-3" onclick={() => loadActiveTab(tab)}>
-					<RefreshCw />
-					Refresh
-				</Button>
-			{/if}
-		</div>
-
-		<Tabs.Root
-			bind:value={tab}
-			onValueChange={(value: string) => handleTabChange(value)}
-			class="flex min-h-0 flex-1 flex-col"
-		>
+		<Tabs.Root bind:value={tab} class="flex min-h-0 flex-1 flex-col">
 			<div class="shrink-0 px-4 pb-2">
 				<Tabs.List aria-label="Diagnostics dock sections" class="h-11 min-h-11 w-full max-w-md">
 					<Tabs.Trigger value="logs" class="min-h-11">Logs</Tabs.Trigger>
@@ -190,17 +221,23 @@
 
 			<Tabs.Content value="logs" class="flex min-h-0 flex-1 flex-col">
 				{#if mode === 'server'}
-					<LogDock controller={logs} onClose={() => (open = false)} class="min-h-0 flex-1" />
+					<LogDock
+						controller={logs}
+						onClose={() => (open = false)}
+						class="min-h-0 flex-1"
+						compact
+					/>
 				{:else}
 					<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-						<div class="flex h-[340px] shrink-0 flex-col">
-							<LocalLogView controller={activity} />
+						<div class="flex h-[300px] shrink-0 flex-col">
+							<LocalLogView controller={activity} compact />
 						</div>
-						<div class="flex h-[340px] shrink-0 flex-col">
+						<div class="flex h-[300px] shrink-0 flex-col">
 							<PipelineExampleLogView
 								records={exampleRecords}
 								traceFilter={exampleTraceFilter}
 								onClearTraceFilter={() => (exampleTraceFilter = null)}
+								compact
 							/>
 						</div>
 					</div>

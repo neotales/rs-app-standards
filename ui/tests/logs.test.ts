@@ -167,6 +167,8 @@ function heldStream(): HeldStream {
 	};
 }
 
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 function okJson(body: unknown): Response {
 	return {
 		ok: true,
@@ -258,6 +260,122 @@ describe('LogsController', () => {
 		expect(logs.captureLevel).toBe('debug');
 
 		logs.pause();
+	});
+
+	it('shares one stream across consumers and stops only at the last release', async () => {
+		const held: HeldStream[] = [];
+		const streamUrls: string[] = [];
+		const fetchFn = vi.fn(async (url: unknown) => {
+			const target = String(url);
+			if (target.includes('/session')) return okJson({ ok: true });
+			if (target.includes('/status'))
+				return okJson({ boot_id: 'b'.repeat(32), capture_level: 'info' });
+			if (target.includes('/logs/stream')) {
+				streamUrls.push(target);
+				const next = heldStream();
+				held.push(next);
+				return {
+					ok: true,
+					status: 200,
+					headers: new Headers(),
+					body: next.stream
+				} as unknown as Response;
+			}
+			throw new Error(`unexpected fetch ${target}`);
+		});
+		const logs = new LogsController({
+			fetchFn: fetchFn as unknown as typeof fetch,
+			sleepFn: async () => undefined
+		});
+		const hello =
+			'event: hello\ndata: {"kind":"hello","boot_id":"' +
+			'b'.repeat(32) +
+			'","oldest_seq":1,"latest_seq":0,"capture_level":"info","dropped":0}\n\n';
+
+		// Two consumers (route page + dock) share exactly one stream.
+		logs.acquire();
+		logs.acquire();
+		expect(logs.consumerCount).toBe(2);
+		await vi.waitFor(() => expect(held.length).toBe(1));
+		held[0].enqueue(hello);
+		held[0].enqueue(logBlock(recordPayload({ seq: 1 })));
+		await vi.waitFor(() => expect(logs.entries.length).toBe(1));
+
+		// First release (dock closes over the page): stream keeps running.
+		logs.release();
+		expect(logs.consumerCount).toBe(1);
+		held[0].enqueue(logBlock(recordPayload({ seq: 2, message: 'still flowing' })));
+		await vi.waitFor(() => expect(logs.entries.length).toBe(2));
+		expect(streamUrls).toHaveLength(1);
+
+		// Last release (/logs unmounts): connection stops, state survives.
+		logs.release();
+		await vi.waitFor(() => expect(logs.status).toBe('idle'));
+		expect(logs.lastSeq).toBe(2);
+
+		// Re-acquire resumes from the cursor with no duplicates on replay.
+		logs.acquire();
+		await vi.waitFor(() => expect(held.length).toBe(2));
+		expect(streamUrls[1]).toContain('after=2');
+		held[1].enqueue(logBlock(recordPayload({ seq: 2, message: 'replayed duplicate' })));
+		held[1].enqueue(logBlock(recordPayload({ seq: 3, message: 'fresh' })));
+		await vi.waitFor(() => expect(logs.entries.length).toBe(3));
+		expect(logs.entries.map((e) => (e.type === 'log' ? e.record.seq : -1))).toEqual([1, 2, 3]);
+		logs.release();
+	});
+
+	it('keeps a user pause across consumer churn until explicit resume', async () => {
+		const held: HeldStream[] = [];
+		const fetchFn = vi.fn(async (url: unknown) => {
+			const target = String(url);
+			if (target.includes('/session')) return okJson({ ok: true });
+			if (target.includes('/status'))
+				return okJson({ boot_id: 'b'.repeat(32), capture_level: 'info' });
+			if (target.includes('/logs/stream')) {
+				const next = heldStream();
+				held.push(next);
+				return {
+					ok: true,
+					status: 200,
+					headers: new Headers(),
+					body: next.stream
+				} as unknown as Response;
+			}
+			throw new Error(`unexpected fetch ${target}`);
+		});
+		const logs = new LogsController({
+			fetchFn: fetchFn as unknown as typeof fetch,
+			sleepFn: async () => undefined
+		});
+
+		logs.acquire();
+		await vi.waitFor(() => expect(held.length).toBe(1));
+		held[0].enqueue(logBlock(recordPayload({ seq: 1 })));
+		await vi.waitFor(() => expect(logs.entries.length).toBe(1));
+
+		logs.pause();
+		expect(logs.status).toBe('paused');
+		expect(logs.userPaused).toBe(true);
+
+		// A second consumer arriving (and later leaving) must not resume.
+		logs.acquire();
+		await sleep(50);
+		expect(held.length).toBe(1);
+		expect(logs.status).toBe('paused');
+		logs.release();
+		logs.release();
+		expect(logs.status).toBe('paused');
+		logs.acquire();
+		await sleep(50);
+		expect(held.length).toBe(1);
+		expect(logs.status).toBe('paused');
+
+		// Explicit resume restarts from the cursor.
+		logs.resume();
+		await vi.waitFor(() => expect(held.length).toBe(2));
+		held[1].enqueue(logBlock(recordPayload({ seq: 2, message: 'resumed' })));
+		await vi.waitFor(() => expect(logs.entries.length).toBe(2));
+		logs.release();
 	});
 
 	it('reports the standardized disabled state and stops', async () => {

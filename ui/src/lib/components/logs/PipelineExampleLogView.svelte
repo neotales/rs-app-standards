@@ -22,9 +22,20 @@
 		traceFilter?: string | null;
 		/** Clears the external trace filter (shown as a removable chip). */
 		onClearTraceFilter?: () => void;
+		/**
+		 * Compact chrome for the diagnostics dock sheet: the explanatory
+		 * caption stays available to assistive tech but takes no vertical
+		 * space, and button labels collapse to icons on narrow widths.
+		 */
+		compact?: boolean;
 	}
 
-	let { records: recordsProp, traceFilter = null, onClearTraceFilter }: Props = $props();
+	let {
+		records: recordsProp,
+		traceFilter = null,
+		onClearTraceFilter,
+		compact = false
+	}: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	const records: LogRecord[] = recordsProp ?? pipelineExampleRecords(Date.now());
@@ -134,7 +145,7 @@
 			{#if paused}· paused{/if}
 			{#if cleared}· view cleared{/if}
 		</p>
-		<div class="ml-auto flex items-center gap-1.5">
+		<div class="ml-auto flex flex-wrap items-center gap-1.5">
 			<Button
 				variant="outline"
 				size="sm"
@@ -251,7 +262,7 @@
 				</Button>
 			</span>
 		{/if}
-		<p class="w-full text-xs text-muted-foreground">
+		<p class={compact ? 'sr-only' : 'w-full text-xs text-muted-foreground'}>
 			Representative styled lines for this viewer. Nothing runs, no command is sent, and these lines
 			are not a real log source.
 		</p>

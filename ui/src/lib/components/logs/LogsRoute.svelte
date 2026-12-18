@@ -37,14 +37,17 @@
 		return onCloseProp?.() ?? shell?.goHome();
 	}
 
+	// Shared stream ownership: this page is one consumer of the shell's
+	// single connection (the diagnostics dock may be another). The
+	// connection stops only when the last consumer releases.
 	onMount(() => {
 		// Server mode only: a static artifact must never mint a session,
 		// probe, or otherwise touch `/api/*`.
-		if (effectiveMode === 'server') void logs?.open();
+		if (effectiveMode === 'server') logs?.acquire();
 	});
 
 	onDestroy(() => {
-		if (effectiveMode === 'server') logs?.close();
+		if (effectiveMode === 'server') logs?.release();
 	});
 </script>
 

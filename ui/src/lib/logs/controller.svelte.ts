@@ -33,8 +33,16 @@ const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
  *
  * The capture level lives here only as a mirror of server truth (from
  * status/hello/apply responses); the viewer filter is component-local
- * display state and never reaches this controller. Closing the dock
- * pauses the connection without dropping entries or the resume point.
+ * display state and never reaches this controller.
+ *
+ * Stream ownership is shared: consumers (the `/logs` page, the global
+ * diagnostics dock) call {@link acquire} when they appear and
+ * {@link release} when they go away. Exactly one connection runs while
+ * at least one consumer remains, whichever mounted first; entries and
+ * the resume cursor survive every release. The user's own pause/resume
+ * is separate lifecycle state ({@link pause}/{@link resume}): acquiring
+ * never overrides a user pause, and releasing the last consumer stops
+ * the connection without clearing it.
  */
 export class LogsController {
 	entries = $state<LogViewEntry[]>([]);
@@ -51,6 +59,8 @@ export class LogsController {
 	#sessionReady = false;
 	#bootReset = false;
 	#running = false;
+	#consumers = 0;
+	#userPaused = false;
 
 	constructor(options: LogsControllerOptions = {}) {
 		this.#fetchFn = options.fetchFn;
@@ -60,6 +70,51 @@ export class LogsController {
 	/** Last log sequence seen (the resume point); 0 before any record. */
 	get lastSeq(): number {
 		return this.#lastSeq;
+	}
+
+	/** Live stream consumers (route page and/or dock) holding the connection open. */
+	get consumerCount(): number {
+		return this.#consumers;
+	}
+
+	/** Whether the user paused the stream (independent of consumer lifecycle). */
+	get userPaused(): boolean {
+		return this.#userPaused;
+	}
+
+	/**
+	 * Registers one consumer and starts the shared connection unless the
+	 * user has paused it. Consumers must pair every acquire with exactly
+	 * one {@link release}.
+	 */
+	acquire(): void {
+		this.#consumers += 1;
+		if (!this.#userPaused) void this.open();
+	}
+
+	/**
+	 * Drops one consumer. The connection stops only when the last
+	 * consumer leaves; a user pause survives for the next consumer.
+	 */
+	release(): void {
+		if (this.#consumers > 0) this.#consumers -= 1;
+		if (this.#consumers === 0) this.#stopForLifecycle();
+	}
+
+	/** Stops the connection loop without touching ownership or user pause. */
+	#stopConnection(): void {
+		this.#generation += 1;
+		this.#abortController?.abort();
+		this.#abortController = null;
+		this.#running = false;
+	}
+
+	/** Lifecycle stop at zero consumers: idle, or paused when the user paused. */
+	#stopForLifecycle(): void {
+		this.#stopConnection();
+		if (this.status !== 'disabled' && this.status !== 'error') {
+			this.status = this.#userPaused ? 'paused' : 'idle';
+		}
 	}
 
 	#fetch(): typeof fetch {
@@ -109,10 +164,11 @@ export class LogsController {
 	 * Opens (or resumes) the connection: mints a session if needed, reads
 	 * status, then streams with reconnect/backoff until paused/closed or
 	 * the server reports observability disabled. Safe to call repeatedly;
-	 * overlapping calls share one loop.
+	 * overlapping calls share one loop. A user pause always wins: while
+	 * paused this resolves immediately and starts nothing.
 	 */
 	async open(): Promise<void> {
-		if (this.#running || this.status === 'disabled') return;
+		if (this.#running || this.status === 'disabled' || this.#userPaused) return;
 		const generation = ++this.#generation;
 		this.#running = true;
 		this.status = 'connecting';
@@ -209,25 +265,36 @@ export class LogsController {
 		}
 	}
 
-	/** Pauses streaming (aborts the connection; entries are kept). */
+	/**
+	 * User pause: stops streaming until {@link resume}, across consumer
+	 * changes and tab switches (entries and the resume point are kept).
+	 */
 	pause(): void {
-		this.#generation += 1;
-		this.#abortController?.abort();
-		this.#abortController = null;
-		this.#running = false;
+		this.#userPaused = true;
+		this.#stopConnection();
 		if (this.status !== 'disabled') this.status = 'paused';
 	}
 
-	/** Resumes after pause/close, replaying anything missed via `after`. */
+	/**
+	 * User resume: clears the pause and restarts streaming, replaying
+	 * anything missed via `after`. Only mounted log views call this, and
+	 * they always hold a consumer (or the legacy direct-open hold).
+	 */
 	resume(): void {
+		this.#userPaused = false;
 		if (this.status === 'disabled') return;
 		this.status = 'connecting';
 		void this.open();
 	}
 
-	/** Stops the connection (dock closed); state survives for reopen. */
+	/**
+	 * Legacy full stop: drops every consumer and the user pause, then
+	 * stops the connection. Prefer acquire/release pairs in new code.
+	 */
 	close(): void {
-		this.pause();
+		this.#consumers = 0;
+		this.#userPaused = false;
+		this.#stopConnection();
 		if (this.status === 'paused') this.status = 'idle';
 	}
 

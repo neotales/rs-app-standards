@@ -8,6 +8,7 @@
 		type ViewerLevel
 	} from '#lib/logs/client.js';
 	import type { LogsController, LogViewEntry } from '#lib/logs/controller.svelte.js';
+	import { isInsideSurface, layeredEscape } from '#lib/layered-escape.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -20,9 +21,16 @@
 		onClose: () => void;
 		/** Extra classes for the dock section (route page stretches it full-height). */
 		class?: string;
+		/**
+		 * Compact chrome for the diagnostics dock sheet: the explanatory
+		 * caption stays available to assistive tech but takes no vertical
+		 * space, and button labels collapse to icons on narrow widths so
+		 * several log rows remain visible in the sheet's short height.
+		 */
+		compact?: boolean;
 	}
 
-	let { controller, onClose, class: className }: Props = $props();
+	let { controller, onClose, class: className, compact = false }: Props = $props();
 
 	const CAPTURE_OPTIONS: { value: CaptureLevel; label: string }[] = [
 		{ value: 'off', label: 'Off' },
@@ -57,6 +65,7 @@
 	let copyStatus = $state<string | null>(null);
 	let applying = $state(false);
 	let scrollerElement = $state<HTMLDivElement | null>(null);
+	let sectionElement = $state<HTMLElement | null>(null);
 
 	// Both the plain disabled state and a terminal error (e.g. no backend
 	// at this origin) leave nothing to control: stream controls disable
@@ -147,20 +156,18 @@
 	}
 
 	function handleWindowKeydown(event: KeyboardEvent): void {
-		// Escape pressed inside the dock closes only the dock (capture
-		// phase, so a chat pane's own Escape-close does not also fire).
-		if (event.key !== 'Escape') return;
-		const target = event.target as HTMLElement | null;
-		if (!target?.closest?.('[data-vael-part="logs"]')) return;
-		event.preventDefault();
-		event.stopPropagation();
-		onClose();
+		// Layered Escape: nested popups (Select menus) dismiss first; only
+		// then does this dock close — and the press never reaches panes
+		// behind (see lib/layered-escape.ts). Containment is per-instance,
+		// so a page-mounted dock and a sheet-mounted dock never cross-fire.
+		layeredEscape(event, isInsideSurface(event.target, sectionElement), onClose);
 	}
 </script>
 
 <svelte:window onkeydowncapture={handleWindowKeydown} />
 
 <section
+	bind:this={sectionElement}
 	id="log-dock"
 	data-vael-part="logs"
 	aria-label="Server logs"
@@ -184,51 +191,61 @@
 				Connecting…
 			{/if}
 		</p>
-		<div class="ml-auto flex items-center gap-1.5">
+		<div class="ml-auto flex flex-wrap items-center gap-1.5">
 			<Button
 				variant="outline"
 				size="sm"
 				class="h-11 min-h-11 px-3"
 				{disabled}
+				aria-label="Follow"
 				aria-pressed={following}
 				onclick={() => (following = !following)}
 			>
 				<ArrowDownToLine />
-				Follow
+				<span class={compact ? 'max-sm:sr-only' : undefined}>Follow</span>
 			</Button>
 			<Button
 				variant="outline"
 				size="sm"
 				class="h-11 min-h-11 px-3"
 				{disabled}
+				aria-label={paused ? 'Resume' : 'Pause'}
 				onclick={togglePaused}
 			>
 				{#if paused}
 					<Play />
-					Resume
+					<span class={compact ? 'max-sm:sr-only' : undefined}>Resume</span>
 				{:else}
 					<Pause />
-					Pause
+					<span class={compact ? 'max-sm:sr-only' : undefined}>Pause</span>
 				{/if}
 			</Button>
-			<Button variant="ghost" size="sm" class="h-11 min-h-11 px-3" {disabled} onclick={copyVisible}>
+			<Button
+				variant="ghost"
+				size="sm"
+				class="h-11 min-h-11 px-3"
+				{disabled}
+				aria-label="Copy"
+				onclick={copyVisible}
+			>
 				{#if copyStatus === 'Copied.'}
 					<Check />
 				{:else}
 					<Copy />
 				{/if}
-				Copy
+				<span class={compact ? 'max-sm:sr-only' : undefined}>Copy</span>
 			</Button>
 			<Button
 				variant="ghost"
 				size="sm"
 				class="h-11 min-h-11 px-3"
 				disabled={disabled || controller.entries.length === 0}
+				aria-label="Clear view"
 				title="Clear the view only — server history is unchanged"
 				onclick={() => controller.clearView()}
 			>
 				<Eraser />
-				Clear view
+				<span class={compact ? 'max-sm:sr-only' : undefined}>Clear view</span>
 			</Button>
 			<Button
 				variant="ghost"
@@ -315,7 +332,7 @@
 		>
 			Apply capture
 		</Button>
-		<p class="w-full text-xs text-muted-foreground">
+		<p class={compact ? 'sr-only' : 'w-full text-xs text-muted-foreground'}>
 			The filter and Show level change only this view. Capture level changes what the server
 			records.
 		</p>

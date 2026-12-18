@@ -471,8 +471,9 @@ every build instead of 404ing.
 - Diagnostics dock (every route): the Activity button in the header opens a
   bottom sheet over the current page — no navigation, so editor/chat drafts
   and focus are untouched, and closing (button or Escape) returns focus to
-  the trigger. It is compact by default (about 38vh on desktop, taller on
-  narrow screens) with an Expand/Restore toggle for long output, and its
+  the trigger. It is compact by default (about 46vh on desktop, taller on
+  narrow screens) with an Expand/Restore toggle for long output, secondary
+  actions (full-page links, Refresh) collapsed into its More menu, and its
   Logs/Traces/Metrics/Errors tabs reuse the same panels as the full pages:
   in the server build the guarded log stream opens while the dock is open
   and pauses with its cursor intact when it closes, traces link log records
