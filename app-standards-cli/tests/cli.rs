@@ -51,6 +51,7 @@ fn list_is_sorted_id_tab_mode() {
          alabaster-cobalt\tlight\n\
          alabaster-creme\tlight\n\
          alabaster-silver\tlight\n\
+         halloween\tdark\n\
          high-contrast-dark\tdark\n\
          high-contrast-light\tlight\n\
          jade-citadel\tdark\n\
@@ -60,7 +61,12 @@ fn list_is_sorted_id_tab_mode() {
          obsidian-silver\tdark\n\
          obsidian-slate\tdark\n\
          osaka-jade\tdark\n\
-         shades-of-jade\tdark\n"
+         pixel-chronicle\tdark\n\
+         shades-of-jade\tdark\n\
+         spring-easter\tlight\n\
+         st-patricks\tlight\n\
+         storybook\tdark\n\
+         winter-yuletide\tdark\n"
     );
 }
 
@@ -72,7 +78,7 @@ fn check_without_file_validates_builtins_and_css_parity() {
     assert_eq!(stderr(&output), "");
     assert_eq!(
         stdout(&output),
-        "ok: 14 builtin themes valid, generated parity ok\n"
+        "ok: 20 builtin themes valid, generated parity ok\n"
     );
 }
 
@@ -111,6 +117,10 @@ fn picker_and_prepaint_are_generated_documents_on_stdout_only() {
     assert_eq!(stdout(&picker), picker_snapshot);
     assert!(stdout(&picker).contains("\"id\": \"shades-of-jade\""));
     assert!(stdout(&picker).contains("\"label\": \"VaelJS\""));
+    assert!(stdout(&picker).contains("\"id\": \"winter-yuletide\""));
+    assert!(stdout(&picker).contains("\"label\": \"Christmas\""));
+    assert!(stdout(&picker).contains("\"label\": \"Expressive\""));
+    assert!(stdout(&picker).contains("\"winter-yuletide\": \"winter-yuletide\""));
 
     let prepaint = run(&["themes", "prepaint"], &cwd);
     assert_eq!(prepaint.status.code(), Some(0), "{}", stderr(&prepaint));
@@ -124,6 +134,8 @@ fn picker_and_prepaint_are_generated_documents_on_stdout_only() {
             .expect("prepaint snapshot reads");
     assert_eq!(stdout(&prepaint), prepaint_snapshot);
     assert!(stdout(&prepaint).contains("\"jade-scroll\": \"light\""));
+    assert!(stdout(&prepaint).contains("\"winter-yuletide\": \"dark\""));
+    assert!(stdout(&prepaint).contains("theme-preference:v2"));
     assert!(!stdout(&prepaint).contains("data-vael-theme=\"system\""));
 }
 

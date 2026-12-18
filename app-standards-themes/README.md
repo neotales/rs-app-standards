@@ -1,7 +1,7 @@
 # app-standards-themes
 
 Shared Astra theme definitions for every surface in this repository. This crate is
-**runnable**: it owns the fourteen built-in themes below as JSON, validates them, and
+**runnable**: it owns the twenty built-in themes below as JSON, validates them, and
 generates the deterministic CSS sheet, picker metadata, and prepaint script consumed
 by web surfaces. Desktop, mobile, backend, and web surfaces themselves remain planned;
 they will consume these definitions rather than fork them.
@@ -13,8 +13,8 @@ Canonical public standard:
 
 One registry in `src/lib.rs` assigns every built-in a picker label, group, and
 per-group order; modes and token values always come from the JSON files. Picker
-order is group order (VaelJS, Bright, Muted, Classic, Contrast), then the
-per-group order below. The fourteen palettes are original 31-token adaptations:
+order is group order (VaelJS, Bright, Muted, Classic, Contrast, Expressive), then the
+per-group order below. The twenty palettes are original 31-token adaptations:
 the Jade values are reworked from the public VaelJS Zen Garden anchors (canvas
 accents such as `#040C08` / `#6CE8A5` / `#D4A843` for Shades of Jade), with the
 remaining tokens (status tints, charts, borders) authored here to pass the
@@ -36,6 +36,12 @@ matrix below — no site CSS is copied.
 | `alabaster-amethyst` | light | Classic (1) | Default light signature; `system` light fallback |
 | `high-contrast-dark` | dark | Contrast (0) | High-contrast dark (`2px` borders) |
 | `high-contrast-light` | light | Contrast (1) | High-contrast light (`2px` borders) |
+| `winter-yuletide` | dark | Expressive (0) | Christmas lodge: fir-black surfaces, cranberry accent, brass text/borders |
+| `halloween` | dark | Expressive (1) | Violet-black surfaces, pumpkin accent, lantern-amber text |
+| `st-patricks` | light | Expressive (2) | Oat-cream surfaces, deep moss accent, gilt focus ring |
+| `spring-easter` | light | Expressive (3) | Cream surfaces, blossom-pink accent, plum ink |
+| `storybook` | dark | Expressive (4) | Lapis surfaces, oxblood accent, gold text/borders, vellum ink |
+| `pixel-chronicle` | dark | Expressive (5) | Plum-indigo surfaces, hot-gold accent, apricot text |
 
 `system` is a **preference, not a theme ID**. It is never a built-in ID, never a
 CSS selector value, and is rejected as a JSON `id`. A consumer resolves `system`
@@ -120,7 +126,11 @@ elevated, with sunken stepped the other way; all four steps distinct in every
 non-high-contrast palette), crisp small radii, flat 1px hairlines (`2px` in
 high-contrast themes), and a per-family primary accent (amethyst in the classic
 pair, jade/gold in the VaelJS themes, cobalt in the bright pair, silver/slate in
-the muted pairs) under the constant house-purple badge token.
+the muted pairs) under the constant house-purple badge token. The six
+Expressive themes carry bespoke palettes of their own (fir/cranberry/brass,
+violet-black/pumpkin, oat/moss/gilt, cream/blossom, lapis/oxblood/gold, and
+plum/hot-gold) under exactly the same validation matrix — no shared or lazy
+palette substitutes.
 
 ## Validation matrix
 
@@ -187,28 +197,47 @@ cargo run --locked -- themes prepaint > app-standards-themes/src/builtins/prepai
 cargo run --locked -- themes prepaint > ui/static/theme-prepaint.js
 ```
 
-The CSS sheet must stay ≤ 4096 bytes gzipped (enforced by a test; the fourteen
-themes currently gzip to roughly 2.8 KB at the default level), so it can be
-inlined before first paint.
+The CSS sheet must stay ≤ 4096 bytes gzipped (enforced by a test; all twenty
+themes currently gzip to roughly 3.6 KB at the best level), so it can be
+inlined before first paint. The complete sheet — bare-`:root` fallback pair
+plus every named theme block — is the artifact that must fit the budget;
+there is no per-theme lazy colour sheet.
 
 ## Generated picker metadata and prepaint script
 
 `generate_picker_json` renders `src/builtins/picker.json` from the same
-registry: metadata `version` (`PICKER_METADATA_VERSION`), the shared
-`storageKey` (`THEME_PREFERENCE_STORAGE_KEY`), the `system` fallback pair
-(`SYSTEM_DARK_ID` / `SYSTEM_LIGHT_ID`), the groups in display order, a
+registry (metadata `version` 2, `PICKER_METADATA_VERSION`): the shared v2
+`storageKey` (`THEME_PREFERENCE_STORAGE_KEY`,
+`...:theme-preference:v2`), the `legacyStorageKey`
+(`LEGACY_THEME_PREFERENCE_STORAGE_KEY`, the v1 key), the
+`personalSettingsStorageKey` (`PERSONAL_SETTINGS_STORAGE_KEY`), the `system`
+fallback pair (`SYSTEM_DARK_ID` / `SYSTEM_LIGHT_ID`), and a `migration`
+object carrying `legacySkins` (the `LEGACY_SKIN_MIGRATION` skin→theme table)
+and `highContrastThemeIds`; then the groups in display order, a
 `prepaintModes` id→mode map, and `themes`: the `system` preference first (mode
 and group `null`, dark/light canvas and accent swatches), then every theme in
 picker order with named `Canvas` / `Surface` / `Accent` swatches copied from
 its tokens. Web consumers import this file directly; they must not hand-list
-theme options, groups, modes, or swatches.
+theme options, groups, modes, swatches, storage keys, or the migration table.
 
 `generate_prepaint_js` renders `src/builtins/prepaint.js`: a dependency-free
-script that reads the stored preference and sets `data-vael-theme` /
+script that reads the stored v2 preference and sets `data-vael-theme` /
 `data-theme` before first paint (`system` and unknown values set nothing).
+When no v2 value is present it migrates legacy v1 data first, following
+exactly the precedence of `resolve_whole_theme_preference`: a present v2
+choice (including `system`) always wins; otherwise a valid high-contrast
+legacy theme beats a legacy skin; otherwise a valid non-`professional` legacy
+skin (the `skin` field of the personal-settings JSON) migrates to its whole
+theme even over a stored v1 colour; otherwise the valid legacy colour — or
+`system` — is preserved. The resolved value is written to the v2 key
+best-effort before it is applied, so denied or malformed storage never blocks
+paint, corrupt personal-settings JSON simply yields no skin, legacy keys are
+read but never rewritten, and a stale skin can never reapply after migration.
 The web app ships a generated copy at `ui/static/theme-prepaint.js`, loaded
 from `app.html`; a UI test drift-checks it against the snapshot here. Never
-hand-copy the mode map into a template.
+hand-copy the mode map, skin map, or storage keys into a template — hydration
+must resolve through the same generated metadata so it cannot overwrite the
+prepaint result with a competing hand-written mapping.
 
 ## Shell hooks for later skins
 
@@ -230,11 +259,19 @@ state, and skins must not rely on them for behaviour.
   typed building blocks, each rejecting unsafe input with a contextual error.
 - `Color::relative_luminance`, `Color::contrast_ratio`, `Color::to_hsl`,
   `Color::to_oklch` — the color math behind the matrix.
-- `builtin_themes() -> Result<Vec<Theme>, ThemeError>` — the fourteen embedded
+- `builtin_themes() -> Result<Vec<Theme>, ThemeError>` — the twenty embedded
   themes, sorted by ID.
 - `builtin_picker_entries() -> Result<Vec<PickerEntry>, ThemeError>` — picker
   metadata (label, group, order, mode, named swatches) in display order;
-  `ThemeGroup` / `THEME_GROUPS` name the five picker groups.
+  `ThemeGroup` / `THEME_GROUPS` name the six picker groups.
+- `THEME_PREFERENCE_STORAGE_KEY` (v2), `LEGACY_THEME_PREFERENCE_STORAGE_KEY`
+  (v1), `PERSONAL_SETTINGS_STORAGE_KEY`, `LEGACY_SKIN_MIGRATION`, and
+  `PICKER_METADATA_VERSION` (2) — the shared storage/migration constants the
+  generated picker and prepaint artifacts are built from.
+- `resolve_whole_theme_preference(&[Theme], Option<&str>, Option<&str>, Option<&str>) -> WholeThemePreference`
+  — the pure v1-to-v2 precedence resolver (present v2 wins; then
+  high-contrast legacy; then legacy skin; then legacy colour or `system`)
+  that the generated prepaint script implements in JavaScript.
 - `generate_css(&[Theme]) -> Result<String, ThemeError>`,
   `generate_picker_json(&[Theme]) -> Result<String, ThemeError>`, and
   `generate_prepaint_js(&[Theme]) -> Result<String, ThemeError>` — the three
@@ -251,6 +288,7 @@ token at fault); invalid color values are never echoed into error messages.
 ## Non-goals
 
 No dynamic runtime theming engine, no user-uploaded themes beyond a single
-validated JSON file checked through the CLI, no seasonal or expressive skins
-yet, and no `system` theme ID — `system` stays a consumer-side preference
-forever.
+validated JSON file checked through the CLI, no per-theme structure or art
+assets in this crate (the expressive whole-theme palettes ship here; structure
+and art layers are downstream), no seasonal auto-switching, and no `system`
+theme ID — `system` stays a consumer-side preference forever.

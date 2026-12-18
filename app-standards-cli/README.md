@@ -27,11 +27,11 @@ app-standards shell-env check [--shell <shell>] --root <abs-dir> [operations...]
 
 | Command | Behaviour |
 |---|---|
-| `themes list` | Prints the fourteen built-in themes sorted by ID, one per line as `id<TAB>mode`. `system` is a consumer-side preference, never listed because it is not a theme ID. |
-| `themes check` | With no file: validates all built-ins and verifies every checked-in generated artifact (CSS sheet, picker metadata, prepaint script) still matches what the registry generates from the builtin JSON (drift check), printing `ok: 14 builtin themes valid, generated parity ok`. With a file: strictly parses and validates that single schema-v1 theme JSON (relative paths resolve against the current working directory). The file is only read, never written. The file argument is a native path: non-UTF-8 names are accepted unchanged on Unix. |
+| `themes list` | Prints the twenty built-in themes sorted by ID, one per line as `id<TAB>mode`. `system` is a consumer-side preference, never listed because it is not a theme ID. |
+| `themes check` | With no file: validates all built-ins and verifies every checked-in generated artifact (CSS sheet, picker metadata, prepaint script) still matches what the registry generates from the builtin JSON (drift check), printing `ok: 20 builtin themes valid, generated parity ok`. With a file: strictly parses and validates that single schema-v1 theme JSON (relative paths resolve against the current working directory). The file is only read, never written. The file argument is a native path: non-UTF-8 names are accepted unchanged on Unix. |
 | `themes css` | Prints the deterministic generated CSS sheet for the built-ins to stdout and nothing else anywhere: the bare `:root` dark signature with its `@media (prefers-color-scheme: light)` system fallback, then one `:root[data-vael-theme="<id>"][data-theme="<mode>"]` block per theme with `color-scheme` and the font/radius structure tokens. |
-| `themes picker` | Prints the deterministic generated picker metadata JSON (`picker.json` snapshot) to stdout and nothing else: version, storage key, system fallback pair, groups, prepaint mode map, and grouped theme entries with named swatches. |
-| `themes prepaint` | Prints the deterministic generated before-paint startup script (`prepaint.js` snapshot) to stdout and nothing else: it maps a stored preference to its `data-vael-theme` / `data-theme` pair before first paint. |
+| `themes picker` | Prints the deterministic generated picker metadata JSON (`picker.json` snapshot, version 2) to stdout and nothing else: v2 and legacy storage keys, system fallback pair, the legacy-skin migration table with high-contrast precedence IDs, groups, prepaint mode map, and grouped theme entries with named swatches. |
+| `themes prepaint` | Prints the deterministic generated before-paint startup script (`prepaint.js` snapshot) to stdout and nothing else: it maps the stored v2 preference to its `data-vael-theme` / `data-theme` pair before first paint, migrating legacy v1 colour/skin storage on first upgrade (explicit v2 wins, then high-contrast legacy, then legacy skin, then legacy colour or `system`) and writing the resolved v2 value best-effort. |
 | `completions <shell>` | Prints the static, names-only completion script for `bash`, `zsh`, `fish`, `powershell`, or `nushell` (alias `nu`) to stdout and nothing else anywhere. The scripts are generated at build time by `build.rs` (a build-dependency on `app-standards-command` with its `completions` feature) from the same static tree this binary parses with, written to `OUT_DIR`, and embedded with `include_str!` — the generator code is never linked into the shipped binary. Install the script by hand as described in the `app-standards-command` README (bash: source or completion directory; zsh: `_app-standards` on `fpath` or source after `compinit`; fish: `~/.config/fish/completions/app-standards.fish`; PowerShell: dot-source from `$PROFILE`; Nushell: `use app-standards-completions.nu *` from `config.nu`, an autoload directory, or `source`). The offered commands always match the features this binary was built with, so `shell-env` completes only in a `shell-env` build. |
 | `shell-env emit` (feature) | Prints an opt-in per-directory shell integration script for the given shell to stdout. Flags after a `--root` attach to that root; repeated path flags of one kind coalesce into one operation (at most one path operation per root — see the shell-env README). The CLI never installs anything, edits dotfiles, sources external configuration, or touches the user's environment: install the printed file by hand, as in the shell-env README. |
 | `shell-env check` (feature) | Validates the same plan (including per-shell rendering) and prints roots, operation kinds, variable names, and entry counts only — never values. `--shell` defaults to `bash`. |
@@ -104,19 +104,22 @@ binary, `gzip -9 -n`):
 | variant | stripped bytes | gzip-9n bytes |
 |---|---:|---:|
 | baseline (pre-migration CLI, 9e805cf) | 644,488 | 286,995 |
-| final, default features | 676,616 (+32,128) | 300,169 (+13,174) |
-| final, `--all-features` (`shell-env` linked) | 921,776 (+277,288 vs baseline) | 384,253 |
+| final, default features | 713,464 (+68,976) | 309,781 (+22,786) |
+| final, `--all-features` (`shell-env` linked) | 958,656 (+314,168 vs baseline) | 394,345 |
 
-The default-feature delta (+32,128 bytes, within the 32 KiB incremental
-budget) buys the generic static-tree parser (nested help, structured
-diagnostics, native `OsStr` paths, spec validation) and the five embedded
-completion scripts (~6 KiB of script text for this tree after structural
-deduplication: identical leaf candidate arms are grouped per shell, and
-the generated scripts are emitted flush-left with short walker variable
-names; the generator code itself is verified not linked — the build
-dependency is build-time only). Cold error/help formatting is outlined
+The default-feature delta buys the generic static-tree parser (nested help,
+structured diagnostics, native `OsStr` paths, spec validation) and the five
+embedded completion scripts (~6 KiB of script text for this tree after
+structural deduplication: identical leaf candidate arms are grouped per
+shell, and the generated scripts are emitted flush-left with short walker
+variable names; the generator code itself is verified not linked — the build
+dependency is build-time only). The rows above were refreshed when the
+registry grew from fourteen to twenty themes: the default binary gained a
+further +36,848 stripped bytes (+9,612 gzipped) over the parser-migration
+measurement, all of it embedded theme JSON, the larger generated snapshots,
+and the migration resolver. Cold error/help formatting is outlined
 rather than inlined at call sites. The `--all-features` delta over
-default (+245,160 bytes) is the optional shell-env plan types and all
+default (+245,192 bytes) is the optional shell-env plan types and all
 five script renderers; default builds link none of that code and contain
 no `shell-env` command. For reference only (not comparable to the
 baseline above, which was measured under the default profile), the final

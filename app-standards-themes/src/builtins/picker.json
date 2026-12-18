@@ -1,23 +1,38 @@
 {
-  "version": 1,
-  "storageKey": "app-standards:sample-workspace:theme-preference:v1",
+  "version": 2,
+  "storageKey": "app-standards:sample-workspace:theme-preference:v2",
+  "legacyStorageKey": "app-standards:sample-workspace:theme-preference:v1",
+  "personalSettingsStorageKey": "app-standards:sample-workspace:personal-settings:v1",
   "system": {
     "preference": "system",
     "dark": "obsidian-amethyst",
     "light": "alabaster-amethyst"
+  },
+  "migration": {
+    "legacySkins": {
+      "winter-yuletide": "winter-yuletide",
+      "halloween": "halloween",
+      "st-patricks": "st-patricks",
+      "spring-easter": "spring-easter",
+      "storybook": "storybook",
+      "pixel-chronicle": "pixel-chronicle"
+    },
+    "highContrastThemeIds": ["high-contrast-dark", "high-contrast-light"]
   },
   "groups": [
     {"id": "vaeljs", "label": "VaelJS", "order": 0},
     {"id": "bright", "label": "Bright", "order": 1},
     {"id": "muted", "label": "Muted", "order": 2},
     {"id": "classic", "label": "Classic", "order": 3},
-    {"id": "contrast", "label": "Contrast", "order": 4}
+    {"id": "contrast", "label": "Contrast", "order": 4},
+    {"id": "expressive", "label": "Expressive", "order": 5}
   ],
   "prepaintModes": {
     "alabaster-amethyst": "light",
     "alabaster-cobalt": "light",
     "alabaster-creme": "light",
     "alabaster-silver": "light",
+    "halloween": "dark",
     "high-contrast-dark": "dark",
     "high-contrast-light": "light",
     "jade-citadel": "dark",
@@ -27,7 +42,12 @@
     "obsidian-silver": "dark",
     "obsidian-slate": "dark",
     "osaka-jade": "dark",
-    "shades-of-jade": "dark"
+    "pixel-chronicle": "dark",
+    "shades-of-jade": "dark",
+    "spring-easter": "light",
+    "st-patricks": "light",
+    "storybook": "dark",
+    "winter-yuletide": "dark"
   },
   "themes": [
     {
@@ -208,6 +228,78 @@
         {"name": "Canvas", "value": "#FFFFFF"},
         {"name": "Surface", "value": "#FAFAFA"},
         {"name": "Accent", "value": "#6D28D9"}
+      ]
+    },
+    {
+      "id": "winter-yuletide",
+      "label": "Christmas",
+      "mode": "dark",
+      "group": "expressive",
+      "order": 0,
+      "swatches": [
+        {"name": "Canvas", "value": "#0C251D"},
+        {"name": "Surface", "value": "#123E2D"},
+        {"name": "Accent", "value": "#A0182D"}
+      ]
+    },
+    {
+      "id": "halloween",
+      "label": "Halloween",
+      "mode": "dark",
+      "group": "expressive",
+      "order": 1,
+      "swatches": [
+        {"name": "Canvas", "value": "#140B24"},
+        {"name": "Surface", "value": "#1E1233"},
+        {"name": "Accent", "value": "#DE7A26"}
+      ]
+    },
+    {
+      "id": "st-patricks",
+      "label": "St Patrick's",
+      "mode": "light",
+      "group": "expressive",
+      "order": 2,
+      "swatches": [
+        {"name": "Canvas", "value": "#F7F3E3"},
+        {"name": "Surface", "value": "#FFFCF0"},
+        {"name": "Accent", "value": "#37702A"}
+      ]
+    },
+    {
+      "id": "spring-easter",
+      "label": "Easter",
+      "mode": "light",
+      "group": "expressive",
+      "order": 3,
+      "swatches": [
+        {"name": "Canvas", "value": "#FBF6EC"},
+        {"name": "Surface", "value": "#FFFDF8"},
+        {"name": "Accent", "value": "#C2186B"}
+      ]
+    },
+    {
+      "id": "storybook",
+      "label": "Storybook",
+      "mode": "dark",
+      "group": "expressive",
+      "order": 4,
+      "swatches": [
+        {"name": "Canvas", "value": "#0E1A38"},
+        {"name": "Surface", "value": "#16265C"},
+        {"name": "Accent", "value": "#7A1F2B"}
+      ]
+    },
+    {
+      "id": "pixel-chronicle",
+      "label": "Pixel Chronicle",
+      "mode": "dark",
+      "group": "expressive",
+      "order": 5,
+      "swatches": [
+        {"name": "Canvas", "value": "#17102A"},
+        {"name": "Surface", "value": "#211741"},
+        {"name": "Accent", "value": "#E8A317"}
       ]
     }
   ]

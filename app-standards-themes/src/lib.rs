@@ -1,6 +1,6 @@
 //! Shared Astra v1 theme definitions for app-standards.
 //!
-//! The fourteen built-in themes are stored as strict schema-version-1 JSON
+//! The twenty built-in themes are stored as strict schema-version-1 JSON
 //! files in `src/builtins/`, embedded directly with `include_str!`, and
 //! parsed into the typed [`Theme`] API. Every theme is validated against the
 //! contrast matrix, the dark/light luminance split, the house-purple
@@ -11,10 +11,11 @@
 //! One registry ([`ThemeGroup`] plus the built-in registry entries) drives
 //! every generated surface: the CSS sheet carries the bare-`:root` system
 //! fallback pair, [`generate_picker_json`] emits the grouped appearance
-//! picker metadata (labels, groups, order, named swatches, and the system
-//! fallback pair), and [`generate_prepaint_js`] emits the before-paint
-//! startup script mapping stored preferences to `data-vael-theme` /
-//! `data-theme` pairs. Consumers must not hand-copy those lists.
+//! picker metadata (labels, groups, order, named swatches, the system
+//! fallback pair, and the legacy v1-skin migration table), and
+//! [`generate_prepaint_js`] emits the before-paint startup script mapping
+//! stored preferences to `data-vael-theme` / `data-theme` pairs. Consumers
+//! must not hand-copy those lists.
 //!
 //! `system` is a consumer-side preference, never a theme ID: it is rejected
 //! as an [`ThemeId`] and never emitted as a
@@ -50,12 +51,47 @@ pub const SYSTEM_DARK_ID: &str = "obsidian-amethyst";
 pub const SYSTEM_LIGHT_ID: &str = "alabaster-amethyst";
 
 /// Browser-storage key the prepaint script and web consumers share for the
-/// stored theme preference. The generated picker metadata repeats it so web
-/// code never hard-copies it.
-pub const THEME_PREFERENCE_STORAGE_KEY: &str = "app-standards:sample-workspace:theme-preference:v1";
+/// stored whole-theme preference (format v2: one theme ID or `system`).
+/// The generated picker metadata repeats it so web code never hard-copies
+/// it. This supersedes [`LEGACY_THEME_PREFERENCE_STORAGE_KEY`]: consumers
+/// that read the preference through this constant switch to the v2 key and
+/// must apply the v1 migration from [`LEGACY_SKIN_MIGRATION`] (see
+/// [`resolve_whole_theme_preference`]) instead of expecting v1 values here.
+pub const THEME_PREFERENCE_STORAGE_KEY: &str = "app-standards:sample-workspace:theme-preference:v2";
+
+/// Legacy v1 browser-storage key for the colour-theme preference, read
+/// only by the v1-to-v2 migration in the generated prepaint script and by
+/// [`resolve_whole_theme_preference`]. New code must use
+/// [`THEME_PREFERENCE_STORAGE_KEY`].
+pub const LEGACY_THEME_PREFERENCE_STORAGE_KEY: &str =
+    "app-standards:sample-workspace:theme-preference:v1";
+
+/// Browser-storage key of the browser-local personal-settings JSON whose
+/// legacy `skin` field the v1-to-v2 migration reads. The generated picker
+/// metadata repeats it so web code never hard-copies it. Migration reads
+/// this object but never rewrites it: profile, avatar, density, and motion
+/// fields are preserved untouched.
+pub const PERSONAL_SETTINGS_STORAGE_KEY: &str =
+    "app-standards:sample-workspace:personal-settings:v1";
+
+/// Legacy v1 skin ID to whole-theme ID migration table, in registry order.
+///
+/// Each retired independent skin maps to the whole theme that now carries
+/// its identity and bespoke palette. The legacy `professional` skin has no
+/// entry: it preserves the stored v1 colour preference (or `system`)
+/// instead of migrating. High-contrast precedence is handled by
+/// [`resolve_whole_theme_preference`], not by this table.
+pub const LEGACY_SKIN_MIGRATION: [(&str, &str); 6] = [
+    ("winter-yuletide", "winter-yuletide"),
+    ("halloween", "halloween"),
+    ("st-patricks", "st-patricks"),
+    ("spring-easter", "spring-easter"),
+    ("storybook", "storybook"),
+    ("pixel-chronicle", "pixel-chronicle"),
+];
 
 /// Version of the generated picker metadata document.
-pub const PICKER_METADATA_VERSION: u32 = 1;
+pub const PICKER_METADATA_VERSION: u32 = 2;
 
 /// The complete v1 public color-token table, in declaration order.
 pub const TOKEN_NAMES: [&str; 31] = [
@@ -225,6 +261,8 @@ pub enum ThemeGroup {
     Classic,
     /// High-contrast pair (7.0:1 thresholds, `2px` borders).
     Contrast,
+    /// Expressive whole themes (bespoke palettes; one choice owns colour).
+    Expressive,
 }
 
 impl ThemeGroup {
@@ -236,6 +274,7 @@ impl ThemeGroup {
             Self::Muted => "muted",
             Self::Classic => "classic",
             Self::Contrast => "contrast",
+            Self::Expressive => "expressive",
         }
     }
 
@@ -247,6 +286,7 @@ impl ThemeGroup {
             Self::Muted => "Muted",
             Self::Classic => "Classic",
             Self::Contrast => "Contrast",
+            Self::Expressive => "Expressive",
         }
     }
 
@@ -258,17 +298,19 @@ impl ThemeGroup {
             Self::Muted => 2,
             Self::Classic => 3,
             Self::Contrast => 4,
+            Self::Expressive => 5,
         }
     }
 }
 
 /// Every picker group, in display order.
-pub const THEME_GROUPS: [ThemeGroup; 5] = [
+pub const THEME_GROUPS: [ThemeGroup; 6] = [
     ThemeGroup::VaelJs,
     ThemeGroup::Bright,
     ThemeGroup::Muted,
     ThemeGroup::Classic,
     ThemeGroup::Contrast,
+    ThemeGroup::Expressive,
 ];
 
 /// One named swatch in generated picker metadata.
@@ -1162,11 +1204,17 @@ const OBSIDIAN_SLATE_JSON: &str = include_str!("builtins/obsidian-slate.json");
 const ALABASTER_CREME_JSON: &str = include_str!("builtins/alabaster-creme.json");
 const MIDNIGHT_COBALT_JSON: &str = include_str!("builtins/midnight-cobalt.json");
 const ALABASTER_COBALT_JSON: &str = include_str!("builtins/alabaster-cobalt.json");
+const WINTER_YULETIDE_JSON: &str = include_str!("builtins/winter-yuletide.json");
+const HALLOWEEN_JSON: &str = include_str!("builtins/halloween.json");
+const ST_PATRICKS_JSON: &str = include_str!("builtins/st-patricks.json");
+const SPRING_EASTER_JSON: &str = include_str!("builtins/spring-easter.json");
+const STORYBOOK_JSON: &str = include_str!("builtins/storybook.json");
+const PIXEL_CHRONICLE_JSON: &str = include_str!("builtins/pixel-chronicle.json");
 const GENERATED_CSS: &str = include_str!("builtins/generated.css");
 const PICKER_JSON: &str = include_str!("builtins/picker.json");
 const PREPAINT_JS: &str = include_str!("builtins/prepaint.js");
 
-const BUILTIN_JSON_SOURCES: [&str; 14] = [
+const BUILTIN_JSON_SOURCES: [&str; 20] = [
     OBSIDIAN_AMETHYST_JSON,
     ALABASTER_AMETHYST_JSON,
     HIGH_CONTRAST_DARK_JSON,
@@ -1181,6 +1229,12 @@ const BUILTIN_JSON_SOURCES: [&str; 14] = [
     ALABASTER_CREME_JSON,
     MIDNIGHT_COBALT_JSON,
     ALABASTER_COBALT_JSON,
+    WINTER_YULETIDE_JSON,
+    HALLOWEEN_JSON,
+    ST_PATRICKS_JSON,
+    SPRING_EASTER_JSON,
+    STORYBOOK_JSON,
+    PIXEL_CHRONICLE_JSON,
 ];
 
 /// Static picker metadata for one built-in theme.
@@ -1281,9 +1335,45 @@ const BUILTIN_REGISTRY: &[RegistryEntry] = &[
         group: ThemeGroup::Contrast,
         order: 1,
     },
+    RegistryEntry {
+        id: "winter-yuletide",
+        label: "Christmas",
+        group: ThemeGroup::Expressive,
+        order: 0,
+    },
+    RegistryEntry {
+        id: "halloween",
+        label: "Halloween",
+        group: ThemeGroup::Expressive,
+        order: 1,
+    },
+    RegistryEntry {
+        id: "st-patricks",
+        label: "St Patrick's",
+        group: ThemeGroup::Expressive,
+        order: 2,
+    },
+    RegistryEntry {
+        id: "spring-easter",
+        label: "Easter",
+        group: ThemeGroup::Expressive,
+        order: 3,
+    },
+    RegistryEntry {
+        id: "storybook",
+        label: "Storybook",
+        group: ThemeGroup::Expressive,
+        order: 4,
+    },
+    RegistryEntry {
+        id: "pixel-chronicle",
+        label: "Pixel Chronicle",
+        group: ThemeGroup::Expressive,
+        order: 5,
+    },
 ];
 
-/// Parse and validate the fourteen embedded built-in themes, sorted by ID.
+/// Parse and validate the twenty embedded built-in themes, sorted by ID.
 pub fn builtin_themes() -> Result<Vec<Theme>, ThemeError> {
     let mut themes = Vec::with_capacity(BUILTIN_JSON_SOURCES.len());
     for source in BUILTIN_JSON_SOURCES {
@@ -1356,6 +1446,101 @@ fn picker_entries_for(themes: &[Theme]) -> Result<Vec<PickerEntry>, ThemeError> 
         ))
     });
     Ok(entries)
+}
+
+/// A whole-theme preference resolved from stored values: one named theme,
+/// or the `system` preference (no `data-vael-theme` attribute).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WholeThemePreference<'a> {
+    /// A named built-in theme ID.
+    Theme(&'a str),
+    /// The `system` preference, resolved by the stylesheet fallback pair.
+    System,
+}
+
+/// Resolve the effective whole-theme preference from stored values.
+///
+/// Precedence, in order:
+///
+/// 1. A present v2 value ([`THEME_PREFERENCE_STORAGE_KEY`]) always wins,
+///    including an explicit `system` choice: a valid theme ID resolves to
+///    that theme, and `system` or any other present-but-invalid value
+///    resolves to [`WholeThemePreference::System`] without consulting
+///    legacy data, so a retired skin can never be reapplied after
+///    migration.
+/// 2. With no v2 value, a valid high-contrast legacy v1 theme wins over a
+///    legacy skin: high contrast is an explicit accessibility choice and
+///    is retained even though its skin pairing is lost.
+/// 3. Otherwise a valid non-`professional` legacy skin migrates through
+///    [`LEGACY_SKIN_MIGRATION`] to its whole theme, even when a valid v1
+///    colour preference is also present, because it preserves the explicit
+///    decorative choice.
+/// 4. Otherwise the legacy v1 colour preference is preserved: a valid
+///    theme ID resolves to that theme, and `system`, missing, or invalid
+///    values resolve to [`WholeThemePreference::System`].
+///
+/// `legacy_skin` is the `skin` field of the personal-settings JSON
+/// ([`PERSONAL_SETTINGS_STORAGE_KEY`]); missing, malformed, `professional`,
+/// or unknown values fall through to step 4. The generated prepaint script
+/// implements these same rules and writes the resolved value to the v2 key
+/// (best-effort) when no v2 value was present, before first paint.
+///
+/// # Examples
+///
+/// ```rust
+/// use app_standards_themes::{
+///     WholeThemePreference, builtin_themes, resolve_whole_theme_preference,
+/// };
+///
+/// let themes = builtin_themes().expect("built-ins");
+/// // Legacy skin migrates even though an old colour was stored.
+/// assert_eq!(
+///     resolve_whole_theme_preference(&themes, None, Some("obsidian-amethyst"), Some("halloween")),
+///     WholeThemePreference::Theme("halloween")
+/// );
+/// // An explicit v2 `system` choice blocks any stale legacy skin.
+/// assert_eq!(
+///     resolve_whole_theme_preference(&themes, Some("system"), None, Some("halloween")),
+///     WholeThemePreference::System
+/// );
+/// ```
+pub fn resolve_whole_theme_preference<'a>(
+    themes: &[Theme],
+    stored_v2: Option<&'a str>,
+    legacy_theme: Option<&'a str>,
+    legacy_skin: Option<&str>,
+) -> WholeThemePreference<'a> {
+    let valid_theme = |id: &str| themes.iter().any(|theme| theme.id().as_str() == id);
+    if let Some(value) = stored_v2 {
+        return if value != "system" && valid_theme(value) {
+            WholeThemePreference::Theme(value)
+        } else {
+            WholeThemePreference::System
+        };
+    }
+    if let Some(value) = legacy_theme {
+        let high_contrast = themes
+            .iter()
+            .find(|theme| theme.id().as_str() == value)
+            .is_some_and(Theme::is_high_contrast);
+        if high_contrast {
+            return WholeThemePreference::Theme(value);
+        }
+    }
+    if let Some(skin) = legacy_skin
+        && let Some((_, theme_id)) = LEGACY_SKIN_MIGRATION
+            .iter()
+            .find(|(legacy_skin_id, _)| *legacy_skin_id == skin)
+        && valid_theme(theme_id)
+    {
+        return WholeThemePreference::Theme(theme_id);
+    }
+    match legacy_theme {
+        Some(value) if value != "system" && valid_theme(value) => {
+            WholeThemePreference::Theme(value)
+        }
+        _ => WholeThemePreference::System,
+    }
 }
 
 /// Picker metadata for the built-in themes, in picker display order.
@@ -1443,9 +1628,12 @@ fn push_picker_swatch(out: &mut String, indent: &str, name: &str, value: Color, 
 /// Render deterministic picker metadata JSON for the built-in theme set.
 ///
 /// The document is the single metadata source for appearance pickers: it
-/// carries the metadata version, the shared storage key, the `system`
-/// fallback pair ([`SYSTEM_DARK_ID`] / [`SYSTEM_LIGHT_ID`]), the groups in
-/// display order, the prepaint mode map, and one entry per preference —
+/// carries the metadata version, the shared v2 storage key and the legacy
+/// v1 keys, the `system` fallback pair ([`SYSTEM_DARK_ID`] /
+/// [`SYSTEM_LIGHT_ID`]), the legacy-skin migration table
+/// ([`LEGACY_SKIN_MIGRATION`]) with the high-contrast theme IDs that take
+/// precedence over it, the groups in display order, the prepaint mode map,
+/// and one entry per preference —
 /// `system` first (mode and group `null`, fallback-pair swatches), then the
 /// themes in picker order with named canvas/surface/accent swatches taken
 /// from their tokens. `themes` must be exactly the built-in set (see
@@ -1477,10 +1665,51 @@ pub fn generate_picker_json(themes: &[Theme]) -> Result<String, ThemeError> {
         "  \"storageKey\": \"{}\",",
         json_escape(THEME_PREFERENCE_STORAGE_KEY)
     );
+    let _ = writeln!(
+        out,
+        "  \"legacyStorageKey\": \"{}\",",
+        json_escape(LEGACY_THEME_PREFERENCE_STORAGE_KEY)
+    );
+    let _ = writeln!(
+        out,
+        "  \"personalSettingsStorageKey\": \"{}\",",
+        json_escape(PERSONAL_SETTINGS_STORAGE_KEY)
+    );
     out.push_str("  \"system\": {\n");
     let _ = writeln!(out, "    \"preference\": \"system\",");
     let _ = writeln!(out, "    \"dark\": \"{SYSTEM_DARK_ID}\",");
     let _ = writeln!(out, "    \"light\": \"{SYSTEM_LIGHT_ID}\"");
+    out.push_str("  },\n");
+    out.push_str("  \"migration\": {\n");
+    out.push_str("    \"legacySkins\": {\n");
+    for (index, (skin, theme_id)) in LEGACY_SKIN_MIGRATION.iter().enumerate() {
+        let comma = if index + 1 == LEGACY_SKIN_MIGRATION.len() {
+            ""
+        } else {
+            ","
+        };
+        let _ = writeln!(
+            out,
+            "      \"{}\": \"{}\"{comma}",
+            json_escape(skin),
+            json_escape(theme_id)
+        );
+    }
+    out.push_str("    },\n");
+    let mut contrast_ids: Vec<&str> = themes
+        .iter()
+        .filter(|theme| theme.is_high_contrast())
+        .map(|theme| theme.id().as_str())
+        .collect();
+    contrast_ids.sort_unstable();
+    out.push_str("    \"highContrastThemeIds\": [");
+    for (index, id) in contrast_ids.iter().enumerate() {
+        if index > 0 {
+            out.push_str(", ");
+        }
+        let _ = write!(out, "\"{}\"", json_escape(id));
+    }
+    let _ = writeln!(out, "]");
     out.push_str("  },\n");
     out.push_str("  \"groups\": [\n");
     for (index, group) in THEME_GROUPS.iter().enumerate() {
@@ -1571,12 +1800,22 @@ pub fn generate_picker_json(themes: &[Theme]) -> Result<String, ThemeError> {
 /// Render the deterministic before-paint startup script for a theme set.
 ///
 /// The script (no `<script>` tags; inline it verbatim) reads the stored
-/// preference under [`THEME_PREFERENCE_STORAGE_KEY`] and, for a named theme,
-/// sets `data-vael-theme` and `data-theme` on the root element before first
-/// paint. `system` and unknown values set nothing, so the stylesheet's
-/// bare-`:root` fallback resolves them. The mode map is sorted by theme ID
-/// and is generated from the same themes as the picker metadata — web
-/// templates must inline this output, never a hand-copied map.
+/// v2 preference under [`THEME_PREFERENCE_STORAGE_KEY`] and, for a named
+/// theme, sets `data-vael-theme` and `data-theme` on the root element
+/// before first paint. `system` and unknown values set nothing, so the
+/// stylesheet's bare-`:root` fallback resolves them. When no v2 value is
+/// present it first migrates legacy v1 data — the colour preference under
+/// [`LEGACY_THEME_PREFERENCE_STORAGE_KEY`] and the `skin` field of the
+/// personal-settings JSON under [`PERSONAL_SETTINGS_STORAGE_KEY`] —
+/// following exactly the precedence of [`resolve_whole_theme_preference`]
+/// (explicit v2 choice wins, then high-contrast legacy, then legacy skin
+/// via [`LEGACY_SKIN_MIGRATION`], then the legacy colour or `system`), and
+/// writes the resolved value to the v2 key best-effort before applying it,
+/// so a denied or failed write never blocks paint and migration is simply
+/// retried on the next load. Legacy keys are read, never rewritten. The
+/// mode map is sorted by theme ID and is generated from the same themes as
+/// the picker metadata — web templates must inline this output, never a
+/// hand-copied map.
 pub fn generate_prepaint_js(themes: &[Theme]) -> Result<String, ThemeError> {
     if themes.is_empty() {
         return Err(ThemeError::EmptyThemeSet);
@@ -1605,15 +1844,62 @@ pub fn generate_prepaint_js(themes: &[Theme]) -> Result<String, ThemeError> {
             theme.mode().as_str()
         );
     }
-    let mut out = String::with_capacity(modes.len() + 512);
+    let mut skins: Vec<(&str, &str)> = LEGACY_SKIN_MIGRATION.to_vec();
+    skins.sort_unstable();
+    let mut skin_map = String::with_capacity(skins.len() * 32);
+    for (index, (skin, theme_id)) in skins.iter().enumerate() {
+        if index > 0 {
+            skin_map.push_str(", ");
+        }
+        let _ = write!(skin_map, "\"{skin}\": \"{theme_id}\"");
+    }
+    let mut out = String::with_capacity(modes.len() + skin_map.len() + 1024);
     out.push_str("// Generated by app-standards-themes from the theme registry; do not edit.\n");
     out.push_str("(function () {\n");
     let _ = writeln!(out, "  var modes = {{{modes}}};");
+    let _ = writeln!(out, "  var skinThemes = {{{skin_map}}};");
     out.push_str("  try {\n");
     let _ = writeln!(
         out,
         "    var preference = localStorage.getItem('{THEME_PREFERENCE_STORAGE_KEY}');"
     );
+    out.push_str("    if (preference === null) {\n");
+    let _ = writeln!(
+        out,
+        "      var legacyTheme = localStorage.getItem('{LEGACY_THEME_PREFERENCE_STORAGE_KEY}');"
+    );
+    out.push_str("      var legacySkin = null;\n");
+    out.push_str("      try {\n");
+    let _ = writeln!(
+        out,
+        "        var settings = JSON.parse(localStorage.getItem('{PERSONAL_SETTINGS_STORAGE_KEY}'));"
+    );
+    out.push_str("        if (settings && typeof settings.skin === 'string') {\n");
+    out.push_str("          legacySkin = settings.skin;\n");
+    out.push_str("        }\n");
+    out.push_str("      } catch {}\n");
+    out.push_str(
+        "      if (legacyTheme && legacyTheme.indexOf('high-contrast-') === 0 && modes[legacyTheme]) {\n",
+    );
+    out.push_str("        preference = legacyTheme;\n");
+    out.push_str(
+        "      } else if (legacySkin && skinThemes[legacySkin] && modes[skinThemes[legacySkin]]) {\n",
+    );
+    out.push_str("        preference = skinThemes[legacySkin];\n");
+    out.push_str(
+        "      } else if (legacyTheme && (legacyTheme === 'system' || modes[legacyTheme])) {\n",
+    );
+    out.push_str("        preference = legacyTheme;\n");
+    out.push_str("      } else {\n");
+    out.push_str("        preference = 'system';\n");
+    out.push_str("      }\n");
+    out.push_str("      try {\n");
+    let _ = writeln!(
+        out,
+        "        localStorage.setItem('{THEME_PREFERENCE_STORAGE_KEY}', preference);"
+    );
+    out.push_str("      } catch {}\n");
+    out.push_str("    }\n");
     out.push_str("    if (preference && preference !== 'system' && modes[preference]) {\n");
     out.push_str("      document.documentElement.setAttribute('data-vael-theme', preference);\n");
     out.push_str("      document.documentElement.setAttribute('data-theme', modes[preference]);\n");
