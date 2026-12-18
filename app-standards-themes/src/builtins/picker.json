@@ -324,7 +324,7 @@
       "order": 6,
       "swatches": [
         {"name": "Canvas", "value": "#0F1F18"},
-        {"name": "Surface", "value": "#2B1E16"},
+        {"name": "Surface", "value": "#1C2C23"},
         {"name": "Accent", "value": "#A4133C"}
       ]
     }

@@ -419,7 +419,11 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div data-vael-part="shell" class="relative flex h-dvh flex-col bg-background text-foreground">
+<div
+	data-vael-part="shell"
+	data-vael-artwork={themeArtEnabled ? 'on' : 'off'}
+	class="relative flex h-dvh flex-col bg-background text-foreground"
+>
 	<header
 		data-vael-part="app-header"
 		class="hairline-b relative flex h-12 shrink-0 items-center gap-2 px-3"

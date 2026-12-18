@@ -52,10 +52,11 @@
 
 <style>
 	.fantasy-img[data-vael-spot='panel-spot'] {
-		top: -2.4rem;
+		top: -2.6rem;
 		right: 0.5rem;
-		width: 96px;
+		width: 88px;
 		height: auto;
+		z-index: 2;
 	}
 	.fantasy-img[data-vael-spot='pocket'] {
 		right: 0.5rem;

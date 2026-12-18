@@ -18,7 +18,7 @@ html[data-vael-theme='fantasy-christmas'][data-theme='dark'] [data-vael-part='ap
 	height: auto;
 	min-height: 3.4rem;
 	padding-top: 0.4rem;
-	padding-bottom: 1.6rem;
+	padding-bottom: 2.4rem;
 	border-bottom: 1px solid var(--vael-border-default);
 	background: linear-gradient(180deg, var(--vael-bg-elevated), var(--vael-bg-sunken));
 }
@@ -29,19 +29,25 @@ html[data-vael-theme='fantasy-christmas'][data-theme='dark'] [data-vael-part='wo
 	position: relative;
 }
 
-/* Accumulated snow along each panel top, clear of tabs and controls. */
+/*
+ * Accumulated snow along the work/view panel tops: exactly one edge
+ * per panel (the navigator carries its in-flow snow-lip trim instead,
+ * so no joint ever gets two stacked strips). Embedded artwork obeys
+ * the same gates as every other decoration: it renders only while the
+ * shell reports artwork on (Global settings switch combined with the
+ * data-saving and forced-colors gates); the Layer 1 sheet itself is
+ * also dropped under forced colors by its media gate.
+ */
 html[data-vael-theme='fantasy-christmas'][data-theme='dark']
-	:is(
-		[data-vael-part='navigator-panel'],
-		[data-vael-part='work-panel'],
-		[data-vael-part='view-panel']
-	)::after {
+	[data-vael-artwork='on']
+	:is([data-vael-part='work-panel'], [data-vael-part='view-panel'])::after {
 	content: '';
 	position: absolute;
 	top: -4px;
 	left: 10px;
 	right: 10px;
 	height: 9px;
+	z-index: 1;
 	pointer-events: none;
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 10' preserveAspectRatio='none'%3E%3Cpath d='M0 2Q20 0 40 2T80 2T120 2T160 2T200 2T240 2T280 2T300 2L300 5Q285 9 270 6Q255 8 240 5Q225 9 210 6Q195 8 180 5Q165 9 150 6Q135 8 120 5Q105 9 90 6Q75 8 60 5Q45 9 30 6Q15 8 0 5Z' fill='%23FFFDF4'/%3E%3C/svg%3E");
 	background-repeat: no-repeat;

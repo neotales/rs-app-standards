@@ -33,6 +33,21 @@ function hueOfHex(hex: string): { hue: number; saturation: number } {
 	return { hue: (hue + 360) % 360, saturation };
 }
 
+/** WCAG relative luminance of a #RRGGBB colour. */
+function luminanceOfHex(hex: string): number {
+	const channel = (start: number) => {
+		const value = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
+		return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+	};
+	return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+/** WCAG contrast ratio between two #RRGGBB colours. */
+function contrastOfHex(a: string, b: string): number {
+	const [hi, lo] = [luminanceOfHex(a), luminanceOfHex(b)].sort((x, y) => y - x);
+	return (hi + 0.05) / (lo + 0.05);
+}
+
 const ART_THEMES = [
 	['winter-yuletide', 'Christmas'],
 	['halloween', 'Halloween'],
@@ -318,6 +333,49 @@ describe('easter mobile masthead controls', () => {
 		expect(mobile).toContain(':focus-visible');
 		expect(mobile).toContain('box-shadow: 0 0 0 7px var(--vael-bg-surface)');
 		expect(mobile).toContain('outline: 3px solid var(--vael-text-primary)');
+	});
+});
+
+describe('follow-editor token contrast and artwork gating', () => {
+	it('keeps every chart-driven editor role at 4.5:1+ on the follow backgrounds', () => {
+		// The Follow application editor renders string/number/literal/
+		// keyword/type from chart tokens on bg-surface (editor and
+		// widget backgrounds) and bg-sunken (gutter). Both engines use
+		// the same resolved colours, so both inherit this guarantee.
+		const roles: Readonly<Record<string, string>> = {
+			string: '--vael-chart-2',
+			number: '--vael-chart-1',
+			literal: '--vael-chart-5',
+			keyword: '--vael-chart-5',
+			type: '--vael-chart-3'
+		};
+		for (const id of ['fantasy-christmas', 'halloween', 'storybook']) {
+			const file = join(process.cwd(), '../app-standards-themes/src/builtins', `${id}.json`);
+			const parsed = JSON.parse(readFileSync(file, 'utf8')) as {
+				tokens: Record<string, string>;
+			};
+			for (const [role, token] of Object.entries(roles)) {
+				for (const surface of ['--vael-bg-surface', '--vael-bg-sunken']) {
+					const ratio = contrastOfHex(parsed.tokens[token], parsed.tokens[surface]);
+					expect(ratio, `${id} ${role} (${token}) on ${surface}`).toBeGreaterThanOrEqual(4.5);
+				}
+			}
+		}
+	});
+
+	it('gates embedded fantasy snow on the shell artwork state, and storybook nav has no colour transition', () => {
+		const fantasyCss = readFileSync(
+			join(process.cwd(), 'src/lib/themes/fantasy-christmas.css'),
+			'utf8'
+		);
+		expect(fantasyCss).toContain("[data-vael-artwork='on']");
+		const shell = readFileSync(
+			join(process.cwd(), 'src/lib/components/app/AppShell.svelte'),
+			'utf8'
+		);
+		expect(shell).toContain('data-vael-artwork');
+		const storybookCss = readFileSync(join(process.cwd(), 'src/lib/themes/storybook.css'), 'utf8');
+		expect(storybookCss).toContain('transition: none');
 	});
 });
 

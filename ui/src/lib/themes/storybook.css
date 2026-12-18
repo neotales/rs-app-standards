@@ -92,6 +92,9 @@ html[data-vael-theme='storybook'] [data-vael-part='masthead'] > nav {
 }
 html[data-vael-theme='storybook'] [data-vael-part='masthead'] > nav [data-slot='button'] {
 	position: relative;
+	/* No colour transition: the active tab must never pass through a
+	   dark-on-oxblood intermediate frame when the sheet applies. */
+	transition: none;
 	padding: 0.55rem 1.15rem 0.45rem;
 	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
 	font-size: 0.95rem;
