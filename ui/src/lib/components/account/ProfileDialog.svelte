@@ -181,9 +181,8 @@
 
 			<p class="text-xs text-muted-foreground">
 				Portraits are original artwork created for this sample; see
-				<span class="font-mono">avatars-astra-v1/NOTICE.txt</span> and
-				<span class="font-mono">avatars-party-v1/NOTICE.txt</span>. The earlier legacy portraits
-				kept for the upgrade overlap remain MIT licensed (Vaelhall contributors).
+				<span class="font-mono">avatars-party-v1/NOTICE.txt</span>. A portrait saved with an earlier
+				portrait pack now shows its successor portrait.
 			</p>
 		</div>
 	</Dialog.Content>

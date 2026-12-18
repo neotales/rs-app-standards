@@ -1,146 +1,13 @@
 {
-	"schema_version": 2,
-	"assigned_portrait_count": 22,
+	"schema_version": 3,
 	"title": "app-standards local avatar portraits (Astra originals)",
 	"license": {
 		"name": "Project originals for this repository",
 		"copyright": "Original portraits created for the app-standards sample",
-		"note": "These portraits are original artwork created for this project; they are not derived from Vaelhall data. The final 19 party portraits are individual crops from supplied sheets directed by Astra (a 4x4 sheet plus a 2x2 goblin sheet) — see avatars-party-v1/NOTICE.txt; no official or franchise branding is claimed for them. Legacy portraits retained for deployment overlap stay under the MIT License (Vaelhall contributors) at avatars/LICENSE-MIT.txt.",
+		"note": "These 28 portraits are individual crops from supplied artwork sheets directed by Astra (4x4, 2x2 goblin and 3x3 Viking sheets) — see avatars-party-v1/NOTICE.txt; no official or franchise branding is claimed for them. The earlier v2 and legacy portrait packs are retired and no longer ship; stored choices made with them migrate to successor portraits in code (see avatars.ts).",
 		"file": "NOTICE.txt"
 	},
 	"avatars": [
-		{
-			"id": "shieldmaiden",
-			"name": "Shieldmaiden",
-			"category": "Vikings",
-			"file": "avatars-astra-v1/shieldmaiden.svg"
-		},
-		{
-			"id": "wandering-bard",
-			"name": "Wandering Bard",
-			"category": "Vikings",
-			"file": "avatars-astra-v1/wandering-bard.svg"
-		},
-		{
-			"id": "northern-lord",
-			"name": "Northern Lord",
-			"category": "Vikings",
-			"file": "avatars-astra-v1/northern-lord.svg"
-		},
-		{
-			"id": "winged-warden",
-			"name": "Winged Warden",
-			"category": "Vikings",
-			"file": "avatars-astra-v1/winged-warden.svg"
-		},
-		{
-			"id": "dwarven-smith",
-			"name": "Dwarven Smith",
-			"category": "Mythical",
-			"file": "avatars-astra-v1/dwarven-smith.svg"
-		},
-		{
-			"id": "fae-scout",
-			"name": "Fae Scout",
-			"category": "Mythical",
-			"file": "avatars-astra-v1/fae-scout.svg"
-		},
-		{
-			"id": "manticore",
-			"name": "Manticore",
-			"category": "Mythical",
-			"file": "avatars-astra-v1/manticore.svg"
-		},
-		{
-			"id": "forest-drake",
-			"name": "Forest Drake",
-			"category": "Mythical",
-			"file": "avatars-astra-v1/forest-drake.svg"
-		},
-		{
-			"id": "ember-dragon",
-			"name": "Ember Dragon",
-			"category": "Mythical",
-			"file": "avatars-astra-v1/ember-dragon.svg"
-		},
-		{
-			"id": "enchanted-owl",
-			"name": "Enchanted Owl",
-			"category": "Mythical",
-			"file": "avatars-astra-v1/enchanted-owl.svg"
-		},
-		{
-			"id": "unicorn",
-			"name": "Unicorn",
-			"category": "Mythical",
-			"file": "avatars-astra-v1/unicorn.svg"
-		},
-		{
-			"id": "griffin",
-			"name": "Griffin",
-			"category": "Mythical",
-			"file": "avatars-astra-v1/griffin.svg"
-		},
-		{
-			"id": "stone-gargoyle",
-			"name": "Stone Gargoyle",
-			"category": "Mythical",
-			"file": "avatars-astra-v1/stone-gargoyle.svg"
-		},
-		{
-			"id": "phoenix",
-			"name": "Phoenix",
-			"category": "Mythical",
-			"file": "avatars-astra-v1/phoenix.svg"
-		},
-		{
-			"id": "dire-wolf",
-			"name": "Dire Wolf",
-			"category": "Mythical",
-			"file": "avatars-astra-v1/dire-wolf.svg"
-		},
-		{
-			"id": "rune-raven",
-			"name": "Rune Raven",
-			"category": "Mythical",
-			"file": "avatars-astra-v1/rune-raven.svg"
-		},
-		{
-			"id": "court-sorcerer",
-			"name": "Court Sorcerer",
-			"category": "Classes",
-			"file": "avatars-astra-v1/court-sorcerer.svg"
-		},
-		{
-			"id": "ivory-mage",
-			"name": "Ivory Mage",
-			"category": "Classes",
-			"file": "avatars-astra-v1/ivory-mage.svg"
-		},
-		{
-			"id": "longbow-ranger",
-			"name": "Longbow Ranger",
-			"category": "Classes",
-			"file": "avatars-astra-v1/longbow-ranger.svg"
-		},
-		{
-			"id": "oath-knight",
-			"name": "Oath Knight",
-			"category": "Classes",
-			"file": "avatars-astra-v1/oath-knight.svg"
-		},
-		{
-			"id": "hooded-rogue",
-			"name": "Hooded Rogue",
-			"category": "Classes",
-			"file": "avatars-astra-v1/hooded-rogue.svg"
-		},
-		{
-			"id": "abbey-healer",
-			"name": "Abbey Healer",
-			"category": "Classes",
-			"file": "avatars-astra-v1/abbey-healer.svg"
-		},
 		{
 			"id": "party-airship-engineer",
 			"name": "Airship Engineer",
@@ -254,6 +121,60 @@
 			"name": "Sky Pirate",
 			"category": "Party portraits",
 			"file": "avatars-party-v1/party-sky-pirate.webp"
+		},
+		{
+			"id": "party-viking-jarl",
+			"name": "Jarl",
+			"category": "Vikings",
+			"file": "avatars-party-v1/party-viking-jarl.webp"
+		},
+		{
+			"id": "party-viking-shieldmaiden",
+			"name": "Shieldmaiden",
+			"category": "Vikings",
+			"file": "avatars-party-v1/party-viking-shieldmaiden.webp"
+		},
+		{
+			"id": "party-viking-runesmith",
+			"name": "Runesmith",
+			"category": "Vikings",
+			"file": "avatars-party-v1/party-viking-runesmith.webp"
+		},
+		{
+			"id": "party-viking-skald",
+			"name": "Skald",
+			"category": "Vikings",
+			"file": "avatars-party-v1/party-viking-skald.webp"
+		},
+		{
+			"id": "party-viking-navigator",
+			"name": "Navigator",
+			"category": "Vikings",
+			"file": "avatars-party-v1/party-viking-navigator.webp"
+		},
+		{
+			"id": "party-viking-raider",
+			"name": "Raider",
+			"category": "Vikings",
+			"file": "avatars-party-v1/party-viking-raider.webp"
+		},
+		{
+			"id": "party-viking-shield-captain",
+			"name": "Shield Captain",
+			"category": "Vikings",
+			"file": "avatars-party-v1/party-viking-shield-captain.webp"
+		},
+		{
+			"id": "party-viking-scout",
+			"name": "Scout",
+			"category": "Vikings",
+			"file": "avatars-party-v1/party-viking-scout.webp"
+		},
+		{
+			"id": "party-viking-seeress",
+			"name": "Seeress",
+			"category": "Vikings",
+			"file": "avatars-party-v1/party-viking-seeress.webp"
 		}
 	]
 }

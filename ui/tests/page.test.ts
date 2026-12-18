@@ -305,7 +305,7 @@ describe('sample workspace page', () => {
 		const image = trigger.querySelector('img');
 		expect(image?.getAttribute('width')).toBe('32');
 		expect(image?.getAttribute('height')).toBe('32');
-		expect(image?.getAttribute('src')).toMatch(/^\/avatars-astra-v1\/[a-z-]+\.svg$/);
+		expect(image?.getAttribute('src')).toMatch(/^\/avatars-party-v1\/[a-z-]+\.webp$/);
 	});
 
 	it('edits the profile name and portrait and persists them', async () => {
@@ -336,13 +336,13 @@ describe('sample workspace page', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: /Account menu for Ada Lovelace/ }));
 		await fireEvent.click(await screen.findByRole('menuitem', { name: /Profile/ }));
-		await fireEvent.click(screen.getByRole('button', { name: /Use portrait Ember Dragon/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /Use portrait Jarl/ }));
 
 		const stored = JSON.parse(
 			localStorage.getItem('app-standards:sample-workspace:personal-settings:v1') ?? '{}'
 		) as Record<string, unknown>;
 		expect(stored.displayName).toBe('Ada Lovelace');
-		expect(stored.avatarOverride).toBe('ember-dragon');
+		expect(stored.avatarOverride).toBe('party-viking-jarl');
 		expect(editor().value).toBe('draft kept across profile\n');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Reset to assigned portrait' }));
@@ -424,7 +424,7 @@ describe('sample workspace page', () => {
 		await fireEvent.click(trigger);
 		await fireEvent.click(await screen.findByRole('menuitem', { name: /Profile/ }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Reset to assigned portrait' }));
-		expect(screen.getByText('Portrait assigned to this local profile: Griffin')).toBeTruthy();
+		expect(screen.getByText('Portrait assigned to this local profile: Navigator')).toBeTruthy();
 	});
 
 	it('persists a picked goblin specialist portrait across reload', async () => {
@@ -460,7 +460,48 @@ describe('sample workspace page', () => {
 		expect(stored.avatarOverride).toBe('party-goblin');
 	});
 
-	it('migrates a stored legacy portrait override, persists it on the next commit, and resets to the assigned portrait', async () => {
+	it('migrates a stored retired portrait override to its successor and keeps it across reload', async () => {
+		const settingsKey = 'app-standards:sample-workspace:personal-settings:v1';
+		localStorage.setItem(
+			settingsKey,
+			JSON.stringify({
+				version: 1,
+				localId: 'local-test-id',
+				displayName: 'Ada Lovelace',
+				avatarOverride: 'griffin',
+				density: 'comfortable',
+				motion: 'system'
+			})
+		);
+		const { unmount } = renderShell();
+		const trigger = screen.getByRole('button', { name: /Account menu for Ada Lovelace/ });
+		expect(trigger.querySelector('[data-vael-avatar]')?.getAttribute('data-vael-avatar')).toBe(
+			'party-viking-shield-captain'
+		);
+		expect(trigger.querySelector('img')?.getAttribute('src')).toBe(
+			'/avatars-party-v1/party-viking-shield-captain.webp'
+		);
+		// The stored retired id is only rewritten on the next commit.
+		expect(JSON.parse(localStorage.getItem(settingsKey) ?? '{}').avatarOverride).toBe('griffin');
+
+		unmount();
+		renderShell();
+		const reloaded = screen.getByRole('button', { name: /Account menu for Ada Lovelace/ });
+		expect(reloaded.querySelector('[data-vael-avatar]')?.getAttribute('data-vael-avatar')).toBe(
+			'party-viking-shield-captain'
+		);
+		await fireEvent.click(reloaded);
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Profile/ }));
+		expect(screen.getByText('Portrait you picked: Shield Captain')).toBeTruthy();
+		// Committing an unrelated edit persists the canonical successor id.
+		await fireEvent.input(screen.getByLabelText('Display name'), { target: { value: 'Ada L' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+		expect(JSON.parse(localStorage.getItem(settingsKey) ?? '{}').avatarOverride).toBe(
+			'party-viking-shield-captain'
+		);
+	});
+
+	it('migrates a stored legacy portrait override to its current successor, persists it on the next commit, and resets to the assigned portrait', async () => {
 		const settingsKey = 'app-standards:sample-workspace:personal-settings:v1';
 		localStorage.setItem(
 			settingsKey,
@@ -477,22 +518,22 @@ describe('sample workspace page', () => {
 		);
 		const { unmount } = renderShell();
 
-		// The legacy override migrates to its canonical successor on load:
-		// the trigger shows it from the versioned directory, and it is the
-		// only portrait loaded before the picker opens.
+		// The legacy override migrates to its current successor on load
+		// (viking-skald -> wandering-bard -> party-viking-skald): the trigger
+		// shows it, and it is the only portrait loaded before the picker opens.
 		const trigger = screen.getByRole('button', { name: /Account menu for Ada Lovelace/ });
 		expect(trigger.querySelector('[data-vael-avatar]')?.getAttribute('data-vael-avatar')).toBe(
-			'wandering-bard'
+			'party-viking-skald'
 		);
 		expect(trigger.querySelector('img')?.getAttribute('src')).toBe(
-			'/avatars-astra-v1/wandering-bard.svg'
+			'/avatars-party-v1/party-viking-skald.webp'
 		);
-		expect(document.querySelectorAll('img[src^="/avatars-astra-v1/"]')).toHaveLength(1);
+		expect(document.querySelectorAll('img[src^="/avatars-party-v1/"]')).toHaveLength(1);
 
 		await fireEvent.click(trigger);
 		await fireEvent.click(await screen.findByRole('menuitem', { name: /Profile/ }));
-		expect(screen.getByText('Portrait you picked: Wandering Bard')).toBeTruthy();
-		const current = screen.getByRole('button', { name: /Use portrait Wandering Bard/ });
+		expect(screen.getByText('Portrait you picked: Skald')).toBeTruthy();
+		const current = screen.getByRole('button', { name: /Use portrait Skald/ });
 		expect(current.getAttribute('aria-pressed')).toBe('true');
 
 		// An unrelated commit (saving the name) persists the canonical id
@@ -504,7 +545,7 @@ describe('sample workspace page', () => {
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
 		let stored = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Record<string, unknown>;
-		expect(stored.avatarOverride).toBe('wandering-bard');
+		expect(stored.avatarOverride).toBe('party-viking-skald');
 		expect(stored.localId).toBe('local-test-id');
 		expect(stored.density).toBe('compact');
 		expect(stored.motion).toBe('allowed');
@@ -514,23 +555,24 @@ describe('sample workspace page', () => {
 			'halloween'
 		);
 
-		// Reloading keeps the migrated portrait.
+		// Reloading keeps the migrated portrait (no migration loop).
 		unmount();
 		renderShell();
 		const reloaded = screen.getByRole('button', { name: /Account menu for Ada L/ });
 		expect(reloaded.querySelector('[data-vael-avatar]')?.getAttribute('data-vael-avatar')).toBe(
-			'wandering-bard'
+			'party-viking-skald'
 		);
 
 		// Reset clears the override persistently and returns to the
-		// portrait assigned to this local id (slot 11 for local-test-id).
+		// portrait assigned to this local id in the current catalog
+		// (slot 23 of 28 for local-test-id: Navigator).
 		await fireEvent.click(reloaded);
 		await fireEvent.click(await screen.findByRole('menuitem', { name: /Profile/ }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Reset to assigned portrait' }));
 		stored = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Record<string, unknown>;
 		expect(stored.avatarOverride).toBeNull();
 		expect(stored.density).toBe('compact');
-		expect(screen.getByText('Portrait assigned to this local profile: Griffin')).toBeTruthy();
+		expect(screen.getByText('Portrait assigned to this local profile: Navigator')).toBeTruthy();
 	});
 
 	it('keeps a newly picked portrait for the tab and shows the storage error when saving is denied', async () => {
@@ -554,12 +596,12 @@ describe('sample workspace page', () => {
 		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
 			throw new Error('quota exceeded');
 		});
-		await fireEvent.click(screen.getByRole('button', { name: /Use portrait Phoenix/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /Use portrait Sky Pirate/ }));
 
 		// The pick applies for this tab and the failure is surfaced; the
 		// stored value is untouched (still the legacy id).
 		expect(screen.getByRole('alert').textContent).toMatch(/Personal settings could not be saved/);
-		expect(screen.getByText('Portrait you picked: Phoenix')).toBeTruthy();
+		expect(screen.getByText('Portrait you picked: Sky Pirate')).toBeTruthy();
 		const stored = JSON.parse(
 			localStorage.getItem('app-standards:sample-workspace:personal-settings:v1') ?? '{}'
 		) as Record<string, unknown>;

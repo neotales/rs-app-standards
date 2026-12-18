@@ -202,13 +202,13 @@ every build instead of 404ing.
 - Account menu (top-right, 44px trigger with a 32px portrait): a local
   profile is not an account — there is no sign-in and nothing leaves the
   browser. **Profile** (dialog) edits the display name (applied on Save)
-  and picks a portrait from the 41 approved portraits (22 assigned-pool
-  originals plus 19 picker-only party portraits); portraits apply
+  and picks a portrait from the 28 approved portraits (19 party portraits
+  plus 9 Viking portraits, all same-origin WebPs); portraits apply
   immediately, and Reset returns to the portrait deterministically
-  assigned from the opaque stable local profile id (same id, same slot,
-  offline). Stored portrait choices from the earlier catalog migrate to
-  their successors by slot on load and persist as canonical ids on the
-  next successful save; the artwork at every slot is new on this upgrade
+  assigned from the opaque stable local profile id (same id, same
+  portrait, offline). Stored portrait choices from retired catalogs
+  migrate to their successor portraits on load and persist as canonical
+  ids on the next successful save; saved party choices are unchanged
   (see [Local avatar portraits](#local-avatar-portraits) below).
   **Global settings** (the cog at the foot of the side pane and in the
   Layouts pane) opens a separate app-wide sheet — decorative artwork
@@ -330,13 +330,13 @@ every build instead of 404ing.
 - Account menu (top-right, 44px trigger with a 32px portrait): a local
   profile is not an account — there is no sign-in and nothing leaves the
   browser. **Profile** (dialog) edits the display name (applied on Save)
-  and picks a portrait from the 41 approved portraits (22 assigned-pool
-  originals plus 19 picker-only party portraits); portraits apply
+  and picks a portrait from the 28 approved portraits (19 party portraits
+  plus 9 Viking portraits, all same-origin WebPs); portraits apply
   immediately, and Reset returns to the portrait deterministically
-  assigned from the opaque stable local profile id (same id, same slot,
-  offline). Stored portrait choices from the earlier catalog migrate to
-  their successors by slot on load and persist as canonical ids on the
-  next successful save; the artwork at every slot is new on this upgrade
+  assigned from the opaque stable local profile id (same id, same
+  portrait, offline). Stored portrait choices from retired catalogs
+  migrate to their successor portraits on load and persist as canonical
+  ids on the next successful save; saved party choices are unchanged
   (see [Local avatar portraits](#local-avatar-portraits) below).
   **Personal settings** (sheet) covers appearance
   (the shared theme picker above), the editor palette (its own
@@ -581,34 +581,41 @@ the effective theme is reported as `data-vael-theme`/`data-theme` on
 
 ### Local avatar portraits
 
-The 41 selectable portraits are same-origin static files: the 22
-assigned-pool originals are SVGs in the versioned
-`static/avatars-astra-v1/` directory, and the 19 party portraits are
-WebP crops in `static/avatars-party-v1/` (picker-only: deterministic
-assignment still draws from the first 22 manifest entries, so the
-automatic pool stays at 22 and existing assignments are unchanged),
-indexed by the curated `src/lib/account/avatar-manifest.json` (stable
-picker order, Shieldmaiden through Abbey Healer).
-They are original artwork created for this sample — not derived from
-Vaelhall data; `static/avatars-astra-v1/NOTICE.txt` carries the
-provenance note named in the profile dialog. The earlier legacy
-portraits remain served unchanged in `static/avatars/` for the
-deployment overlap and rollback window (already-open older bundles
-keep resolving their URLs); they stay MIT licensed — Copyright (c) 2026
-Vaelhall contributors, `static/avatars/LICENSE-MIT.txt` — and are no
-longer presented as current portraits: the manifest references only the
-new originals, so a new bundle can never serve stale art under a new
-name. Deterministic assignment keeps its slot rule (stable hash of the
-opaque local id modulo 22, same order), so a profile keeps its slot;
-every slot's artwork changed once on this upgrade, including the three
-ids that kept their name (`ember-dragon`, `rune-raven`, `oath-knight`).
-A stored legacy override migrates to the canonical id for its slot when
-personal settings load (in memory; the next successful settings commit
-persists the canonical id, and unrelated preferences are untouched).
-An older bundle cannot read newly persisted canonical ids and may clear
-such an override on a later commit of its own, so roll back only within
-that caveat. The trigger loads only the current portrait;
-the picker loads the set when the profile dialog opens.
+The 28 current portraits are same-origin WebP crops in
+`static/avatars-party-v1/`, indexed by the curated
+`src/lib/account/avatar-manifest.json` (schema v3; stable picker order:
+the 19 party portraits first, then the 9 Viking portraits). They are
+individual face-centred crops from supplied artwork sheets directed by
+Astra (4x4, 2x2 goblin, and 3x3 Viking sheets, none of which ships);
+`static/avatars-party-v1/NOTICE.txt` carries the provenance note named
+in the profile dialog, including that no official or franchise
+branding is claimed for the characters.
+
+The earlier portrait packs are retired and no longer ship: the v2 SVG
+pack formerly in `static/avatars-astra-v1/` and the legacy SVG pack
+formerly in `static/avatars/` (MIT licensed — Copyright (c) 2026
+Vaelhall contributors — whose license file retired with the pack) were
+removed with the retirement, and no compatibility-only portrait assets
+are kept for them. Deterministic assignment now draws from the whole
+28-portrait catalog (stable hash of the opaque local id modulo 28), so
+profiles without a saved override see a one-time change of
+auto-assigned visual on this upgrade; the assignment is derived rather
+than stored and is stable from this catalog onward. Saved party choices
+keep their ids unchanged. A stored override from a retired catalog
+migrates at the storage read boundary through the explicit successor
+tables in `src/lib/account/avatars.ts` (`RETIRED_AVATAR_SUCCESSORS`,
+with legacy pre-v2 ids chaining through their historical v2 slot
+alias): migration is in memory on load, idempotent (it cannot loop),
+and the next successful settings commit persists the canonical id
+while unrelated preferences stay untouched; a failed save keeps the
+migrated value for the tab and surfaces the storage error. Malformed
+or unknown stored values clear to no override (the assigned portrait)
+as before. An already-open older bundle may fail to load retired SVG
+URLs (the avatar falls back to initials) and cannot read newly
+persisted canonical ids, so it may clear such an override on a later
+commit of its own; roll back by redeploying the previous build, which
+restores the retired files and ids. The trigger loads only the current
+portrait; the picker loads the set when the profile dialog opens.
 
 Regenerate the shipped prepaint copy after changing themes:
 
