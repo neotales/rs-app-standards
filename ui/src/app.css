@@ -242,7 +242,10 @@
 	display: none;
 }
 /* Header content paints above the absolute masthead backdrop. */
-[data-vael-part='app-header'] > :not([data-vael-part='theme-backdrop']) {
+[data-vael-part='app-header']
+	> :not([data-vael-part='theme-backdrop']):not([data-vael-part='holiday-nav-trim']):not(
+		[data-vael-part='holiday-snow']
+	):not([data-vael-part='holiday-flight']) {
 	position: relative;
 }
 /* Collapse the rail art slot on short viewports before it displaces file rows. */

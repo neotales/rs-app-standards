@@ -1,12 +1,13 @@
 /* Layer 1 structure for the st-patricks whole theme. Loaded only when this
    theme is selected (see theme-structure.ts); colours come from the
    inline Layer 0 sheet. Scoped to html[data-vael-theme='st-patricks']. */
-/* ==== theme: st-patricks ==== */
 /*
- * St Patrick's: a clover-waypoint trail carries the route navigation
- * under an oat masthead, the editor is a left spiral field journal,
- * and the file directory sits in a right-hand inset under the fiddle
- * companion. Uncial Antiqua titles, serif labels, deep leaf ink on oat.
+ * St Patrick's (classic): oat field-journal surfaces, clover-stop route
+ * trail in a single top row, spiral-bound editor, navigator visually
+ * right (stable DOM order). Localized trim only — clover-and-coin
+ * strip under the header, leprechaun panel spot, fiddle-sheep pocket
+ * and an occasional coin flight (holiday-trim.ts); no panorama
+ * backdrop or rail companion.
  */
 :root[data-vael-theme='st-patricks'] {
 	--vael-editor-font-size: 15px;
@@ -26,33 +27,23 @@ html[data-vael-theme='st-patricks'] [data-vael-part='shell'] {
 		);
 }
 html[data-vael-theme='st-patricks'] [data-vael-part='app-header'] {
-	display: block;
 	height: auto;
-	padding: 0 1.25rem;
-	border-bottom: 3px double var(--vael-accent-text);
+	min-height: 3.4rem;
+	padding-top: 0.4rem;
+	padding-bottom: 1.55rem;
 	background: linear-gradient(180deg, var(--vael-bg-surface), var(--vael-bg-canvas));
 }
-html[data-vael-theme='st-patricks'] [data-vael-part='masthead'] {
-	display: grid;
-	column-gap: 1rem;
-	align-items: stretch;
-	grid-template-columns: auto 1fr auto;
-	grid-template-rows: 104px auto;
-	grid-template-areas:
-		'sign . controls'
-		'nav nav nav';
+html[data-vael-theme='st-patricks'] [data-vael-part='navigator-panel'],
+html[data-vael-theme='st-patricks'] [data-vael-part='view-panel'] {
+	position: relative;
 }
-html[data-vael-theme='st-patricks'] [data-vael-part='theme-backdrop'] {
-	top: 0;
-	bottom: auto;
-	height: 104px;
-}
-html[data-vael-theme='st-patricks'] [data-vael-part='theme-backdrop'] img {
-	object-position: 84% 50%;
+/* Reserve the leprechaun slot at the end of the Files/Search rule. */
+html[data-vael-theme='st-patricks'] [data-vael-part='navigator-panel'] [role='tablist'] {
+	max-width: calc(100% - 3.4rem);
 }
 html[data-vael-theme='st-patricks'] [data-vael-part='brand-sign'] {
 	font-family: 'Uncial Antiqua', Georgia, serif;
-	font-size: 2.1rem;
+	font-size: 1.5rem;
 	line-height: 1.1;
 	white-space: nowrap;
 	color: var(--vael-accent-text);
@@ -60,58 +51,36 @@ html[data-vael-theme='st-patricks'] [data-vael-part='brand-sign'] {
 html[data-vael-theme='st-patricks'] [data-vael-part='brand-sign'] > span:last-child {
 	display: none;
 }
-html[data-vael-theme='st-patricks'] [data-vael-part='masthead'] > a[data-slot='button'] {
-	grid-area: sign;
-	align-self: center;
-	justify-self: start;
-}
-html[data-vael-theme='st-patricks']
-	[data-vael-part='masthead']
-	> div:not([data-vael-part='theme-companion']) {
-	grid-area: controls;
-	align-self: center;
-	margin-top: 0;
-}
-/* The trail: a winding double rule with a clover stop over each route. */
-html[data-vael-theme='st-patricks'] [data-vael-part='masthead'] > nav {
-	grid-area: nav;
-	justify-self: stretch;
-	justify-content: space-between;
-	margin: 2px 0 10px;
-	padding: 0.55rem 1.2rem 0.5rem;
-	border-top: 3px double var(--vael-accent-text);
-	border-bottom: 1px solid var(--vael-border-default);
-	background: linear-gradient(180deg, var(--vael-bg-elevated), var(--vael-bg-canvas));
-}
-html[data-vael-theme='st-patricks'] [data-vael-part='masthead'] > nav [data-slot='button'] {
+/* The trail: clover stops over each route in the single top row. */
+html[data-vael-theme='st-patricks'] [data-vael-part='app-header'] nav [data-slot='button'] {
 	flex-direction: column;
-	gap: 0.35rem;
+	gap: 0.3rem;
 	height: auto;
-	padding: 0.2rem 0.8rem 0.4rem;
+	padding: 0.2rem 0.7rem 0.35rem;
 	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
 	font-size: 0.95rem;
 	font-weight: 700;
 	color: var(--vael-text-secondary);
 	border-radius: 10px;
 }
-html[data-vael-theme='st-patricks'] [data-vael-part='masthead'] > nav [data-slot='button']::before {
+html[data-vael-theme='st-patricks'] [data-vael-part='app-header'] nav [data-slot='button']::before {
 	content: '';
-	width: 22px;
-	height: 22px;
+	width: 20px;
+	height: 20px;
 	border-radius: 50%;
 	border: 2px solid var(--vael-accent-text);
 	background: var(--vael-bg-surface);
 	pointer-events: none;
 }
 html[data-vael-theme='st-patricks']
-	[data-vael-part='masthead']
-	> nav
+	[data-vael-part='app-header']
+	nav
 	[data-slot='button'][aria-current='page'] {
 	color: var(--vael-accent-text);
 }
 html[data-vael-theme='st-patricks']
-	[data-vael-part='masthead']
-	> nav
+	[data-vael-part='app-header']
+	nav
 	[data-slot='button'][aria-current='page']::before {
 	background: var(--vael-accent-solid);
 	box-shadow: 0 0 0 3px color-mix(in srgb, var(--vael-accent-solid) 30%, transparent);
@@ -147,20 +116,10 @@ html[data-vael-theme='st-patricks'] [data-vael-part='work-panel']::before {
 /* Stable DOM, visual right placement via order (tab order stays DOM order). */
 html[data-vael-theme='st-patricks'] [data-vael-part='work-panel'] {
 	order: 1;
+	position: relative;
 }
 html[data-vael-theme='st-patricks'] [data-vael-part='navigator-panel'] {
 	order: 2;
-}
-html[data-vael-theme='st-patricks'] [data-vael-part='work-panel'] {
-	position: relative;
-}
-html[data-vael-theme='st-patricks'] [data-vael-part='theme-rail'] {
-	order: -1;
-	height: 150px;
-	border-bottom: 3px double var(--vael-accent-text);
-}
-html[data-vael-theme='st-patricks'] [data-vael-part='theme-rail'] img {
-	object-position: 50% 30%;
 }
 html[data-vael-theme='st-patricks'] :is(h1) {
 	font-family: 'Uncial Antiqua', Georgia, serif;
@@ -214,62 +173,7 @@ html[data-vael-theme='st-patricks']
 	outline-offset: 2px;
 }
 @media (max-width: 767px) {
-	html[data-vael-theme='st-patricks'] [data-vael-part='app-header'] {
-		padding-inline: 0.5rem;
-	}
-	html[data-vael-theme='st-patricks'] [data-vael-part='theme-backdrop'] {
-		height: 4.5rem;
-	}
-	html[data-vael-theme='st-patricks'] [data-vael-part='masthead'] {
-		grid-template-columns: auto auto 1fr auto;
-		grid-template-rows: 4.5rem;
-		grid-template-areas: 'menu files sign controls';
-		column-gap: 0.35rem;
-	}
-	html[data-vael-theme='st-patricks']
-		[data-vael-part='masthead']
-		button[aria-label='Open navigation menu'] {
-		grid-area: menu;
-	}
-	html[data-vael-theme='st-patricks']
-		[data-vael-part='masthead']
-		button[aria-label='Open workspace navigator'] {
-		grid-area: files;
-	}
-	html[data-vael-theme='st-patricks'] [data-vael-part='masthead'] > a[data-slot='button'] {
-		grid-area: sign;
-		justify-self: center;
-		align-self: center;
-	}
-	html[data-vael-theme='st-patricks']
-		[data-vael-part='masthead']
-		> div:not([data-vael-part='theme-companion']) {
-		grid-area: controls;
-		align-self: center;
-	}
 	html[data-vael-theme='st-patricks'] [data-vael-part='brand-sign'] {
 		font-size: 1.05rem;
-	}
-	html[data-vael-theme='st-patricks'] [data-vael-part='theme-backdrop'] {
-		display: none;
-	}
-	html[data-vael-theme='st-patricks'] [data-vael-part='theme-rail'] {
-		height: 120px;
-	}
-}
-/* At 320px the single-row masthead would crop the account target:
-   controls drop to a second row (full 44px target + focus ring inside). */
-@media (max-width: 420px) {
-	html[data-vael-theme='st-patricks'] [data-vael-part='masthead'] {
-		grid-template-rows: 3.4rem auto;
-		grid-template-areas:
-			'menu files sign sign'
-			'menu files controls controls';
-	}
-	html[data-vael-theme='st-patricks']
-		[data-vael-part='masthead']
-		> div:not([data-vael-part='theme-companion']) {
-		justify-self: end;
-		margin-top: 2px;
 	}
 }

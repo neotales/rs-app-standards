@@ -2,84 +2,24 @@
    theme is selected (see theme-structure.ts); colours come from the
    inline Layer 0 sheet. Scoped to html[data-vael-theme='winter-yuletide']. */
 /* ==== theme: winter-yuletide ==== */
-/* Christmas lodge: wide masthead panorama between chained sign and
-   controls, cranberry ribbon below, wood-framed fir panels, paper
-   editor. Structure/colours remain when art is gated off. */
-:root[data-vael-theme='winter-yuletide'] {
-	--vael-editor-font-size: 15.5px;
-}
-html[data-vael-theme='winter-yuletide'] [data-vael-part='shell'] {
-	background-color: var(--vael-bg-canvas);
-	background-image:
-		repeating-linear-gradient(
-			90deg,
-			color-mix(in srgb, var(--vael-bg-surface) 55%, transparent) 0 2px,
-			transparent 2px 26px
-		),
-		repeating-linear-gradient(
-			0deg,
-			color-mix(in srgb, var(--vael-bg-surface) 40%, transparent) 0 2px,
-			transparent 2px 26px
-		);
-}
-/* Dedicated masthead row (sign | scene | controls) over a full-width ribbon row. */
+/*
+ * Christmas (classic): fir-and-brass lodge surfaces with a hanging sign
+ * and a stitched ribbon nav in a single top row. Localized trim only —
+ * jewel-lights strip under the header, snow lip on the navigator panel,
+ * sheet/card/pocket spots and occasional flights (holiday-trim.ts);
+ * no panorama backdrop or rail art. Fantasy Christmas is a separate
+ * theme and shares none of this art.
+ */
 html[data-vael-theme='winter-yuletide'] [data-vael-part='app-header'] {
-	display: block;
 	height: auto;
-	padding: 0 1rem;
-	border-bottom: 3px solid rgb(122 63 34);
-	background: linear-gradient(
-		180deg,
-		color-mix(in srgb, var(--vael-bg-sunken) 62%, transparent),
-		var(--vael-bg-canvas)
-	);
+	min-height: 3.4rem;
+	padding-top: 0.85rem;
+	padding-bottom: 1.3rem;
+	background: linear-gradient(180deg, var(--vael-bg-elevated), var(--vael-bg-sunken));
 }
-/* Grid on the inner wrapper; backdrop stays a direct header child. */
-html[data-vael-theme='winter-yuletide'] [data-vael-part='masthead'] {
-	display: grid;
-	column-gap: 1rem;
-	align-items: stretch;
-	grid-template-columns: auto 1fr auto;
-	grid-template-rows: 154px auto;
-	grid-template-areas:
-		'sign . controls'
-		'nav nav nav';
-}
-html[data-vael-theme='winter-yuletide'] [data-vael-part='theme-backdrop'] {
-	top: 0;
-	bottom: auto;
-	height: 166px;
-}
-/* The wide 3600px panorama renders edge-to-edge across the masthead;
-   on narrow screens the same file centre-crops to the sleigh action. */
-html[data-vael-theme='winter-yuletide'] [data-vael-part='theme-backdrop'] img {
-	object-fit: cover;
-	object-position: 50% 42%;
-}
-html[data-vael-theme='winter-yuletide'] [data-vael-part='masthead'] > a[data-slot='button'] {
-	grid-area: sign;
-	align-self: start;
-	justify-self: start;
-	margin-top: 34px;
-}
-html[data-vael-theme='winter-yuletide']
-	[data-vael-part='masthead']
-	> div:not([data-vael-part='theme-companion']) {
-	grid-area: controls;
-	align-self: start;
-	margin-top: 18px;
-}
-html[data-vael-theme='winter-yuletide'] [data-vael-part='theme-backdrop']::after {
-	content: '';
-	position: absolute;
-	inset: 0;
-	background: linear-gradient(
-		90deg,
-		color-mix(in srgb, var(--vael-bg-canvas) 34%, transparent),
-		color-mix(in srgb, var(--vael-bg-canvas) 6%, transparent) 45%,
-		color-mix(in srgb, var(--vael-bg-canvas) 30%, transparent)
-	);
-	pointer-events: none;
+html[data-vael-theme='winter-yuletide'] [data-vael-part='navigator-panel'],
+html[data-vael-theme='winter-yuletide'] [data-vael-part='view-panel'] {
+	position: relative;
 }
 /* Hanging lodge sign: brass-rimmed fir board on chains, snow along its top edge. */
 html[data-vael-theme='winter-yuletide'] [data-vael-part='brand-sign'] {
@@ -87,9 +27,9 @@ html[data-vael-theme='winter-yuletide'] [data-vael-part='brand-sign'] {
 	display: inline-flex;
 	align-items: baseline;
 	gap: 0.4rem;
-	padding: 0.7rem 1.4rem 0.85rem;
+	padding: 0.45rem 1.1rem 0.55rem;
 	font-family: 'Berkshire Swash', Georgia, serif;
-	font-size: 2.05rem;
+	font-size: 1.4rem;
 	line-height: 1.1;
 	white-space: nowrap;
 	color: var(--vael-text-primary);
@@ -130,12 +70,9 @@ html[data-vael-theme='winter-yuletide'] [data-vael-part='brand-sign'] > span:las
 }
 /* Stitched cranberry ribbon on its own full-width row; current route is a paper tab. */
 html[data-vael-theme='winter-yuletide'] [data-vael-part='masthead'] > nav {
-	grid-area: nav;
-	justify-self: stretch;
 	justify-content: center;
 	gap: 0.4rem;
-	margin: 2px 0 12px;
-	padding: 0.4rem 0.8rem;
+	padding: 0.3rem 0.7rem;
 	border: 2px solid var(--vael-border-strong);
 	border-radius: 12px;
 	outline: 1px dashed color-mix(in srgb, var(--vael-text-primary) 65%, transparent);
@@ -303,9 +240,6 @@ html[data-vael-theme='winter-yuletide'] [data-vael-part='editor'] [data-slot='bu
 }
 html[data-vael-theme='winter-yuletide'] [data-vael-part='editor-surface'] textarea {
 	line-height: 1.65;
-}
-html[data-vael-theme='winter-yuletide'] [data-vael-part='theme-rail'] {
-	border-top: 3px solid rgb(122 63 34);
 }
 /* Woven cranberry status strip; the concise local-mode label lives here. */
 html[data-vael-theme='winter-yuletide'] [data-vael-part='status'] {
@@ -770,70 +704,10 @@ html[data-vael-theme='winter-yuletide']
 html[data-vael-theme='winter-yuletide'] [data-vael-part='lists-scroll-fade'] {
 	display: none;
 }
-/* Short screens: shrink the masthead before touching the ribbon or editor. */
-@media (min-width: 768px) and (max-height: 760px) {
-	html[data-vael-theme='winter-yuletide'] [data-vael-part='masthead'] {
-		grid-template-rows: 104px auto;
-	}
-	html[data-vael-theme='winter-yuletide'] [data-vael-part='theme-backdrop'] {
-		height: 116px;
-	}
-	html[data-vael-theme='winter-yuletide'] [data-vael-part='brand-sign'] {
-		font-size: 1.5rem;
-		margin-top: 0;
-	}
-	html[data-vael-theme='winter-yuletide'] [data-vael-part='brand-sign']::after {
-		top: -24px;
-		height: 26px;
-	}
-	html[data-vael-theme='winter-yuletide'] [data-vael-part='masthead'] > a[data-slot='button'] {
-		margin-top: 26px;
-	}
-}
 @media (max-width: 767px) {
-	html[data-vael-theme='winter-yuletide'] [data-vael-part='app-header'] {
-		padding-inline: 0.5rem;
-	}
-	html[data-vael-theme='winter-yuletide'] [data-vael-part='theme-backdrop'] {
-		height: 9rem;
-	}
-	html[data-vael-theme='winter-yuletide'] [data-vael-part='theme-backdrop'] img {
-		object-position: 50% 100%;
-	}
-	html[data-vael-theme='winter-yuletide'] [data-vael-part='masthead'] {
-		grid-template-columns: auto auto 1fr auto;
-		grid-template-rows: 4.5rem 4.5rem;
-		grid-template-areas:
-			'menu files sign controls'
-			'scene scene scene scene';
-		column-gap: 0.5rem;
-	}
-	html[data-vael-theme='winter-yuletide']
-		[data-vael-part='masthead']
-		button[aria-label='Open navigation menu'] {
-		grid-area: menu;
-	}
-	html[data-vael-theme='winter-yuletide']
-		[data-vael-part='masthead']
-		button[aria-label='Open workspace navigator'] {
-		grid-area: files;
-	}
-	html[data-vael-theme='winter-yuletide'] [data-vael-part='masthead'] > a[data-slot='button'] {
-		grid-area: sign;
-		justify-self: center;
-		align-self: center;
-		margin-top: 0;
-	}
-	html[data-vael-theme='winter-yuletide']
-		[data-vael-part='masthead']
-		> div:not([data-vael-part='theme-companion']) {
-		grid-area: controls;
-		margin-top: 0;
-		align-self: center;
-	}
 	html[data-vael-theme='winter-yuletide'] [data-vael-part='brand-sign'] {
-		font-size: 0.95rem;
-		padding: 0.3rem 0.5rem 0.4rem;
+		font-size: 1.05rem;
+		padding: 0.35rem 0.7rem 0.45rem;
 	}
 	html[data-vael-theme='winter-yuletide'] [data-vael-part='brand-sign']::after {
 		display: none;
@@ -845,27 +719,5 @@ html[data-vael-theme='winter-yuletide'] [data-vael-part='lists-scroll-fade'] {
 			[data-vael-part='view-panel']
 		) {
 		border-radius: 12px;
-	}
-}
-/* At 320px the single-row masthead would push the account target off
-   screen: controls drop to a second row, keeping the full 44px target
-   and its focus ring inside the viewport. */
-@media (max-width: 420px) {
-	html[data-vael-theme='winter-yuletide'] [data-vael-part='masthead'] {
-		grid-template-columns: auto auto 1fr auto;
-		grid-template-rows: 3.4rem auto 4.5rem;
-		grid-template-areas:
-			'menu files sign sign'
-			'menu files controls controls'
-			'scene scene scene scene';
-	}
-	html[data-vael-theme='winter-yuletide']
-		[data-vael-part='masthead']
-		> div:not([data-vael-part='theme-companion']) {
-		justify-self: end;
-		margin-top: 2px;
-	}
-	html[data-vael-theme='winter-yuletide'] [data-vael-part='theme-backdrop'] {
-		height: calc(3.4rem + 3rem + 4.5rem);
 	}
 }

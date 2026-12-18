@@ -13,6 +13,8 @@
 	import { LogsController } from '#lib/logs/controller.svelte.js';
 	import { MetricsController } from '#lib/metrics/controller.svelte.js';
 	import AccountMenu from '#lib/components/account/AccountMenu.svelte';
+	import HolidayMotion from '#lib/components/app/HolidayMotion.svelte';
+	import HolidayTrim from '#lib/components/app/HolidayTrim.svelte';
 	import ThemeArt from '#lib/components/app/ThemeArt.svelte';
 	import ThemePicker from '#lib/components/workspace/ThemePicker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -390,6 +392,8 @@
 			artEnabled={themeArtEnabled}
 			class="absolute inset-0"
 		/>
+		<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="nav" />
+		<HolidayMotion themeId={artThemeId} artEnabled={themeArtEnabled} />
 		<div data-vael-part="masthead" class="contents">
 			<Button
 				variant="ghost"
@@ -413,7 +417,7 @@
 			{/if}
 
 			<Button variant="ghost" size="sm" href="/" class="h-11 min-h-11 shrink-0 px-2">
-				<span data-vael-part="brand-sign" class="text-sm whitespace-nowrap">
+				<span data-vael-part="brand-sign" class="relative text-sm whitespace-nowrap">
 					<span data-vael-part="brand-mark" class="hidden shrink-0" aria-hidden="true">
 						<svg
 							width="15"
@@ -429,7 +433,9 @@
 							<path d="M14 3v5h5" />
 						</svg>
 					</span>
-					<span class="font-semibold">fieldnotes</span>
+					<span class="relative font-semibold">
+						fieldnotes<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="brand" />
+					</span>
 					<span class="hidden text-muted-foreground lg:inline"> sample workspace</span>
 				</span>
 			</Button>
@@ -657,6 +663,8 @@
 						? 'hairline-r hidden w-[260px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] md:flex'
 						: 'hidden w-[260px] shrink-0 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-sunken)] md:flex'}
 				>
+					<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="panel-top" />
+					<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="panel-spot" />
 					<Navigator
 						idPrefix="aside"
 						files={workspace.fileEntries}
@@ -672,6 +680,7 @@
 						artEnabled={themeArtEnabled}
 						class="h-[min(270px,26dvh)] w-full shrink-0"
 					/>
+					<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="pocket" />
 					<div class="hairline-t shrink-0 p-2">
 						<Button
 							variant="ghost"
@@ -693,7 +702,8 @@
 					side={rightFiles ? 'right' : 'left'}
 					class="w-[85vw] max-w-[320px] gap-0 p-0"
 				>
-					<Sheet.Header class="hairline-b px-4 py-3">
+					<Sheet.Header class="hairline-b relative px-4 py-3">
+						<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="sheet-spot" />
 						<Sheet.Title>Workspace navigator</Sheet.Title>
 						<Sheet.Description class="sr-only">Files and search</Sheet.Description>
 					</Sheet.Header>
@@ -773,6 +783,7 @@
 					? 'flex min-h-0 flex-1 flex-col bg-[var(--vael-bg-canvas)]'
 					: 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-canvas)]'}
 			>
+				<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="card-spot" />
 				{@render children?.()}
 			</div>
 		</div>

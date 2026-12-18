@@ -228,6 +228,124 @@ every build instead of 404ing.
   owns colour, structure, and artwork together — there is no independent
   skin pairing any more): Christmas (`winter-yuletide`), Halloween,
   St Patrick's, Easter (`spring-easter`), Storybook, and Pixel Chronicle,
+  alongside the fifteen ordinary themes and `system` (plain full-bleed
+  shell, no art). The three classic holidays (Christmas, Halloween,
+  St Patrick's) carry localized trim spots instead of a panorama
+  (`src/lib/holiday-trim.ts`, static SVGs under `static/skins-trim/`):
+  a repeating nav-light strip under the masthead, a panel-top lip
+  (snow / web / none), one character spot seated hands-over-the-rule at
+  the end of the navigator panel header (vampire, leprechaun; Christmas
+  elf peeks in the navigator sheet), sheet/card-edge spots (skeleton,
+  mummy, yeti), a lower-right pocket figure only in empty navigator
+  space (snowman, fiddle sheep), a snow cap on the Christmas sign, and
+  an occasional flight crossing the reserved trim lane (rocket Santa
+  with reindeer lead, bat, lucky coin) plus sparse masthead snow at
+  Christmas. Flights and snow are opt-in: they require the personal
+  motion setting to allow motion, no OS reduced-motion, and a visible
+  tab, and their timers clean up on theme switch, unmount, and tab
+  hide. Each trim theme's aggregate art stays within the 15 KiB gzip
+  Layer 2 budget (measured in `tests/theme-art.test.ts`); spots never
+  cover text, controls, or focus, and never repeat within a view.
+  Christmas keeps its hanging Berkshire Swash sign, cranberry ribbon
+  nav, wooden-framed fir panels with holly sprigs, parchment
+  current-file tab, woven status strip, and candlelit paper Follow
+  editor (`christmas-paper-follow`, in
+  `src/lib/editor/follow-palettes.json`; an explicit editor palette
+  still overrides it) — now in a single top row over the lights strip.
+  Easter, Storybook, and Pixel Chronicle keep their panorama/companion
+  scene art and Layer 1 structure in the shared shell slots (masthead
+  backdrop scrimmed for legibility, companion at the navigator rail
+  foot, Appearance previews). Identity lives in the controls, not the
+  artwork: each theme's file marker has its own silhouette (ribbon
+  notch, pointed arch, pill, egg, bookmark, block cursor) echoed at the
+  editor toolbar joint and on the current route, so the six stay
+  distinguishable with the art covered or gated off. Only the selected
+  theme's art files are ever requested; all art is skipped entirely on
+  Save-Data, `prefers-reduced-data`, and 2g/slow-2g connections, while
+  structure and colours stay. Forced colors suppress through the same
+  generated rules: a stored v2 choice always wins, then a
+  high-contrast legacy theme, then the legacy skin's whole theme, then
+  the legacy colour or `system` (the unavoidable visual change is the
+  retired independent skin pairing itself).
+- Appearance view (`/appearance`): the dedicated page for the whole-theme
+  picker above (with a live preview panorama/companion for expressive
+  themes) and the independent editor palette picker (with its live
+  sample). Density and motion stay in Personal settings. The selected tab/file states are
+  real: tabs key on `aria-selected` (primary text, weight 600, a 2px
+  accent rule; inactive labels are `--vael-text-secondary` at full
+  opacity), and the current file row carries a persistent 3px accent
+  marker (space reserved on every row) on top of `aria-current`.
+- Component pages (`/components/forms`, `/components/lists`,
+  `/components/ai`): three bookmarkable working pages grouping the
+  shared shadcn-svelte controls over sample notebook data, so every
+  seasonal theme renders real controls in real states. All three present
+  the shared appearance picker bound to the shell (no separate skin
+  controls and no page-local theme state), so switching theme mid-edit
+  restyles the page with drafts, selection, and scroll intact, and later
+  unified themes flow through the same picker. The shared
+  `ComponentPageHeader` carries the sibling navigation between the three
+  pages (the current page marked with `aria-current="page"`), wrapping
+  on narrow screens; the single Components header entry above marks all
+  three pages current and records the closed `components` view outcome. **Forms** is a coherent editable notebook entry:
+  labelled title/place inputs, a category select, a textarea, a filing
+  radio group, a sharing switch whose effect is preview-only (the
+  preview reads “Shared (preview only)” and Lists does not change),
+  read-only and disabled reference fields, inline validation (with
+  focus moving to the first invalid field),
+  primary/secondary/destructive actions, a reset confirmation,
+  a preview, and a working save that keeps only an in-page snapshot —
+  sample input is never stored, logged, or sent, and makes no requests
+  in either build. **Lists & dialogs** is the sample notebook index:
+  real search, status tabs, a sortable and selectable table with
+  avatar fallbacks and plain status text, a per-row dropdown (view,
+  filing change, delete behind a destructive confirmation), a detail
+  sheet repeating the filing toggle and delete so the actions stay
+  reachable when the table scrolls horizontally on narrow screens (a
+  right-edge fade cues the off-screen columns), filing feedback that
+  clears when the search or status tab changes, an empty state with
+  search/reset actions, and index reset. Destructive confirmations use
+  the shared solid-danger pair (white on the theme danger colour
+  darkened with black), measured at least 4.5:1 resting and on hover on
+  every built-in theme.
+  **AI elements** is a labelled local demo (“Local demo · no model
+  connected”), not live chat: questions are answered on this page only,
+  from the bundled sample files, with streamed answers (Stop keeps the
+  revealed text), cited source lines, follow-up prompts, edit/regenerate,
+  and clear behind confirmation. Prompts and drafts stay in the tab —
+  nothing is sent anywhere, stored, or written to the activity log (the
+  log records only the closed `components` view outcome). The single
+  Components header entry (icon-only between `md` and `lg`
+  so the top navigation never overflows at 768px) lands on Forms, and
+  each page links clearly to its siblings.
+- Account menu (top-right, 44px trigger with a 32px portrait): a local
+  profile is not an account — there is no sign-in and nothing leaves the
+  browser. **Profile** (dialog) edits the display name (applied on Save)
+  and picks a portrait from the 22 approved static SVGs; portraits apply
+  immediately, and Reset returns to the portrait deterministically
+  assigned from the opaque stable local profile id (same id, same slot,
+  offline). Stored portrait choices from the earlier catalog migrate to
+  their successors by slot on load and persist as canonical ids on the
+  next successful save; the artwork at every slot is new on this upgrade
+  (see [Local avatar portraits](#local-avatar-portraits) below).
+  **Personal settings** (sheet) covers appearance
+  (the shared theme picker above), the editor palette (its own
+  searchable picker with a live sample, see below), density
+  (Comfortable/Compact — compact
+  only tightens spacing on fine pointers; coarse-pointer targets stay at
+  least 44px), and motion (system/reduced/allowed; reduced turns
+  animation off, and allowed still respects the OS reduced-motion
+  setting). The **application defaults preview** is a separate, read-only
+  dialog labelled as a local preview only: it lists the sample defaults a
+  new local profile starts from next to your personal settings, grants no
+  administrator access or other permissions, and applies nowhere else.
+  Settings persist in browser storage alongside editor saves; a storage
+  failure is shown in the open dialog while the change keeps applying for
+  the tab. Every change is attribute-only on the root element, so editor
+  and chat drafts, caret, focus, and scroll are preserved.
+- Expressive whole themes (the picker's Expressive group; one choice
+  owns colour, structure, and artwork together — there is no independent
+  skin pairing any more): Christmas (`winter-yuletide`), Halloween,
+  St Patrick's, Easter (`spring-easter`), Storybook, and Pixel Chronicle,
   alongside the fourteen ordinary themes and `system` (plain full-bleed
   shell, no art). Christmas is fully realised first: a dedicated
   ~155px masthead row with the full winter panorama (sleigh team, tree,

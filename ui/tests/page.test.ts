@@ -460,18 +460,13 @@ describe('sample workspace page', () => {
 		expect(document.documentElement.getAttribute('data-vael-theme')).toBe('winter-yuletide');
 		expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
 		expect(document.documentElement.hasAttribute('data-vael-skin')).toBe(false);
-		// Masthead backdrop is the winter panorama; the rail foot is the
-		// hearth close-up. No other theme's art is in the DOM.
+		// Classic Christmas carries localized trim only: no panorama
+		// backdrop and no rail art; the jewel-lights nav strip is present.
+		expect(container.querySelector('[data-vael-part="theme-backdrop"] img')).toBeNull();
+		expect(container.querySelector('[data-vael-part="theme-rail"] img')).toBeNull();
 		expect(
-			container
-				.querySelector<HTMLImageElement>('[data-vael-part="theme-backdrop"] img')
-				?.getAttribute('src')
-		).toBe('/skins/winter-yuletide-scene.svg');
-		expect(
-			container
-				.querySelector<HTMLImageElement>('[data-vael-part="theme-rail"] img')
-				?.getAttribute('src')
-		).toBe('/skins/winter-yuletide-hearth.svg');
+			container.querySelector('[data-vael-part="holiday-nav-trim"]')?.getAttribute('style')
+		).toContain('/skins-trim/winter-yuletide/jewel-lights.svg');
 		expect(container.querySelector('img[src*="halloween"]')).toBeNull();
 		expect(container.querySelector('img[src*="storybook"]')).toBeNull();
 		expect(editor().value).toBe('draft kept across whole themes\n');
@@ -499,9 +494,10 @@ describe('sample workspace page', () => {
 		await vi.waitFor(() => {
 			expect(document.documentElement.getAttribute('data-vael-theme')).toBe('winter-yuletide');
 		});
+		expect(again.container.querySelector('[data-vael-part="theme-backdrop"] img')).toBeNull();
 		expect(
-			again.container.querySelector('[data-vael-part="theme-backdrop"] img')?.getAttribute('src')
-		).toBe('/skins/winter-yuletide-scene.svg');
+			again.container.querySelector('[data-vael-part="holiday-nav-trim"]')?.getAttribute('style')
+		).toContain('/skins-trim/winter-yuletide/jewel-lights.svg');
 	});
 
 	it('rapid whole-theme switches leave only the last theme applied, with its editor follow paper', async () => {
@@ -673,11 +669,11 @@ describe('sample workspace page', () => {
 		expect(localStorage.getItem('app-standards:sample-workspace:theme-preference:v2')).toBe(
 			'halloween'
 		);
+		// Halloween trim: pumpkin-lights nav strip, no rail/scene art.
+		expect(container.querySelector('[data-vael-part="theme-rail"] img')).toBeNull();
 		expect(
-			container
-				.querySelector<HTMLImageElement>('[data-vael-part="theme-rail"] img')
-				?.getAttribute('src')
-		).toBe('/skins/halloween-hearth.svg');
+			container.querySelector('[data-vael-part="holiday-nav-trim"]')?.getAttribute('style')
+		).toContain('/skins-trim/halloween/pumpkin-lights.svg');
 		// Profile fields survive migration untouched.
 		const stored = JSON.parse(
 			localStorage.getItem('app-standards:sample-workspace:personal-settings:v1') ?? '{}'
