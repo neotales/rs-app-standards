@@ -10,7 +10,7 @@
 		type EventField,
 		type SampleCalendar
 	} from './calendar.js';
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 
 	interface Props {
 		/** Prefix for stable field ids inside this form instance. */
@@ -39,6 +39,13 @@
 	let draft = $state<EventDraft>({ ...initial });
 	let touched = $state<Partial<Record<EventField, boolean>>>({});
 	let submitAttempted = $state(false);
+	// Set when the form unmounts (dialog/sheet closed, Escape, or
+	// navigation away) so a submit still settling across `tick()`
+	// never tries to focus a field that is no longer there.
+	let disposed = false;
+	onDestroy(() => {
+		disposed = true;
+	});
 
 	const errors = $derived(validateEventDraft(draft, calendars));
 	const calendarLabel = $derived(
@@ -91,25 +98,20 @@
 		event.preventDefault();
 		submitAttempted = true;
 		for (const field of FIELD_ORDER) touched[field] = true;
-		// Focus the first invalid field now, after the error render,
-		// and again after activation settles (same pattern as the
-		// Forms page): keyboard activation otherwise restores focus
-		// to the submit button when the click dispatch ends.
 		const firstInvalid = (): EventField | null =>
 			FIELD_ORDER.find((field) => errors[field] !== undefined) ?? null;
-		const focusField = (field: EventField): void => {
-			document.getElementById(fieldElementId(field))?.focus();
-		};
-		const immediate = firstInvalid();
-		if (immediate !== null) focusField(immediate);
-		await tick();
-		const invalid = firstInvalid();
-		if (invalid !== null) {
-			focusField(invalid);
-			requestAnimationFrame(() => requestAnimationFrame(() => focusField(invalid)));
-			const onKeyUp = (): void => focusField(invalid);
-			window.addEventListener('keyup', onKeyUp, { once: true });
-			setTimeout(() => window.removeEventListener('keyup', onKeyUp), 1000);
+		if (firstInvalid() !== null) {
+			// Focus the first invalid field once, on submit only,
+			// after the error render. No delayed callbacks are left
+			// behind: an immediate Tab, Escape, or close after
+			// submitting keeps that focus/close instead of being
+			// overridden, and `disposed` guards the tick
+			// continuation if the form unmounted meanwhile.
+			await tick();
+			const invalid = firstInvalid();
+			if (!disposed && invalid !== null) {
+				document.getElementById(fieldElementId(invalid))?.focus();
+			}
 			return;
 		}
 		onSubmit({ ...draft });

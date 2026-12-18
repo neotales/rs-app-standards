@@ -9,6 +9,7 @@ import {
 	eventOccursOnYmd,
 	eventsOnYmd,
 	formatEventWhen,
+	formatMonthYear,
 	formatYmdLong,
 	isValidLocalDateTime,
 	isValidYmd,
@@ -154,6 +155,19 @@ describe('calendar event occupancy and layout', () => {
 		expect(eventOccursOnYmd(event, '2026-12-18')).toBe(true);
 		expect(eventOccursOnYmd(event, '2026-12-19')).toBe(false);
 		expect(timedSegmentForYmd(event, '2026-12-18')).toEqual({ startMinute: 1200, endMinute: 1440 });
+		// Occupancy is exclusive at midnight, but the label names the
+		// actual end date and time.
+		expect(formatEventWhen(event)).toBe('18 Dec 20:00 – 19 Dec 00:00');
+	});
+
+	it('labels a multi-day event ending at midnight by its actual end date', () => {
+		const event = makeEvent({ start: '2026-12-18T23:00', end: '2026-12-20T00:00' });
+		// Occupies the 18th and 19th only…
+		expect(eventLastYmd(event)).toBe('2026-12-19');
+		expect(eventOccursOnYmd(event, '2026-12-19')).toBe(true);
+		expect(eventOccursOnYmd(event, '2026-12-20')).toBe(false);
+		// …but the label ends at the real end: 20 Dec 00:00.
+		expect(formatEventWhen(event)).toBe('18 Dec 23:00 – 20 Dec 00:00');
 	});
 
 	it('orders all-day events before timed events on a day', () => {
@@ -231,6 +245,43 @@ describe('calendar event occupancy and layout', () => {
 		expect(
 			formatEventWhen(makeEvent({ allDay: true, start: '2026-12-18', end: '2026-12-20' }))
 		).toBe('All day · 18 Dec – 20 Dec 2026');
+	});
+
+	it('keeps America/New_York DST boundaries on the right calendar dates', () => {
+		// Meaningful only with TZ=America/New_York (the recheck runs the
+		// file that way); under any other zone the US transition dates
+		// are ordinary 24-hour days and this test passes trivially.
+		const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		if (zone !== 'America/New_York') return;
+		const dayHours = (ymd: string): number => {
+			const [y, m, d] = ymd.split('-').map(Number);
+			const start = new Date(y, m - 1, d).getTime();
+			const next = new Date(y, m - 1, d + 1).getTime();
+			return (next - start) / 3_600_000;
+		};
+		// US DST 2026: springs forward Sun 8 Mar, falls back Sun 1 Nov.
+		expect(dayHours('2026-03-07')).toBe(24);
+		expect(dayHours('2026-03-08')).toBe(23);
+		expect(dayHours('2026-10-31')).toBe(24);
+		expect(dayHours('2026-11-01')).toBe(25);
+		// Component arithmetic still lands on the next calendar date.
+		expect(addDaysYmd('2026-03-07', 1)).toBe('2026-03-08');
+		expect(addDaysYmd('2026-03-08', 1)).toBe('2026-03-09');
+		expect(addDaysYmd('2026-10-31', 1)).toBe('2026-11-01');
+		expect(addDaysYmd('2026-11-01', 1)).toBe('2026-11-02');
+		expect(visibleDays('2026-03-08', 'week', 'sunday')[0]).toBe('2026-03-08');
+		expect(visibleDays('2026-11-01', 'week', 'sunday')[0]).toBe('2026-11-01');
+		// Wall-clock segments on the transition days: the spring gap
+		// hour still has timeline space, and the repeated fall hour
+		// maps to one wall segment (documented limitation).
+		const spring = makeEvent({ start: '2026-03-08T01:30', end: '2026-03-08T03:30' });
+		expect(timedSegmentForYmd(spring, '2026-03-08')).toEqual({ startMinute: 90, endMinute: 210 });
+		const fall = makeEvent({ start: '2026-11-01T00:30', end: '2026-11-01T01:30' });
+		expect(timedSegmentForYmd(fall, '2026-11-01')).toEqual({ startMinute: 30, endMinute: 90 });
+		// All-day events on transition days exist exactly once.
+		const allDay = makeEvent({ allDay: true, start: '2026-03-08', end: '2026-03-08' });
+		expect(eventOccursOnYmd(allDay, '2026-03-08')).toBe(true);
+		expect(eventOccursOnYmd(allDay, '2026-03-07')).toBe(false);
 	});
 });
 
@@ -531,6 +582,136 @@ describe('calendar component page', () => {
 			screen.getByRole('heading', { name: rangeLabel([plusThree], 'day'), level: 2 })
 		).toBeTruthy();
 		expect(screen.getByRole('button', { name: /Open Extra harbour note/ })).toBeTruthy();
+	});
+
+	it('opens Day at the Week-selected date and Add follows Day navigation', async () => {
+		render(CalendarRoute);
+		const today = todayYmd();
+		const weekGrid = visibleDays(today, 'week', 'sunday');
+		const plusTwo = weekGrid.find((ymd) => ymd !== today) ?? weekGrid[0];
+		const plusThree = addDaysYmd(plusTwo, 1);
+		// Select a non-anchor date in the Week grid, then switch to Day:
+		// Day must open on the selected date, not on today/anchor.
+		await fireEvent.click(
+			document.querySelector<HTMLElement>(`[data-calendar-date="${plusTwo}"]`) as HTMLElement
+		);
+		await fireEvent.click(screen.getByRole('tab', { name: 'Day' }));
+		expect(
+			screen.getByRole('heading', { name: rangeLabel([plusTwo], 'day'), level: 2 })
+		).toBeTruthy();
+
+		// Day prev/next moves the selected date too, so Add starts there.
+		await fireEvent.click(screen.getByRole('button', { name: 'Next day' }));
+		expect(
+			screen.getByRole('heading', { name: rangeLabel([plusThree], 'day'), level: 2 })
+		).toBeTruthy();
+		await fireEvent.click(document.getElementById('calendar-add-event') as HTMLElement);
+		const dialog = await screen.findByRole('dialog');
+		const scoped = within(dialog);
+		expect((scoped.getByLabelText('Starts at') as HTMLInputElement).value).toBe(
+			`${plusThree}T09:00`
+		);
+		await fireEvent.click(scoped.getByRole('button', { name: 'Cancel' }));
+		await vi.waitFor(() => {
+			expect(document.getElementById('add-event-title')).toBeNull();
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Previous day' }));
+		expect(
+			screen.getByRole('heading', { name: rangeLabel([plusTwo], 'day'), level: 2 })
+		).toBeTruthy();
+	});
+
+	it('opens Day at a Month-selected date and Previous day updates the Add draft', async () => {
+		render(CalendarRoute);
+		const today = todayYmd();
+		const grid = visibleDays(today, 'month', 'sunday');
+		const target = grid.find((ymd) => ymd !== today) ?? grid[0];
+		const previous = addDaysYmd(target, -1);
+		await fireEvent.click(screen.getByRole('tab', { name: 'Month' }));
+		await fireEvent.click(
+			document.querySelector<HTMLElement>(`[data-calendar-date="${target}"]`) as HTMLElement
+		);
+		await fireEvent.click(screen.getByRole('tab', { name: 'Day' }));
+		expect(
+			screen.getByRole('heading', { name: rangeLabel([target], 'day'), level: 2 })
+		).toBeTruthy();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Previous day' }));
+		await fireEvent.click(document.getElementById('calendar-add-event') as HTMLElement);
+		const dialog = await screen.findByRole('dialog');
+		expect((within(dialog).getByLabelText('Starts at') as HTMLInputElement).value).toBe(
+			`${previous}T09:00`
+		);
+	});
+
+	it('keeps exactly one date tab stop and arrows across the month boundary', async () => {
+		render(CalendarRoute);
+		const today = todayYmd();
+		await fireEvent.click(screen.getByRole('tab', { name: 'Month' }));
+		const dateButtons = (): HTMLElement[] => [
+			...document.querySelectorAll<HTMLElement>('[data-calendar-date]')
+		];
+		const stops = (): HTMLElement[] =>
+			dateButtons().filter((el) => el.getAttribute('tabindex') === '0');
+		expect(stops()).toHaveLength(1);
+		expect(stops()[0].dataset.calendarDate).toBe(today);
+		expect(
+			dateButtons().every(
+				(el) => el.dataset.calendarDate === today || el.getAttribute('tabindex') === '-1'
+			)
+		).toBe(true);
+		// Event buttons stay independently tabbable (no roving-off).
+		const chip = document.querySelector('[data-event-id="renew-library-books"]');
+		expect(chip?.getAttribute('tabindex')).toBeNull();
+
+		const grid = visibleDays(today, 'month', 'sunday');
+		const last = grid[grid.length - 1];
+		const nextYmd = addDaysYmd(last, 1);
+		const lastButton = document.querySelector<HTMLElement>(
+			`[data-calendar-date="${last}"]`
+		) as HTMLElement;
+		lastButton.focus();
+		await fireEvent.keyDown(lastButton, { key: 'ArrowRight' });
+		expect((document.activeElement as HTMLElement).dataset.calendarDate).toBe(nextYmd);
+		expect(stops()).toHaveLength(1);
+		expect(stops()[0].dataset.calendarDate).toBe(nextYmd);
+		expect(screen.getByRole('heading', { name: formatMonthYear(nextYmd), level: 2 })).toBeTruthy();
+
+		// …and back across the boundary.
+		const nextButton = document.querySelector<HTMLElement>(
+			`[data-calendar-date="${nextYmd}"]`
+		) as HTMLElement;
+		await fireEvent.keyDown(nextButton, { key: 'ArrowLeft' });
+		expect((document.activeElement as HTMLElement).dataset.calendarDate).toBe(last);
+	});
+
+	it('does not yank focus back after an immediate Tab or close from a failed submit', async () => {
+		render(CalendarRoute);
+		await fireEvent.click(document.getElementById('calendar-add-event') as HTMLElement);
+		const dialog = await screen.findByRole('dialog');
+		const scoped = within(dialog);
+		const title = scoped.getByLabelText('Title') as HTMLInputElement;
+		await fireEvent.click(scoped.getByRole('button', { name: 'Add event' }));
+		expect(scoped.getByText('Give the event a title.')).toBeTruthy();
+		expect(document.activeElement).toBe(title);
+
+		// Simulate the browser Tab outcome (jsdom has no tab order):
+		// focus moves on, and nothing pending may pull it back.
+		const calendarTrigger = scoped.getByRole('combobox', { name: /Calendar:/ });
+		calendarTrigger.focus();
+		await new Promise((resolve) => setTimeout(resolve, 80));
+		expect(document.activeElement).toBe(calendarTrigger);
+
+		// Closing right after another failed submit unmounts the form;
+		// the stale focus attempt must not resurrect the title field.
+		await fireEvent.click(scoped.getByRole('button', { name: 'Add event' }));
+		expect(document.activeElement).toBe(title);
+		await fireEvent.click(scoped.getByRole('button', { name: 'Cancel' }));
+		await vi.waitFor(() => {
+			expect(document.getElementById('add-event-title')).toBeNull();
+		});
+		expect(document.activeElement).not.toBe(title);
 	});
 
 	it('has no axe violations', async () => {

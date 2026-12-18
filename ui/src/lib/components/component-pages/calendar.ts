@@ -12,6 +12,17 @@
  * midnights of the components, which have no DST and give exact day
  * counts.
  *
+ * Timed events are local wall-clock readings, not instants, with two
+ * DST limitations to keep in mind: on a spring-forward day the
+ * nonexistent local hour (for example 02:00–02:59 in
+ * America/New_York) still occupies its place on the 24-hour wall
+ * timeline, and an event spanning the gap reads as one hour longer
+ * than it elapsed; on a fall-back day the repeated local hour (for
+ * example 01:00–01:59) cannot be told apart — both occurrences map
+ * to the same wall-clock segment, and an event spanning the repeat
+ * reads as one hour shorter than it elapsed. All-day events are
+ * unaffected because calendar dates always exist exactly once.
+ *
  * The synthetic calendars and events are sample data anchored to the
  * day the page is opened. They are never fetched, stored, or sent
  * anywhere; add/edit/delete operate on an in-memory copy owned by the
@@ -472,7 +483,10 @@ export function layoutTimedEvents(
 /**
  * Compact when label for an event: `All day`, an all-day range, a
  * same-day time range (`09:30 – 11:00`), or a cross-day range naming
- * both local dates.
+ * the actual start and end local dates. The end label always uses
+ * the event's real end date — an event ending at midnight names that
+ * next date (`18 Dec 23:00 – 20 Dec 00:00`) even though it occupies
+ * only up to the previous day (see `eventLastYmd` for occupancy).
  */
 export function formatEventWhen(event: SampleCalendarEvent): string {
 	if (event.allDay) {
@@ -484,12 +498,12 @@ export function formatEventWhen(event: SampleCalendarEvent): string {
 		})}`;
 	}
 	const startDate = event.start.slice(0, 10);
-	const endDateLabel = eventLastYmd(event);
-	if (startDate === endDateLabel) {
+	const endDate = event.end.slice(0, 10);
+	if (startDate === endDate) {
 		return `${timeLabel(event.start)} – ${timeLabel(event.end)}`;
 	}
 	return `${fmt(startDate, { day: 'numeric', month: 'short' })} ${timeLabel(event.start)} – ${fmt(
-		endDateLabel,
+		endDate,
 		{ day: 'numeric', month: 'short' }
 	)} ${timeLabel(event.end)}`;
 }

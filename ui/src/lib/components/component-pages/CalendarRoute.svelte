@@ -75,6 +75,19 @@
 	const visibleCalendarIds = $derived(visibleCalendarIdSet(calendars, visibleByCalendar));
 	const days = $derived(visibleDays(anchorYmd, mode, weekStart));
 	const heading = $derived(rangeLabel(days, mode, anchorYmd));
+	// Roving tabindex for the date buttons: exactly one date per view
+	// is a Tab stop — the selected date when visible, else today when
+	// visible, else the first visible day. Arrow keys move selection
+	// and focus together (see handleDayKeyDown); event buttons keep
+	// their own independent Tab stops.
+	const tabStopYmd = $derived(
+		days.includes(selectedYmd)
+			? selectedYmd
+			: days.includes(initialToday)
+				? initialToday
+				: (days[0] ?? selectedYmd)
+	);
+	let gridScrollEl = $state<HTMLElement | null>(null);
 	const selectedLong = $derived(formatYmdLong(selectedYmd));
 	const timezoneLabel = $derived.by(() => {
 		try {
@@ -132,6 +145,9 @@
 
 	function shiftRange(direction: -1 | 1): void {
 		anchorYmd = shiftAnchorYmd(anchorYmd, mode, direction);
+		// In Day view the anchor is the day itself, so navigating
+		// also moves the selected date (and with it the Add draft).
+		if (mode === 'day') selectedYmd = anchorYmd;
 		statusMessage = '';
 	}
 
@@ -143,7 +159,9 @@
 
 	function handleModeChange(value: string): void {
 		const next = value as CalendarViewMode;
-		if (next === 'agenda') anchorYmd = selectedYmd;
+		// Day and Agenda start at the selected date, not wherever the
+		// previous view's anchor range happened to be.
+		if (next === 'agenda' || next === 'day') anchorYmd = selectedYmd;
 		statusMessage = '';
 	}
 
@@ -222,12 +240,39 @@
 		await tick();
 		document.querySelector<HTMLElement>(`[data-calendar-date="${next}"]`)?.focus();
 	}
+
+	/**
+	 * On narrow screens the Week/2 Weeks/Month grid scrolls
+	 * horizontally inside its region. Keep the selected (or roving)
+	 * day visible there — on first load and after navigation — by
+	 * adjusting only that scroller's scrollLeft. The page itself is
+	 * never scrolled (no scrollIntoView), so nothing jumps.
+	 */
+	function revealTabStopDay(): void {
+		const container = gridScrollEl;
+		if (container === null || container.scrollWidth <= container.clientWidth) return;
+		const cell = container.querySelector<HTMLElement>(`[data-calendar-cell="${tabStopYmd}"]`);
+		if (cell === null) return;
+		const containerRect = container.getBoundingClientRect();
+		const cellRect = cell.getBoundingClientRect();
+		if (cellRect.left >= containerRect.left && cellRect.right <= containerRect.right) return;
+		container.scrollLeft +=
+			cellRect.left - containerRect.left - (container.clientWidth - cellRect.width) / 2;
+	}
+
+	$effect(() => {
+		// Re-run whenever the visible range or the selected day moves.
+		void days;
+		void tabStopYmd;
+		void tick().then(() => revealTabStopDay());
+	});
 </script>
 
 {#snippet dayNumberButton(ymd: string, label: string, className: string)}
 	<button
 		type="button"
 		data-calendar-date={ymd}
+		tabindex={ymd === tabStopYmd ? 0 : -1}
 		data-selected={ymd === selectedYmd ? 'true' : undefined}
 		aria-current={ymd === initialToday ? 'date' : undefined}
 		aria-label={`Select ${formatYmdLong(ymd)}${ymd === selectedYmd ? ', currently selected' : ''}`}
@@ -267,12 +312,12 @@
 	</Button>
 {/snippet}
 
-<div data-vael-part="component-calendar" class="min-h-0 flex-1 overflow-y-auto px-4 py-6">
+<div data-vael-part="component-calendar" class="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:py-6">
 	<div class="mx-auto w-full max-w-6xl space-y-5">
 		<div class="flex flex-wrap items-start gap-4">
 			<div class="min-w-0 flex-1 space-y-1 max-sm:basis-full">
 				<h1 class="text-xl leading-7 font-semibold">Calendar</h1>
-				<p class="max-w-2xl text-sm leading-6 text-muted-foreground">
+				<p class="hidden max-w-2xl text-sm leading-6 text-muted-foreground sm:block">
 					Browse days, weeks, and months, then add or edit sample events. Select a date to use it
 					for a new event.
 				</p>
@@ -540,6 +585,7 @@
 					{:else}
 						{@const columnCount = mode === 'week' ? 7 : mode === 'two-week' ? 14 : 7}
 						<div
+							bind:this={gridScrollEl}
 							role="region"
 							aria-label="{heading} — scrolls horizontally on narrow screens"
 							class="overflow-x-auto"
