@@ -139,8 +139,8 @@
 	class="flex min-h-0 flex-1 flex-col bg-[var(--vael-bg-sunken)]"
 >
 	<div class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-3">
-		<h3 class="text-sm font-semibold {compact ? 'max-sm:sr-only' : ''}">Example pipeline log</h3>
-		<p class="text-xs text-muted-foreground {compact ? 'max-sm:sr-only' : ''}" aria-live="polite">
+		<h3 class="text-sm font-semibold">Example pipeline log</h3>
+		<p class="text-xs text-muted-foreground" aria-live="polite">
 			{visibleRecords.length} of {records.length} lines · example only
 			{#if paused}· paused{/if}
 			{#if cleared}· view cleared{/if}
