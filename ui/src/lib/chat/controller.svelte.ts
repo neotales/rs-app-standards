@@ -7,7 +7,7 @@ import {
 } from '#lib/components/ai-elements/engine.js';
 import { ChatApiError, isAbortError, newTurnId, streamChatTurn } from './client.js';
 import {
-	CHAT_HISTORY_CHOICE_KEY,
+	CHAT_HISTORY_CHOICE_KEY_PREFIX,
 	CHAT_HISTORY_LIMITS,
 	CHAT_HISTORY_STORAGE_KEY_PREFIX,
 	deriveConversationTitle,
@@ -282,6 +282,8 @@ export class ChatController {
 	#pendingSync = false;
 	#lastSyncFingerprint = '';
 	#baseGeneration = 0;
+	#basePrivacyRevision = 0;
+	#pendingPersists = 0;
 	#baseRecords = new SvelteMap<string, StoredConversation>();
 	#coordinationFailed = false;
 	#writeChain: Promise<void> = Promise.resolve();
@@ -458,7 +460,7 @@ export class ChatController {
 	onStorageEvent(event: StorageEvent): void {
 		if (this.#configuredMode === null) return;
 		const key = event.key;
-		const isChoiceKey = key === null || key === CHAT_HISTORY_CHOICE_KEY;
+		const isChoiceKey = key === null || key.startsWith(CHAT_HISTORY_CHOICE_KEY_PREFIX);
 		const isHistoryKey =
 			key === null ||
 			(key.startsWith(CHAT_HISTORY_STORAGE_KEY_PREFIX) &&
@@ -524,18 +526,79 @@ export class ChatController {
 		if (this.#coordinationFailed) return false;
 		const stored = loadHistoryChoice(this.mode, this.#storage);
 		if (stored === null || stored === this.historyChoice) return false;
-		this.historyChoice = stored;
+		this.#applyChoiceTransition(stored);
 		return true;
 	}
 
-	#fingerprint(loaded: ReturnType<typeof loadHistory>): string {
-		return JSON.stringify({ c: loaded.conversations, d: loaded.deletedIds, g: loaded.generation });
+	/**
+	 * The single path every choice change takes (storage event, sync,
+	 * locked persist re-read, or this tab's own setHistoryChoice).
+	 * Switching save→ephemeral while a turn is in flight or appends are
+	 * unpersisted quarantines locally changed conversations to private
+	 * immediately — event-first adoption must never leave a window
+	 * where a later roundtrip backfills them.
+	 */
+	#applyChoiceTransition(next: ChatHistoryChoice): void {
+		const previous = this.historyChoice;
+		if (previous === next) return;
+		this.historyChoice = next;
+		if (previous === 'save' && next === 'ephemeral' && (this.busy || this.#pendingPersists > 0)) {
+			this.#quarantineChangedConversations(this.busy);
+		}
 	}
 
-	/** Remember the last synced on-disk snapshot (generation + records). */
-	#setBase(loaded: ReturnType<typeof loadHistory>): void {
+	/**
+	 * Fail closed on uncertain provenance: conversations changed locally
+	 * since the last synced snapshot (or new since it) become private
+	 * until explicitly promoted. Unchanged records keep their origin.
+	 * With `markActive`, the in-flight conversation is always included:
+	 * streaming persists keep advancing the base snapshot, so updatedAt
+	 * alone cannot prove its newest deltas predate a privacy flip.
+	 * Returns true if anything was quarantined.
+	 */
+	#quarantineChangedConversations(markActive = false): boolean {
+		let any = false;
+		for (const conversation of this.conversations) {
+			if (conversation.origin === 'private') continue;
+			const base = this.#baseRecords.get(conversation.id);
+			if (!base || conversation.updatedAt > base.updatedAt) {
+				conversation.origin = 'private';
+				any = true;
+			}
+		}
+		if (markActive && this.busy) {
+			const active = this.activeConversation;
+			if (active && active.origin !== 'private') {
+				active.origin = 'private';
+				any = true;
+			}
+		}
+		if (any) {
+			this.storageConflict =
+				'History settings changed in another tab while this tab had unsynced changes. Those conversations were kept private in this tab — use Save on a conversation to save it explicitly.';
+		}
+		return any;
+	}
+
+	#fingerprint(loaded: ReturnType<typeof loadHistory>): string {
+		return JSON.stringify({
+			c: loaded.conversations,
+			d: loaded.deletedIds,
+			g: loaded.generation,
+			p: loaded.privacyRevision
+		});
+	}
+
+	/**
+	 * Remember the last synced on-disk snapshot (generation + records).
+	 * `adoptPrivacy=false` (used by the choice-change op itself) keeps
+	 * the old privacy revision as base so the mismatch stays detectable
+	 * until a normal persist/sync consumes it via quarantine.
+	 */
+	#setBase(loaded: ReturnType<typeof loadHistory>, adoptPrivacy = true): void {
 		if (loaded.error) return;
 		this.#baseGeneration = loaded.generation;
+		if (adoptPrivacy) this.#basePrivacyRevision = loaded.privacyRevision;
 		this.#baseRecords = new SvelteMap(loaded.conversations.map((c) => [c.id, c] as const));
 		this.#lastSyncFingerprint = this.#fingerprint(loaded);
 	}
@@ -611,13 +674,28 @@ export class ChatController {
 		return true;
 	}
 
-	/** Delete one conversation (and its draft). Refused while busy. */
+	/**
+	 * Delete one conversation (and its draft). Refused while busy. For a
+	 * saved record the locked deletion runs first: on failure the record
+	 * stays discoverable in the list and on disk, the failure is shown,
+	 * and false is returned — a failed delete never pretends to have
+	 * removed anything.
+	 */
 	async deleteConversation(id: string): Promise<boolean> {
 		if (this.busy) return false;
 		const conversation = this.conversations.find((item) => item.id === id);
 		if (!conversation) return false;
 		const wasSaved = conversation.origin !== 'private';
-		if (wasSaved) this.#localDeletedIds.add(id);
+		if (wasSaved) {
+			this.#localDeletedIds.add(id);
+			const ok = await this.#lockedDelete([id], false);
+			if (!ok) {
+				this.#localDeletedIds.delete(id);
+				this.storageConflict =
+					'Deletion did not occur — this conversation is still saved in this browser.';
+				return false;
+			}
+		}
 		this.conversations = this.conversations.filter((item) => item.id !== id);
 		this.#drafts.delete(id);
 		if (this.#liveConversationId === id) {
@@ -625,11 +703,6 @@ export class ChatController {
 			this.#liveConversationId = null;
 		}
 		if (this.activeId === id) this.#activateMostRecent();
-		if (wasSaved) {
-			// Deletion is explicit consent to remove the stored copy, in
-			// either choice mode — always as a locked generation advance.
-			await this.#lockedDelete([id], false);
-		}
 		return true;
 	}
 
@@ -641,21 +714,30 @@ export class ChatController {
 	 */
 	async clearConversations(): Promise<boolean> {
 		if (this.busy) return false;
+		const savedIds = this.conversations.filter((c) => c.origin !== 'private').map((c) => c.id);
+		// In save mode the whole on-disk set resolves inside the lock at
+		// acquisition time; while private, only the loaded saved records
+		// named here are deleted (hidden records stay until Delete saved).
+		const resolveAll = this.historyChoice === 'save';
+		const preIds = resolveAll
+			? [...savedIds, ...this.#diskSavedIds.filter((id) => !savedIds.includes(id))]
+			: savedIds;
+		for (const id of preIds) this.#localDeletedIds.add(id);
+		const ok = await this.#lockedDelete(resolveAll ? 'ALL' : preIds, true);
+		if (!ok) {
+			for (const id of preIds) this.#localDeletedIds.delete(id);
+			this.storageConflict =
+				'Clear did not occur — your saved conversations are still in this browser.';
+			return false;
+		}
 		this.#generation += 1;
 		this.#serverConversationId = null;
 		this.#liveConversationId = null;
 		this.#drafts.clear();
-		const savedIds = this.conversations.filter((c) => c.origin !== 'private').map((c) => c.id);
-		const ids =
-			this.historyChoice === 'save'
-				? [...savedIds, ...this.#diskSavedIds.filter((id) => !savedIds.includes(id))]
-				: savedIds;
-		for (const id of ids) this.#localDeletedIds.add(id);
 		const fresh = this.#freshConversation();
 		this.conversations = [fresh];
 		this.activeId = fresh.id;
 		this.draft = '';
-		await this.#lockedDelete(ids, true);
 		return true;
 	}
 
@@ -668,13 +750,20 @@ export class ChatController {
 	 */
 	async deleteSavedHistory(): Promise<boolean> {
 		if (this.busy) return false;
-		const loaded = loadHistory(this.mode, this.#storage);
-		const ids = loaded.conversations.map((c) => c.id);
-		for (const id of ids) this.#localDeletedIds.add(id);
+		for (const id of this.#diskSavedIds) this.#localDeletedIds.add(id);
+		// The entire saved set is resolved inside the lock at acquisition
+		// time ('ALL'), so a record written by another tab just before
+		// the lock is taken is included — never a stale pre-lock snapshot.
+		const ok = await this.#lockedDelete('ALL', true);
+		if (!ok) {
+			for (const id of this.#diskSavedIds) this.#localDeletedIds.delete(id);
+			this.storageConflict = 'Deletion did not occur — saved history is still in this browser.';
+			return false;
+		}
 		const activeWasSaved = this.activeConversation?.origin !== 'private';
 		this.conversations = this.conversations.filter((c) => c.origin === 'private');
 		if (activeWasSaved || !this.activeConversation) this.#activateMostRecent();
-		return this.#lockedDelete(ids, true);
+		return true;
 	}
 
 	/**
@@ -708,10 +797,10 @@ export class ChatController {
 		const previousStored = loadHistoryChoice(this.mode, this.#storage) ?? this.historyChoice;
 		const ok = await this.#lockedChoice(choice);
 		if (!ok) {
-			if (choice === 'ephemeral') this.historyChoice = 'ephemeral';
+			if (choice === 'ephemeral') this.#applyChoiceTransition('ephemeral');
 			return false;
 		}
-		this.historyChoice = choice;
+		this.#applyChoiceTransition(choice);
 		if (choice === 'save') {
 			if (previousStored === null) {
 				for (const conversation of this.conversations) conversation.origin = 'saved';
@@ -755,13 +844,17 @@ export class ChatController {
 		if (this.#fingerprint(loaded) === this.#lastSyncFingerprint) return true;
 		const previousBaseIds = new SvelteSet(this.#baseRecords.keys());
 		const previousGeneration = this.#baseGeneration;
+		if (loaded.privacyRevision !== this.#basePrivacyRevision) {
+			this.#quarantineChangedConversations(this.busy);
+		}
 		this.#setBase(loaded);
 		this.#diskSavedIds = loaded.conversations.map((c) => c.id);
 		this.diskSavedCount = loaded.conversations.length;
 		const liveId = this.#liveConversationId;
 		const privateConversations = this.conversations.filter((c) => c.origin === 'private');
+		const privateIds = new SvelteSet(privateConversations.map((c) => c.id));
 		let savedConversations = loaded.conversations
-			.filter((c) => !this.#localDeletedIds.has(c.id))
+			.filter((c) => !this.#localDeletedIds.has(c.id) && !privateIds.has(c.id))
 			.map((conversation) => {
 				const chat = this.#asChatConversation(conversation);
 				chat.restored = conversation.id !== liveId;
@@ -818,14 +911,18 @@ export class ChatController {
 						this.mode,
 						loaded.conversations,
 						this.#storage,
-						loaded.generation + 1
+						loaded.generation + 1,
+						loaded.privacyRevision + 1
 					);
 					if (writeError !== null) {
 						this.storageError = writeError;
 						return false;
 					}
 					const after = loadHistory(this.mode, this.#storage);
-					if (!after.error) this.#setBase(after);
+					// Do not adopt the new privacy revision into base: the
+					// mismatch is the durable signal that quarantines
+					// provenance-uncertain conversations on next persist/sync.
+					if (!after.error) this.#setBase(after, false);
 				}
 				// Corrupt envelope: the choice write still stands (the
 				// safe direction), generation advance is skipped and
@@ -842,8 +939,7 @@ export class ChatController {
 	 * advances the generation. `discardCorrupt` permits overwriting an
 	 * unreadable envelope (explicit clear/delete-saved recovery only).
 	 */
-	async #lockedDelete(ids: readonly string[], discardCorrupt: boolean): Promise<boolean> {
-		const idSet = new SvelteSet(ids);
+	async #lockedDelete(ids: readonly string[] | 'ALL', discardCorrupt: boolean): Promise<boolean> {
 		const result = await this.#withLock(async () => {
 			const loaded = loadHistory(this.mode, this.#storage);
 			if (loaded.error && !discardCorrupt) {
@@ -851,11 +947,15 @@ export class ChatController {
 				return false;
 			}
 			const generation = (loaded.error ? this.#baseGeneration : loaded.generation) + 1;
+			const privacyRevision = loaded.error ? this.#basePrivacyRevision : loaded.privacyRevision;
+			// 'ALL' resolves the entire on-disk set now, at lock acquisition.
+			const effectiveIds = ids === 'ALL' ? loaded.conversations.map((c) => c.id) : ids;
+			const idSet = new SvelteSet(effectiveIds);
 			const remaining = loaded.error ? [] : loaded.conversations.filter((c) => !idSet.has(c.id));
-			const error = saveHistory(this.mode, remaining, this.#storage, generation);
+			const error = saveHistory(this.mode, remaining, this.#storage, generation, privacyRevision);
 			this.storageError = error;
 			if (error === null) {
-				for (const id of ids) this.#localDeletedIds.delete(id);
+				for (const id of effectiveIds) this.#localDeletedIds.delete(id);
 				const after = loadHistory(this.mode, this.#storage);
 				if (!after.error) {
 					this.#setBase(after);
@@ -881,7 +981,13 @@ export class ChatController {
 			}
 			if (!loaded.conversations.some((c) => c.id === id)) return false;
 			const next = loaded.conversations.map((c) => (c.id === id ? { ...c, ...patch } : c));
-			const error = saveHistory(this.mode, next, this.#storage, loaded.generation);
+			const error = saveHistory(
+				this.mode,
+				next,
+				this.#storage,
+				loaded.generation,
+				loaded.privacyRevision
+			);
 			this.storageError = error;
 			if (error === null) {
 				const after = loadHistory(this.mode, this.#storage);
@@ -1261,12 +1367,16 @@ export class ChatController {
 	#persistNow(): Promise<void> {
 		if (this.#coordinationFailed) return Promise.resolve();
 		if (this.historyChoice !== 'save') return Promise.resolve();
+		this.#pendingPersists += 1;
 		const task = this.#writeChain.then(() => this.#persistLocked());
-		this.#writeChain = task.then(
+		const tracked = task.finally(() => {
+			this.#pendingPersists -= 1;
+		});
+		this.#writeChain = tracked.then(
 			() => undefined,
 			() => undefined
 		);
-		return task;
+		return tracked;
 	}
 
 	/**
@@ -1280,24 +1390,20 @@ export class ChatController {
 		const result = await this.#withLock(async () => {
 			const storedChoice = loadHistoryChoice(this.mode, this.#storage);
 			if (storedChoice && storedChoice !== this.historyChoice) {
-				const wasSave = this.historyChoice === 'save';
-				this.historyChoice = storedChoice;
-				if (wasSave && storedChoice === 'ephemeral' && this.busy) {
-					// Text appended under the stale save choice in the
-					// in-flight conversation becomes private: it must
-					// never be backfilled by a later re-enable. The
-					// previously saved copy on disk stays untouched.
-					const active = this.activeConversation;
-					if (active && active.origin !== 'private') active.origin = 'private';
-					this.storageConflict =
-						'History was turned private in another tab. Changes since then stay in this tab only.';
-				}
+				this.#applyChoiceTransition(storedChoice);
 			}
 			if (this.historyChoice !== 'save') return 'choice';
 			const loaded = loadHistory(this.mode, this.#storage);
 			if (loaded.error) {
 				this.storageError = CHAT_HISTORY_UNVERIFIED_ERROR;
 				return 'corrupt';
+			}
+			// Durable privacy revision moved since our base snapshot
+			// (including a private→save roundtrip while a writer was
+			// delayed): locally changed conversations have uncertain
+			// provenance and fail closed to private until promoted.
+			if (loaded.privacyRevision !== this.#basePrivacyRevision) {
+				this.#quarantineChangedConversations(this.busy);
 			}
 			const currentById = new SvelteMap(loaded.conversations.map((c) => [c.id, c] as const));
 			const active = this.activeConversation;
@@ -1346,7 +1452,8 @@ export class ChatController {
 				this.mode,
 				[...resultMap.values()],
 				this.#storage,
-				loaded.generation
+				loaded.generation,
+				loaded.privacyRevision
 			);
 			this.storageError = error;
 			this.conversations = nextConversations;

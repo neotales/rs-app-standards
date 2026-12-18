@@ -4,6 +4,7 @@ import ChatRoute from '#lib/components/chat/ChatRoute.svelte';
 import { ChatController, type ChatLockManager } from '#lib/chat/controller.svelte.js';
 import {
 	CHAT_HISTORY_CHOICE_KEY,
+	chatHistoryChoiceStorageKey,
 	CHAT_HISTORY_LIMITS,
 	deriveConversationTitle,
 	loadHistory,
@@ -928,14 +929,14 @@ describe('cross-tab reconciliation during streaming', () => {
 		const tab2 = new ChatController({ engine: 'local', localIntervalMs: 1, localWordsPerTick: 50 });
 		tab2.configure('static');
 		await tab2.setHistoryChoice('ephemeral');
-		dispatchStorage(CHAT_HISTORY_CHOICE_KEY);
+		dispatchStorage(chatHistoryChoiceStorageKey('local'));
 		expect(tab1.historyChoice).toBe('ephemeral');
 
 		await tab1.send('gamma must stay private');
 		expect(localStorage.getItem(LOCAL_KEY) ?? '').not.toContain('gamma must stay private');
 
 		await tab2.setHistoryChoice('save');
-		dispatchStorage(CHAT_HISTORY_CHOICE_KEY);
+		dispatchStorage(chatHistoryChoiceStorageKey('local'));
 		expect(tab1.historyChoice).toBe('save');
 		// Re-enable in tab1 does not backfill its private conversation.
 		expect(localStorage.getItem(LOCAL_KEY) ?? '').not.toContain('gamma must stay private');
@@ -1159,7 +1160,7 @@ describe('locked generation coordination', () => {
 		expect(tab1.historyChoice).toBe('save');
 		await tab1.send('beta concurrent private text');
 		expect(tab1.historyChoice).toBe('ephemeral');
-		expect(tab1.storageConflict).toContain('turned private in another tab');
+		expect(tab1.storageConflict).toContain('kept private in this tab');
 		let raw = localStorage.getItem(LOCAL_KEY) ?? '';
 		expect(raw).toContain('alpha original topic');
 		expect(raw).not.toContain('beta concurrent private text');
@@ -1328,5 +1329,262 @@ describe('locked generation coordination', () => {
 		expect(tab1.storageConflict).toContain('deleted in another tab');
 		tab1.dispose();
 		tab2.dispose();
+	});
+});
+
+describe('privacy revision quarantine and deletion failure propagation', () => {
+	function makeLocal(extra: ConstructorParameters<typeof ChatController>[0] = {}): ChatController {
+		return new ChatController({
+			engine: 'local',
+			localIntervalMs: 1,
+			localWordsPerTick: 50,
+			...extra
+		});
+	}
+
+	function dispatchStorage(key: string): void {
+		const event = new Event('storage');
+		Object.assign(event, { key });
+		window.dispatchEvent(event);
+	}
+
+	/** Locks whose execution can be held at a gate, then released. */
+	class SelectiveLocks implements ChatLockManager {
+		calls = 0;
+		#tail: Promise<unknown> = Promise.resolve();
+		#gate: Promise<void> | null = null;
+		#release: (() => void) | null = null;
+		hold(): void {
+			this.#gate = new Promise<void>((resolve) => {
+				this.#release = resolve;
+			});
+		}
+		release(): void {
+			const release = this.#release;
+			this.#gate = null;
+			this.#release = null;
+			release?.();
+		}
+		request<T>(
+			name: string,
+			_options: { mode: 'exclusive' },
+			callback: (lock: { name: string }) => Promise<T> | T
+		): Promise<T> {
+			this.calls += 1;
+			const run = async (): Promise<T> => {
+				if (this.#gate) await this.#gate;
+				return callback({ name });
+			};
+			const result = this.#tail.then(run, run);
+			this.#tail = result.then(
+				() => undefined,
+				() => undefined
+			);
+			return result;
+		}
+	}
+
+	it('event-first privacy flip mid-stream quarantines and survives a roundtrip backfill attempt', async () => {
+		const tab1 = makeLocal({ localIntervalMs: 30, localWordsPerTick: 1 });
+		tab1.configure('static');
+		await tab1.setHistoryChoice('save');
+		await tab1.send('alpha original topic');
+		const alphaId = tab1.activeId ?? '';
+
+		const streaming = tab1.send('How does literal search work in this notebook?');
+		await vi.waitFor(() => expect(tab1.busy).toBe(true));
+		await vi.waitFor(() => expect(tab1.messages[1]?.text.length ?? 0).toBeGreaterThan(0));
+
+		const tab2 = makeLocal();
+		tab2.configure('static');
+		await tab2.setHistoryChoice('ephemeral');
+		dispatchStorage(chatHistoryChoiceStorageKey('local'));
+		expect(tab1.historyChoice).toBe('ephemeral');
+		expect(tab1.activeConversation?.origin).toBe('private');
+		expect(tab1.storageConflict).toContain('kept private in this tab');
+
+		await tab2.setHistoryChoice('save');
+		dispatchStorage(chatHistoryChoiceStorageKey('local'));
+		await streaming;
+
+		let raw = localStorage.getItem(LOCAL_KEY) ?? '';
+		expect(raw).toContain('alpha original topic');
+		// The beta placeholder was persisted at send start, before the flip
+		// (legitimate under save then); deltas streamed after the flip —
+		// including the closing sentence — must never be backfilled.
+		expect(raw).not.toContain('under Sources');
+		expect(tab1.conversations.find((c) => c.id === alphaId)?.origin).toBe('private');
+
+		await tab1.send('gamma after roundtrip');
+		raw = localStorage.getItem(LOCAL_KEY) ?? '';
+		expect(raw).not.toContain('gamma after roundtrip');
+
+		expect(await tab1.promoteConversation(tab1.activeId ?? '')).toBe(true);
+		raw = localStorage.getItem(LOCAL_KEY) ?? '';
+		expect(raw).toContain('under Sources');
+		expect(raw).toContain('gamma after roundtrip');
+		tab1.dispose();
+		tab2.dispose();
+	});
+
+	it('delayed writer cannot backfill across a private-to-save roundtrip (privacy revision)', async () => {
+		const selective = new SelectiveLocks();
+		const tab1 = makeLocal({ locks: selective, localIntervalMs: 20, localWordsPerTick: 1 });
+		tab1.configure('static');
+		await tab1.setHistoryChoice('save');
+		await tab1.send('alpha original topic');
+
+		selective.hold();
+		const streaming = tab1.send('beta delayed roundtrip text');
+		await vi.waitFor(() => expect(tab1.messages[1]?.text.length ?? 0).toBeGreaterThan(0));
+
+		const tab2 = makeLocal();
+		tab2.configure('static');
+		await tab2.setHistoryChoice('ephemeral');
+		await tab2.setHistoryChoice('save');
+		selective.release();
+		await streaming;
+
+		const raw = localStorage.getItem(LOCAL_KEY) ?? '';
+		expect(raw).toContain('alpha original topic');
+		expect(raw).not.toContain('beta delayed roundtrip text');
+		expect(tab1.activeConversation?.origin).toBe('private');
+		expect(tab1.storageConflict).toContain('kept private in this tab');
+
+		expect(await tab1.promoteConversation(tab1.activeId ?? '')).toBe(true);
+		expect(localStorage.getItem(LOCAL_KEY) ?? '').toContain('beta delayed roundtrip text');
+		tab1.dispose();
+		tab2.dispose();
+	});
+
+	it('delete-all resolves the saved set inside the lock, catching a just-in-time writer', async () => {
+		const tab1 = makeLocal();
+		tab1.configure('static');
+		await tab1.setHistoryChoice('save');
+		await tab1.send('alpha before delete all');
+
+		const selective = new SelectiveLocks();
+		const tab2 = makeLocal({ locks: selective });
+		tab2.configure('static');
+		selective.hold();
+		const deletion = tab2.deleteSavedHistory();
+		await vi.waitFor(() => expect(selective.calls).toBeGreaterThanOrEqual(1));
+
+		await tab1.send('writer just before delete all');
+		expect(localStorage.getItem(LOCAL_KEY) ?? '').toContain('writer just before delete all');
+
+		selective.release();
+		expect(await deletion).toBe(true);
+		expect(loadHistory('local').conversations).toEqual([]);
+		const raw = localStorage.getItem(LOCAL_KEY) ?? '';
+		expect(raw).not.toContain('writer just before delete all');
+		expect(raw).not.toContain('alpha before delete all');
+		tab1.dispose();
+		tab2.dispose();
+	});
+
+	it('denied locks: single delete and clear fail, retain records, and say so', async () => {
+		class FlakyLocks implements ChatLockManager {
+			deny = false;
+			#tail: Promise<unknown> = Promise.resolve();
+			request<T>(
+				name: string,
+				_options: { mode: 'exclusive' },
+				callback: (lock: { name: string }) => Promise<T> | T
+			): Promise<T> {
+				if (this.deny) return Promise.reject(new Error('denied'));
+				const run = () => callback({ name });
+				const result = this.#tail.then(run, run) as Promise<T>;
+				this.#tail = result.then(
+					() => undefined,
+					() => undefined
+				);
+				return result;
+			}
+		}
+		const flaky = new FlakyLocks();
+		const chat = makeLocal({ locks: flaky });
+		chat.configure('static');
+		await chat.setHistoryChoice('save');
+		await chat.send('keep me despite denial');
+		const id = chat.activeId ?? '';
+
+		flaky.deny = true;
+		expect(await chat.deleteConversation(id)).toBe(false);
+		expect(chat.conversations.some((c) => c.id === id)).toBe(true);
+		expect(chat.storageConflict).toContain('did not occur');
+		expect(localStorage.getItem(LOCAL_KEY) ?? '').toContain('keep me despite denial');
+
+		chat.storageConflict = null;
+		expect(await chat.clearConversations()).toBe(false);
+		expect(chat.conversations.some((c) => c.messages.length > 0)).toBe(true);
+		expect(chat.storageConflict).toContain('did not occur');
+		expect(loadHistory('local').conversations).toHaveLength(1);
+		chat.dispose();
+	});
+
+	it('failed storage writes: single delete and clear fail and retain records', async () => {
+		const backing = new Map<string, string>();
+		let fail = false;
+		const storage = {
+			getItem: (k: string) => backing.get(k) ?? null,
+			setItem: (k: string, v: string) => {
+				if (fail) throw new Error('quota');
+				backing.set(k, v);
+			},
+			removeItem: (k: string) => void backing.delete(k)
+		};
+		const chat = makeLocal({ storage });
+		chat.configure('static');
+		await chat.setHistoryChoice('save');
+		await chat.send('retain this record');
+		const id = chat.activeId ?? '';
+
+		fail = true;
+		expect(await chat.deleteConversation(id)).toBe(false);
+		expect(chat.conversations.some((c) => c.id === id)).toBe(true);
+		expect(chat.storageConflict).toContain('did not occur');
+
+		expect(await chat.clearConversations()).toBe(false);
+		expect(chat.conversations.some((c) => c.id === id)).toBe(true);
+		expect(chat.storageConflict).toContain('did not occur');
+
+		fail = false;
+		expect(await chat.deleteConversation(id)).toBe(true);
+		expect(loadHistory('local', storage).conversations).toEqual([]);
+		chat.dispose();
+	});
+
+	it('per-mode choice keys stay independent under concurrent flips and migrate legacy values', async () => {
+		const serverChat = new ChatController({});
+		serverChat.configure('server');
+		const localChat = makeLocal();
+		localChat.configure('static');
+		await Promise.all([
+			serverChat.setHistoryChoice('ephemeral'),
+			localChat.setHistoryChoice('save')
+		]);
+		expect(loadHistoryChoice('server')).toBe('ephemeral');
+		expect(loadHistoryChoice('local')).toBe('save');
+		expect(localStorage.getItem(chatHistoryChoiceStorageKey('server'))).toBe('ephemeral');
+		expect(localStorage.getItem(chatHistoryChoiceStorageKey('local'))).toBe('save');
+		expect(localStorage.getItem(CHAT_HISTORY_CHOICE_KEY)).toBeNull();
+		serverChat.dispose();
+		localChat.dispose();
+
+		localStorage.clear();
+		localStorage.setItem(
+			CHAT_HISTORY_CHOICE_KEY,
+			JSON.stringify({ server: 'ephemeral', local: 'save' })
+		);
+		expect(loadHistoryChoice('server')).toBe('ephemeral');
+		expect(loadHistoryChoice('local')).toBe('save');
+		const migrated = new ChatController({});
+		migrated.configure('server');
+		expect(migrated.historyChoice).toBe('ephemeral');
+		await migrated.setHistoryChoice('save');
+		expect(localStorage.getItem(chatHistoryChoiceStorageKey('server'))).toBe('save');
+		expect(loadHistoryChoice('server')).toBe('save');
+		migrated.dispose();
 	});
 });

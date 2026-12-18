@@ -33,11 +33,17 @@
  * against current storage (three-way against the snapshot it last
  * synced), and can never resurrect records deleted since its snapshot,
  * however many deletions happened in between (no capped tombstone list
- * to overflow). Legacy v1 envelopes (with `deletedIds` tombstones) are
- * still read and migrated on the next v2 write; tabs running older
- * builds do not participate in generations and must be reloaded. The
- * storage key suffix stays `v1` across envelope versions so existing
- * records are preserved in place.
+ * to overflow). A companion `privacyRevision` advances on every choice
+ * change too, so even a private→save roundtrip that lands while a
+ * writer is delayed is detectable: locally changed conversations with
+ * uncertain provenance are quarantined to private until explicitly
+ * promoted. The choice itself lives under an independent per-mode key
+ * (migrated read-only from the legacy shared key), so per-mode locks
+ * never contend on a shared read-modify-write. Legacy v1 envelopes
+ * (with `deletedIds` tombstones) are still read and migrated on the
+ * next v2 write; tabs running older builds do not participate in
+ * generations and must be reloaded. The storage key suffix stays `v1`
+ * across envelope versions so existing records are preserved in place.
  *
  * Loading rejects oversized raw values before parsing, validates the
  * envelope mode, and bounds collection traversal — persisted JSON is a
@@ -122,9 +128,20 @@ function historyKey(mode: ChatHistoryMode): string {
 	return `${CHAT_HISTORY_STORAGE_KEY_PREFIX}${mode}:v1`;
 }
 
-/** Storage key holding the per-mode save/private choice (synced across tabs). */
+/**
+ * Choice keys are independent per mode, so a per-mode lock never guards
+ * a shared read-modify-write. The legacy shared key is read-only
+ * migration input; new writes go only to the per-mode key.
+ */
+export const CHAT_HISTORY_CHOICE_KEY_PREFIX = 'app-standards:sample-workspace:chat-history-choice:';
+/** Legacy shared choice key (read-only migration fallback). */
 export const CHAT_HISTORY_CHOICE_KEY = 'app-standards:sample-workspace:chat-history-choice:v1';
-const CHOICE_KEY = CHAT_HISTORY_CHOICE_KEY;
+const LEGACY_CHOICE_KEY = CHAT_HISTORY_CHOICE_KEY;
+
+/** Storage key for one mode's save/private choice. */
+export function chatHistoryChoiceStorageKey(mode: ChatHistoryMode): string {
+	return `${CHAT_HISTORY_CHOICE_KEY_PREFIX}${mode}:v1`;
+}
 
 /** The storage surface history needs (real `localStorage` or a test double). */
 export type ChatHistoryStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -249,6 +266,8 @@ export interface LoadHistoryResult {
 	conversations: StoredConversation[];
 	/** Monotonic per-mode generation (0 for absent/legacy v1 envelopes). */
 	generation: number;
+	/** Privacy-choice revision (0 for absent/legacy v1 envelopes). */
+	privacyRevision: number;
 	/**
 	 * Legacy v1 tombstone ids, applied as a filter on load. Always empty
 	 * for v2 envelopes; generation-based merges supersede tombstones.
@@ -277,13 +296,15 @@ export function loadHistory(
 	const emptyError: LoadHistoryResult = {
 		conversations: [],
 		generation: 0,
+		privacyRevision: 0,
 		deletedIds: [],
 		error: CHAT_HISTORY_STORAGE_ERROR
 	};
 	if (storage === null) return emptyError;
 	try {
 		const raw = storage.getItem(historyKey(mode));
-		if (raw === null) return { conversations: [], generation: 0, deletedIds: [], error: null };
+		if (raw === null)
+			return { conversations: [], generation: 0, privacyRevision: 0, deletedIds: [], error: null };
 		// Reject oversized values before parsing (bounded work on untrusted data).
 		if (raw.length > CHAT_HISTORY_MAX_RAW_CHARS) return emptyError;
 		let parsed: unknown;
@@ -300,11 +321,17 @@ export function loadHistory(
 			return emptyError;
 		}
 		let generation = 0;
+		let privacyRevision = 0;
 		let deletedIds: string[] = [];
 		if (envelope.version === 2) {
 			const parsedGeneration = sanitizeGeneration(envelope.generation);
 			if (parsedGeneration === null) return emptyError;
 			generation = parsedGeneration;
+			if (envelope.privacyRevision !== undefined) {
+				const parsedPrivacy = sanitizeGeneration(envelope.privacyRevision);
+				if (parsedPrivacy === null) return emptyError;
+				privacyRevision = parsedPrivacy;
+			}
 		} else if (envelope.version === 1) {
 			// Legacy: generation starts at 0; tombstones still filter.
 			deletedIds = sanitizeDeletedIds(envelope.deletedIds);
@@ -318,7 +345,7 @@ export function loadHistory(
 			.filter((item): item is StoredConversation => item !== null && !tombstoned.has(item.id))
 			.sort((a, b) => b.updatedAt - a.updatedAt)
 			.slice(0, CHAT_HISTORY_LIMITS.maxConversations);
-		return { conversations, generation, deletedIds, error: null };
+		return { conversations, generation, privacyRevision, deletedIds, error: null };
 	} catch {
 		return emptyError;
 	}
@@ -344,11 +371,13 @@ export function saveHistory(
 	mode: ChatHistoryMode,
 	conversations: readonly StoredConversation[],
 	storage: ChatHistoryStorage | null = defaultStorage(),
-	generation = 0
+	generation = 0,
+	privacyRevision = 0
 ): string | null {
 	if (storage === null) return CHAT_HISTORY_STORAGE_ERROR;
 	try {
 		const gen = sanitizeGeneration(generation) ?? 0;
+		const privacy = sanitizeGeneration(privacyRevision) ?? 0;
 		let kept = conversations
 			.map((item) => sanitizeConversation(item, mode))
 			.filter((item): item is StoredConversation => item !== null)
@@ -359,6 +388,7 @@ export function saveHistory(
 				version: CHAT_HISTORY_VERSION,
 				mode,
 				generation: gen,
+				privacyRevision: privacy,
 				conversations: kept
 			});
 		let json = render();
@@ -389,7 +419,8 @@ export function saveHistory(
 export function clearHistory(
 	mode: ChatHistoryMode,
 	storage: ChatHistoryStorage | null = defaultStorage(),
-	generation = 0
+	generation = 0,
+	privacyRevision = 0
 ): string | null {
 	if (storage === null) return CHAT_HISTORY_STORAGE_ERROR;
 	try {
@@ -399,6 +430,7 @@ export function clearHistory(
 				version: CHAT_HISTORY_VERSION,
 				mode,
 				generation: sanitizeGeneration(generation) ?? 0,
+				privacyRevision: sanitizeGeneration(privacyRevision) ?? 0,
 				conversations: []
 			})
 		);
@@ -408,16 +440,24 @@ export function clearHistory(
 	}
 }
 
-/** The saved per-mode choice, or null when the user has not chosen yet. */
+/**
+ * The saved per-mode choice, or null when the user has not chosen yet.
+ * Reads the independent per-mode key first; falls back (read-only) to
+ * the legacy shared key so existing choices migrate transparently.
+ */
 export function loadHistoryChoice(
 	mode: ChatHistoryMode,
 	storage: ChatHistoryStorage | null = defaultStorage()
 ): ChatHistoryChoice | null {
 	if (storage === null) return null;
 	try {
-		const raw = storage.getItem(CHOICE_KEY);
-		if (raw === null) return null;
-		const parsed = JSON.parse(raw) as Record<string, unknown>;
+		const perMode = storage.getItem(chatHistoryChoiceStorageKey(mode));
+		if (perMode !== null) {
+			return perMode === 'save' || perMode === 'ephemeral' ? perMode : null;
+		}
+		const legacy = storage.getItem(LEGACY_CHOICE_KEY);
+		if (legacy === null) return null;
+		const parsed = JSON.parse(legacy) as Record<string, unknown>;
 		const value = parsed[mode];
 		return value === 'save' || value === 'ephemeral' ? value : null;
 	} catch {
@@ -425,7 +465,11 @@ export function loadHistoryChoice(
 	}
 }
 
-/** Persist the per-mode choice. Returns null on success or an error string. */
+/**
+ * Persist the per-mode choice under its independent key (no shared
+ * read-modify-write, so per-mode locks never contend on choice storage).
+ * Returns null on success or an error string.
+ */
 export function saveHistoryChoice(
 	mode: ChatHistoryMode,
 	choice: ChatHistoryChoice,
@@ -433,20 +477,7 @@ export function saveHistoryChoice(
 ): string | null {
 	if (storage === null) return CHAT_HISTORY_STORAGE_ERROR;
 	try {
-		let current: Record<string, unknown> = {};
-		try {
-			const raw = storage.getItem(CHOICE_KEY);
-			if (raw !== null) {
-				const parsed: unknown = JSON.parse(raw);
-				if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-					current = parsed as Record<string, unknown>;
-				}
-			}
-		} catch {
-			current = {};
-		}
-		current[mode] = choice;
-		storage.setItem(CHOICE_KEY, JSON.stringify(current));
+		storage.setItem(chatHistoryChoiceStorageKey(mode), choice);
 		return null;
 	} catch {
 		return CHAT_HISTORY_STORAGE_ERROR;
