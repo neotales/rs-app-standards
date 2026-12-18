@@ -13,6 +13,7 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
+	<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
 	<title>Fieldnotes — sample workspace</title>
 </svelte:head>
 

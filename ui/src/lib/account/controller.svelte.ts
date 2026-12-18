@@ -22,11 +22,29 @@ import {
  * a failed save surfaces `storageError` in the open dialog while the
  * change keeps applying for this tab.
  */
+/** Setting keys a commit can report (never the values themselves). */
+export type PersonalSettingKey =
+	'display_name' | 'avatar' | 'density' | 'motion' | 'skin' | 'skin_motion';
+
+interface PersonalSettingsControllerOptions {
+	/**
+	 * Optional hook called with the committed setting's key only (never
+	 * its value, and never the display name) so the shell can record
+	 * closed-vocabulary local activity.
+	 */
+	onCommit?: (key: PersonalSettingKey) => void;
+}
+
 export class PersonalSettingsController {
 	settings = $state<PersonalSettings>(defaultPersonalSettings('local-pending'));
 	/** Last storage problem to show in dialogs, or null when clean. */
 	storageError = $state<string | null>(null);
 	#skinSuppressed = false;
+	#onCommit?: (key: PersonalSettingKey) => void;
+
+	constructor(options: PersonalSettingsControllerOptions = {}) {
+		this.#onCommit = options.onCommit;
+	}
 
 	// No auto-load in the constructor: the page calls `load()` from
 	// onMount (like theme/saved files), so server rendering and the
@@ -52,39 +70,39 @@ export class PersonalSettingsController {
 
 	/** Set the display name (trimmed/bounded; empty falls back to the default). */
 	setDisplayName(name: string): void {
-		this.#commit({ ...this.settings, displayName: sanitizeDisplayName(name) });
+		this.#commit({ ...this.settings, displayName: sanitizeDisplayName(name) }, 'display_name');
 	}
 
 	/** Choose an approved portrait, ignoring unknown ids. */
 	setAvatarOverride(avatarId: string): void {
 		if (!avatarById(avatarId)) return;
-		this.#commit({ ...this.settings, avatarOverride: avatarId });
+		this.#commit({ ...this.settings, avatarOverride: avatarId }, 'avatar');
 	}
 
 	/** Clear the portrait override, returning to the assigned portrait. */
 	clearAvatarOverride(): void {
-		this.#commit({ ...this.settings, avatarOverride: null });
+		this.#commit({ ...this.settings, avatarOverride: null }, 'avatar');
 	}
 
 	/** Set the density preference. */
 	setDensity(density: DensityPreference): void {
-		this.#commit({ ...this.settings, density });
+		this.#commit({ ...this.settings, density }, 'density');
 	}
 
 	/** Set the motion preference. */
 	setMotion(motion: MotionPreference): void {
-		this.#commit({ ...this.settings, motion });
+		this.#commit({ ...this.settings, motion }, 'motion');
 	}
 
 	/** Set the decorative skin, ignoring unknown ids. */
 	setSkin(skin: SkinId): void {
 		if (!isSkinId(skin)) return;
-		this.#commit({ ...this.settings, skin });
+		this.#commit({ ...this.settings, skin }, 'skin');
 	}
 
 	/** Allow or disallow animated skin art (still OS/motion gated in CSS). */
 	setSkinMotionAllowed(allowed: boolean): void {
-		this.#commit({ ...this.settings, skinMotionAllowed: allowed });
+		this.#commit({ ...this.settings, skinMotionAllowed: allowed }, 'skin_motion');
 	}
 
 	/**
@@ -96,10 +114,11 @@ export class PersonalSettingsController {
 		this.#apply();
 	}
 
-	#commit(next: PersonalSettings): void {
+	#commit(next: PersonalSettings, key?: PersonalSettingKey): void {
 		this.settings = next;
 		this.storageError = persistPersonalSettings(next);
 		this.#apply();
+		if (key !== undefined) this.#onCommit?.(key);
 	}
 
 	#apply(): void {

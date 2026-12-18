@@ -75,13 +75,20 @@
 						variant="ghost"
 						aria-current={file.path === activePath ? 'true' : undefined}
 						aria-label={file.dirty ? `${file.path}, unsaved changes` : file.path}
-						class="h-auto w-full justify-start gap-2 rounded-md px-2 py-1.5 text-left font-mono text-[13px] leading-5 font-normal outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11 {file.path ===
+						class="h-auto w-full justify-start gap-2 rounded-md px-2 py-1.5 text-left font-mono text-[13px] leading-5 font-normal outline-none hover:bg-[var(--vael-bg-surface)] focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11 {file.path ===
 						activePath
 							? 'bg-accent text-accent-foreground'
 							: 'text-foreground'}"
 						style="padding-left: {0.5 + depth * 0.75}rem"
 						onclick={() => onOpenFile(file.path)}
 					>
+						<span
+							aria-hidden="true"
+							data-vael-current-marker={file.path === activePath ? 'true' : undefined}
+							class="my-0.5 w-[3px] shrink-0 self-stretch rounded-full {file.path === activePath
+								? 'bg-[var(--vael-accent-text)]'
+								: 'bg-transparent'}"
+						></span>
 						<FileTypeIcon
 							path={file.path}
 							class={file.path === activePath ? 'text-accent-foreground' : 'text-muted-foreground'}

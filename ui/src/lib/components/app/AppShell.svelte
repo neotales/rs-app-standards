@@ -1,0 +1,604 @@
+<script lang="ts">
+	import { PersonalSettingsController } from '#lib/account/controller.svelte.js';
+	import { effectiveSkin, shouldLoadSkinArt, type SkinEnvironment } from '#lib/account/skins.js';
+	import { ActivityController } from '#lib/activity/controller.svelte.js';
+	import { capability, type BackendMode } from '#lib/capability.js';
+	import { ChatController } from '#lib/chat/controller.svelte.js';
+	import { DiagnosticsController } from '#lib/diagnostics/controller.svelte.js';
+	import { LogsController } from '#lib/logs/controller.svelte.js';
+	import { MetricsController } from '#lib/metrics/controller.svelte.js';
+	import AccountMenu from '#lib/components/account/AccountMenu.svelte';
+	import SkinArt from '#lib/components/account/SkinArt.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import Editor from '#lib/components/workspace/Editor.svelte';
+	import Navigator from '#lib/components/workspace/Navigator.svelte';
+	import {
+		SYSTEM_THEME_IDS,
+		THEME_OPTIONS,
+		applyThemePreference,
+		readThemePreference,
+		storeThemePreference,
+		type ThemePreference
+	} from '#lib/theme.js';
+	import {
+		isEditorPalettePreference,
+		readEditorPalettePreference,
+		resolveEffectiveEditorPalette,
+		storeEditorPalettePreference,
+		type EditorPalettePreference
+	} from '#lib/editor/theme.js';
+	import { APP_SHELL_CONTEXT, type AppShellContext } from '#lib/shell-context.js';
+	import { WorkspaceController } from '#lib/workspace/controller.svelte.js';
+	import type { SearchHit } from '#lib/workspace/search.js';
+	import { Activity, Menu, MessageSquare, Palette, PanelLeft, ScrollText } from '@lucide/svelte';
+	import { onMount, setContext } from 'svelte';
+	import type { Snippet } from 'svelte';
+
+	interface Props {
+		/** Route page content; the workspace editor stays mounted beside it. */
+		children?: Snippet;
+		/** Current pathname (from the layout's `$app/state` page). */
+		pathname?: string;
+		/** Build-time backend mode; defaults to the artifact's capability. */
+		mode?: BackendMode;
+		/** Client-side navigation home, supplied by the layout (`goto`). */
+		onGoHome?: () => void | Promise<void>;
+		/** Controller overrides (tests); defaults are created once here. */
+		workspace?: WorkspaceController;
+		activity?: ActivityController;
+		chat?: ChatController;
+		logs?: LogsController;
+		metrics?: MetricsController;
+		diagnostics?: DiagnosticsController;
+		account?: PersonalSettingsController;
+	}
+
+	let {
+		children,
+		pathname = typeof window !== 'undefined' ? window.location.pathname : '/',
+		mode: modeProp,
+		onGoHome,
+		workspace: workspaceProp,
+		activity: activityProp,
+		chat: chatProp,
+		logs: logsProp,
+		metrics: metricsProp,
+		diagnostics: diagnosticsProp,
+		account: accountProp
+	}: Props = $props();
+
+	// Controllers are created exactly once, here in the shell that
+	// outlives route pages; prop overrides are mount-time only.
+	// svelte-ignore state_referenced_locally
+	const activity = activityProp ?? new ActivityController();
+	// svelte-ignore state_referenced_locally
+	const workspace = workspaceProp ?? new WorkspaceController({ activity });
+	// svelte-ignore state_referenced_locally
+	const chat =
+		chatProp ??
+		new ChatController({
+			onTurnFinished: (outcome) => activity.record('chat.turn_finished', outcome)
+		});
+	// svelte-ignore state_referenced_locally
+	const logs = logsProp ?? new LogsController();
+	// svelte-ignore state_referenced_locally
+	const metrics = metricsProp ?? new MetricsController();
+	// svelte-ignore state_referenced_locally
+	const diagnostics = diagnosticsProp ?? new DiagnosticsController();
+	// svelte-ignore state_referenced_locally
+	const account =
+		accountProp ??
+		new PersonalSettingsController({
+			onCommit: (key) => activity.record('settings.changed', key)
+		});
+	// svelte-ignore state_referenced_locally
+	const mode: BackendMode = modeProp ?? capability.mode;
+
+	let themeValue = $state<string>('system');
+	/** Editor palette preference (`follow` or a palette id); loaded in onMount. */
+	let editorPaletteValue = $state<EditorPalettePreference>('follow');
+	/** Live system colour scheme, for resolving the `system` app theme in JS. */
+	let systemPrefersDark = $state(false);
+	let navigatorSheetOpen = $state(false);
+	let navSheetOpen = $state(false);
+	/** Forced-colors mode suppresses skins entirely (checked in onMount). */
+	let forcedColors = $state(false);
+	/** Save-Data / effective-connection / reduced-data facts for the art gate. */
+	let skinEnv = $state<SkinEnvironment>({});
+
+	const isWorkspace = $derived(pathname === '/');
+
+	/**
+	 * Read the environment facts that gate skin art. Unknowns (no
+	 * connection API, no media query support) count as allowing art.
+	 */
+	function readSkinEnv(): SkinEnvironment {
+		const connection = (
+			navigator as Navigator & {
+				connection?: { saveData?: boolean; effectiveType?: string };
+			}
+		).connection;
+		let reducedData = false;
+		try {
+			reducedData = window.matchMedia('(prefers-reduced-data: reduce)').matches;
+		} catch {
+			reducedData = false;
+		}
+		return {
+			saveData: connection?.saveData ?? false,
+			effectiveType: connection?.effectiveType,
+			reducedData
+		};
+	}
+
+	const skinSuppressed = $derived(forcedColors || themeValue.startsWith('high-contrast'));
+	const currentSkin = $derived(
+		effectiveSkin(account.settings.skin, {
+			...skinEnv,
+			forcedColors,
+			highContrastTheme: themeValue.startsWith('high-contrast')
+		})
+	);
+	const skinArtEnabled = $derived(
+		shouldLoadSkinArt(account.settings.skin, {
+			...skinEnv,
+			forcedColors,
+			highContrastTheme: themeValue.startsWith('high-contrast')
+		})
+	);
+
+	// Keep the root skin attribute in sync with suppression (theme or
+	// forced-colors changes) without touching the stored preference.
+	$effect(() => {
+		account.setSkinSuppressed(skinSuppressed);
+	});
+
+	/**
+	 * The editor palette the editor actually renders. Independent
+	 * of the app theme and skin; a high-contrast app theme or
+	 * forced colors force the application editor colours while
+	 * keeping the stored choice (see `editor/theme.ts`).
+	 */
+	const resolvedAppThemeId = $derived(
+		themeValue === 'system'
+			? systemPrefersDark
+				? SYSTEM_THEME_IDS.dark
+				: SYSTEM_THEME_IDS.light
+			: themeValue
+	);
+	const effectiveEditorPalette = $derived(
+		resolveEffectiveEditorPalette(editorPaletteValue, resolvedAppThemeId, forcedColors)
+	);
+	const editorPaletteForEditor = $derived(effectiveEditorPalette.palette);
+
+	// Record each view once per pathname (initial load included) with the
+	// route enum only — never the URL beyond the known route.
+	let lastViewPath: string | null = null;
+	$effect(() => {
+		const current = pathname;
+		if (current === lastViewPath) return;
+		lastViewPath = current;
+		const outcome =
+			current === '/'
+				? 'workspace'
+				: current === '/logs'
+					? 'logs'
+					: current === '/diagnostics'
+						? 'diagnostics'
+						: current === '/chat'
+							? 'chat'
+							: current === '/appearance'
+								? 'appearance'
+								: undefined;
+		if (outcome !== undefined) activity.record('view.opened', outcome);
+	});
+
+	onMount(() => {
+		activity.load();
+		workspace.load();
+		const preference = readThemePreference();
+		themeValue = preference;
+		applyThemePreference(preference, document.documentElement);
+		editorPaletteValue = readEditorPalettePreference();
+		account.load();
+
+		skinEnv = readSkinEnv();
+		const forcedQuery = window.matchMedia('(forced-colors: active)');
+		const reducedDataQuery = window.matchMedia('(prefers-reduced-data: reduce)');
+		forcedColors = forcedQuery.matches;
+		const syncSkinEnv = () => {
+			forcedColors = forcedQuery.matches;
+			skinEnv = readSkinEnv();
+		};
+		forcedQuery.addEventListener('change', syncSkinEnv);
+		reducedDataQuery.addEventListener('change', syncSkinEnv);
+		const colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+		systemPrefersDark = colorSchemeQuery.matches;
+		const syncColorScheme = () => {
+			systemPrefersDark = colorSchemeQuery.matches;
+		};
+		colorSchemeQuery.addEventListener('change', syncColorScheme);
+		return () => {
+			colorSchemeQuery.removeEventListener('change', syncColorScheme);
+			forcedQuery.removeEventListener('change', syncSkinEnv);
+			reducedDataQuery.removeEventListener('change', syncSkinEnv);
+		};
+	});
+
+	async function openFile(path: string): Promise<void> {
+		navigatorSheetOpen = false;
+		await workspace.openFile(path);
+	}
+
+	async function jumpToHit(hit: SearchHit): Promise<void> {
+		navigatorSheetOpen = false;
+		await workspace.jumpToHit(hit);
+	}
+
+	/**
+	 * Choose an editor palette. Only the editor surface restyles
+	 * (CSS variables / a Monaco theme redefinition): the app theme
+	 * and skin attributes, engine choice, drafts, caret, selection,
+	 * focus, and undo are all untouched.
+	 */
+	function handleEditorPaletteChange(value: string): void {
+		if (!isEditorPalettePreference(value)) return;
+		const changed = value !== editorPaletteValue;
+		editorPaletteValue = value;
+		storeEditorPalettePreference(value);
+		if (changed) activity.record('appearance.editor_palette_changed', 'ok');
+	}
+
+	function handleThemeChange(value: string): void {
+		const option = THEME_OPTIONS.find((entry) => entry.value === value);
+		if (!option) return;
+		const preference = option.value as ThemePreference;
+		const changed = preference !== themeValue;
+		themeValue = preference;
+		// Attribute-only change: focus, selection, scroll, and drafts
+		// in the editor are untouched, so nothing flashes or remounts.
+		applyThemePreference(preference, document.documentElement);
+		storeThemePreference(preference);
+		if (changed) activity.record('appearance.theme_changed', 'ok');
+	}
+
+	function handleKeydown(event: KeyboardEvent): void {
+		// The editor save shortcut applies only on the workspace view and
+		// never while typing in chat or filtering logs.
+		if (!isWorkspace) return;
+		const targetId = (event.target as HTMLElement | null)?.id;
+		if (
+			targetId === 'chat-composer' ||
+			targetId === 'log-filter' ||
+			targetId === 'local-log-filter' ||
+			targetId === 'metrics-range'
+		) {
+			return;
+		}
+		if (event.key.toLowerCase() === 's' && (event.metaKey || event.ctrlKey)) {
+			event.preventDefault();
+			workspace.saveActive();
+		}
+	}
+
+	const shellContext: AppShellContext = {
+		workspace,
+		account,
+		activity,
+		chat,
+		logs,
+		metrics,
+		diagnostics,
+		mode,
+		get themeValue() {
+			return themeValue;
+		},
+		get editorPaletteValue() {
+			return editorPaletteValue;
+		},
+		get editorPaletteEffective() {
+			return editorPaletteForEditor;
+		},
+		get editorPaletteForcedReason() {
+			return effectiveEditorPalette.forcedReason;
+		},
+		onThemeChange: handleThemeChange,
+		onEditorPaletteChange: handleEditorPaletteChange,
+		goHome: () => onGoHome?.()
+	};
+	setContext(APP_SHELL_CONTEXT, shellContext);
+</script>
+
+<svelte:window onkeydown={handleKeydown} />
+
+<div
+	data-vael-part="shell"
+	data-vael-skin={currentSkin}
+	class="flex h-dvh flex-col bg-background text-foreground"
+>
+	<header data-vael-part="app-header" class="hairline-b flex h-12 shrink-0 items-center gap-2 px-3">
+		<Button
+			variant="ghost"
+			size="icon-sm"
+			class="min-h-11 min-w-11 md:hidden"
+			aria-label="Open navigation menu"
+			onclick={() => (navSheetOpen = true)}
+		>
+			<Menu />
+		</Button>
+		{#if isWorkspace}
+			<Button
+				variant="ghost"
+				size="icon-sm"
+				class="min-h-11 min-w-11 md:hidden"
+				aria-label="Open workspace navigator"
+				onclick={() => (navigatorSheetOpen = true)}
+			>
+				<PanelLeft />
+			</Button>
+		{/if}
+
+		<Button variant="ghost" size="sm" href="/" class="h-11 min-h-11 shrink-0 px-2">
+			<span class="text-sm whitespace-nowrap">
+				<span class="font-semibold">fieldnotes</span>
+				<span class="hidden text-muted-foreground lg:inline"> sample workspace</span>
+			</span>
+		</Button>
+
+		<nav aria-label="Primary" class="hidden items-center gap-1 md:flex">
+			<Button
+				variant={pathname === '/' ? 'secondary' : 'ghost'}
+				size="sm"
+				href="/"
+				class="h-11 min-h-11 px-2 lg:px-3"
+				aria-current={pathname === '/' ? 'page' : undefined}
+			>
+				Workspace
+			</Button>
+			<Button
+				variant={pathname === '/logs' ? 'secondary' : 'ghost'}
+				size="sm"
+				href="/logs"
+				class="h-11 min-h-11 px-2 lg:px-3"
+				aria-current={pathname === '/logs' ? 'page' : undefined}
+			>
+				<ScrollText />
+				Logs
+			</Button>
+			<Button
+				variant={pathname === '/diagnostics' ? 'secondary' : 'ghost'}
+				size="sm"
+				href="/diagnostics"
+				class="h-11 min-h-11 px-2 lg:px-3"
+				aria-current={pathname === '/diagnostics' ? 'page' : undefined}
+			>
+				<Activity />
+				Diagnostics
+			</Button>
+			<Button
+				variant={pathname === '/chat' ? 'secondary' : 'ghost'}
+				size="sm"
+				href="/chat"
+				class="h-11 min-h-11 px-2 lg:px-3"
+				aria-current={pathname === '/chat' ? 'page' : undefined}
+			>
+				<MessageSquare />
+				Chat
+			</Button>
+			<Button
+				variant={pathname === '/appearance' ? 'secondary' : 'ghost'}
+				size="sm"
+				href="/appearance"
+				class="h-11 min-h-11 px-2 lg:px-3"
+				aria-current={pathname === '/appearance' ? 'page' : undefined}
+			>
+				<Palette />
+				Appearance
+			</Button>
+		</nav>
+
+		<p
+			data-vael-part="backend-mode"
+			class="ml-auto hidden text-xs text-muted-foreground min-[1100px]:block"
+		>
+			{mode === 'server'
+				? 'Local server mode · chat and logs stay on this machine'
+				: 'Static preview · no server, nothing leaves this browser'}
+		</p>
+
+		<div class="ml-auto flex items-center gap-2 min-[1100px]:ml-0">
+			<AccountMenu
+				controller={account}
+				{themeValue}
+				onThemeChange={handleThemeChange}
+				{editorPaletteValue}
+				onEditorPaletteChange={handleEditorPaletteChange}
+				editorPaletteEffective={editorPaletteForEditor}
+				editorPaletteForcedReason={effectiveEditorPalette.forcedReason}
+			/>
+		</div>
+	</header>
+
+	<Sheet.Root bind:open={navSheetOpen}>
+		<Sheet.Content side="left" class="w-[85vw] max-w-[320px] gap-0 p-0">
+			<Sheet.Header class="hairline-b px-4 py-3">
+				<Sheet.Title>Navigation</Sheet.Title>
+				<Sheet.Description class="sr-only">Views of this app</Sheet.Description>
+			</Sheet.Header>
+			<nav aria-label="Primary" class="flex flex-col gap-1 px-3 py-3">
+				<Button
+					variant={pathname === '/' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/"
+					class="h-11 min-h-11 justify-start px-3"
+					aria-current={pathname === '/' ? 'page' : undefined}
+					onclick={() => (navSheetOpen = false)}
+				>
+					Workspace
+				</Button>
+				<Button
+					variant={pathname === '/logs' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/logs"
+					class="h-11 min-h-11 justify-start px-3"
+					aria-current={pathname === '/logs' ? 'page' : undefined}
+					onclick={() => (navSheetOpen = false)}
+				>
+					<ScrollText />
+					Logs
+				</Button>
+				<Button
+					variant={pathname === '/diagnostics' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/diagnostics"
+					class="h-11 min-h-11 justify-start px-3"
+					aria-current={pathname === '/diagnostics' ? 'page' : undefined}
+					onclick={() => (navSheetOpen = false)}
+				>
+					<Activity />
+					Diagnostics
+				</Button>
+				<Button
+					variant={pathname === '/chat' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/chat"
+					class="h-11 min-h-11 justify-start px-3"
+					aria-current={pathname === '/chat' ? 'page' : undefined}
+					onclick={() => (navSheetOpen = false)}
+				>
+					<MessageSquare />
+					Chat
+				</Button>
+				<Button
+					variant={pathname === '/appearance' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/appearance"
+					class="h-11 min-h-11 justify-start px-3"
+					aria-current={pathname === '/appearance' ? 'page' : undefined}
+					onclick={() => (navSheetOpen = false)}
+				>
+					<Palette />
+					Appearance
+				</Button>
+				<p class="px-3 pt-2 text-xs text-muted-foreground">
+					{mode === 'server'
+						? 'Local server mode · chat and logs stay on this machine'
+						: 'Static preview · no server, nothing leaves this browser'}
+				</p>
+			</nav>
+		</Sheet.Content>
+	</Sheet.Root>
+
+	<SkinArt skin={currentSkin} variant="frieze" artEnabled={skinArtEnabled} class="h-8 w-full" />
+
+	<div class="flex min-h-0 flex-1">
+		<div
+			class={isWorkspace ? 'flex min-h-0 min-w-0 flex-1' : 'hidden'}
+			inert={!isWorkspace}
+			aria-hidden={!isWorkspace}
+		>
+			<aside
+				class="hairline-r hidden w-[260px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] md:flex"
+			>
+				<Navigator
+					idPrefix="aside"
+					files={workspace.fileEntries}
+					activePath={workspace.activePath}
+					bind:query={workspace.query}
+					hits={workspace.hits}
+					onOpenFile={openFile}
+					onJump={jumpToHit}
+				/>
+				<SkinArt
+					skin={currentSkin}
+					variant="vignette"
+					artEnabled={skinArtEnabled}
+					class="h-24 w-full"
+				/>
+			</aside>
+
+			<Sheet.Root bind:open={navigatorSheetOpen}>
+				<Sheet.Content side="left" class="w-[85vw] max-w-[320px] gap-0 p-0">
+					<Sheet.Header class="hairline-b px-4 py-3">
+						<Sheet.Title>Workspace navigator</Sheet.Title>
+						<Sheet.Description class="sr-only">Files and search</Sheet.Description>
+					</Sheet.Header>
+					<div class="flex min-h-0 flex-1 flex-col">
+						<Navigator
+							idPrefix="sheet"
+							files={workspace.fileEntries}
+							activePath={workspace.activePath}
+							bind:query={workspace.query}
+							hits={workspace.hits}
+							onOpenFile={openFile}
+							onJump={jumpToHit}
+						/>
+						<SkinArt
+							skin={currentSkin}
+							variant="vignette"
+							artEnabled={skinArtEnabled}
+							class="h-24 w-full"
+						/>
+					</div>
+				</Sheet.Content>
+			</Sheet.Root>
+
+			<main class="flex min-w-0 flex-1 flex-col">
+				{#if workspace.storageError !== null}
+					<div
+						role="alert"
+						data-vael-part="status-alert"
+						class="hairline-b shrink-0 bg-[var(--vael-status-danger-tint)] px-3 py-2 text-sm text-[var(--vael-status-danger)]"
+					>
+						{workspace.storageError}
+					</div>
+				{/if}
+				<Editor
+					path={workspace.activePath}
+					content={workspace.activeContent}
+					dirty={workspace.dirtyPaths.has(workspace.activePath)}
+					caretLine={workspace.caret.line}
+					resetToken={workspace.resetToken}
+					editorPalette={editorPaletteForEditor}
+					bind:handle={workspace.editorHandle}
+					onContent={(content, offset) => workspace.handleContent(content, offset)}
+					onCaret={(offset) => workspace.handleCaret(offset)}
+					onSave={() => workspace.saveActive()}
+					onReset={() => void workspace.resetActive()}
+					onEngineChange={(kind) => activity.record('editor.engine_changed', kind)}
+				/>
+			</main>
+		</div>
+
+		<div
+			class={isWorkspace ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col'}
+			inert={isWorkspace}
+			aria-hidden={isWorkspace}
+		>
+			{@render children?.()}
+		</div>
+	</div>
+
+	<footer
+		data-vael-part="status"
+		class="hairline-t flex h-7 shrink-0 items-center gap-4 px-3 font-mono text-xs text-muted-foreground"
+	>
+		<span>Ln {workspace.caret.line}, Col {workspace.caret.column}</span>
+		<span aria-live="polite">
+			{workspace.dirtyPaths.has(workspace.activePath) ? 'Unsaved changes' : 'Saved'}
+		</span>
+		<SkinArt
+			skin={currentSkin}
+			variant="vignette"
+			part="skin-footer-art"
+			artEnabled={skinArtEnabled}
+			class="hidden h-7 w-20 shrink-0 min-[900px]:block"
+		/>
+		<span class="ml-auto hidden sm:block">
+			{workspace.dirtyPaths.size === 0
+				? 'All files saved'
+				: `${workspace.dirtyPaths.size} ${workspace.dirtyPaths.size === 1 ? 'file' : 'files'} unsaved`}
+		</span>
+	</footer>
+</div>

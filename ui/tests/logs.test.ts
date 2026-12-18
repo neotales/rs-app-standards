@@ -273,6 +273,41 @@ describe('LogsController', () => {
 		expect(logs.errorMessage).toContain('not enabled');
 		expect(fetchFn).toHaveBeenCalledTimes(1);
 	});
+
+	it('treats a non-JSON 404 (static host, no backend) as terminal, with no retry loop', async () => {
+		const fetchFn = vi.fn(
+			async () =>
+				({
+					ok: false,
+					status: 404,
+					headers: new Headers(),
+					body: null,
+					json: async () => {
+						throw new SyntaxError('Unexpected token < in JSON');
+					}
+				}) as unknown as Response
+		);
+		const logs = new LogsController({
+			fetchFn: fetchFn as unknown as typeof fetch,
+			sleepFn: async () => undefined
+		});
+		await logs.open();
+		expect(logs.status).toBe('error');
+		expect(logs.errorMessage).toContain('not found at this origin (status 404)');
+		expect(fetchFn, 'session mint is attempted once, never retried').toHaveBeenCalledTimes(1);
+	});
+
+	it('treats a JSON 404 envelope as terminal too', async () => {
+		const fetchFn = vi.fn(async () => errorJson(404, 'not_found', 'Not found.'));
+		const logs = new LogsController({
+			fetchFn: fetchFn as unknown as typeof fetch,
+			sleepFn: async () => undefined
+		});
+		await logs.open();
+		expect(logs.status).toBe('error');
+		expect(logs.errorMessage).toContain('not found at this origin (status 404)');
+		expect(fetchFn).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe('LogDock', () => {

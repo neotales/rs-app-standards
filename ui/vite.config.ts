@@ -4,7 +4,21 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 
+// Build-time backend capability (see src/lib/capability.ts): unset and
+// `server` build the server artifact; `static` builds the preview
+// artifact. Anything else is a typo — fail the build loudly instead of
+// shipping a silently mislabelled artifact.
+const backendMode = process.env.APP_STANDARDS_BACKEND_MODE;
+if (backendMode !== undefined && backendMode !== 'server' && backendMode !== 'static') {
+	throw new Error(
+		`APP_STANDARDS_BACKEND_MODE must be "server", "static", or unset (got "${backendMode}").`
+	);
+}
+
 export default defineConfig({
+	define: {
+		__APP_STANDARDS_BACKEND_MODE__: JSON.stringify(backendMode ?? 'server')
+	},
 	resolve: {
 		alias: [
 			// yaml-language-server's browser graph imports the Node

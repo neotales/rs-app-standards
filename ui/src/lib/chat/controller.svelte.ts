@@ -10,9 +10,18 @@ export interface ChatMessage {
 	errorText?: string;
 }
 
+/** Stable turn outcome codes reported to the optional finish hook. */
+export type ChatTurnOutcome = 'ok' | 'error' | 'cancelled';
+
 interface ChatControllerOptions {
 	fetchFn?: typeof fetch;
 	turnIdFn?: () => string;
+	/**
+	 * Optional hook called once per settled turn with the stable
+	 * outcome code only (never the prompt, reply, or turn id) so the
+	 * shell can record closed-vocabulary local activity.
+	 */
+	onTurnFinished?: (outcome: ChatTurnOutcome) => void;
 }
 
 /**
@@ -35,10 +44,12 @@ export class ChatController {
 	#generation = 0;
 	#fetchFn?: typeof fetch;
 	#turnIdFn: () => string;
+	#onTurnFinished?: (outcome: ChatTurnOutcome) => void;
 
 	constructor(options: ChatControllerOptions = {}) {
 		this.#fetchFn = options.fetchFn;
 		this.#turnIdFn = options.turnIdFn ?? newTurnId;
+		this.#onTurnFinished = options.onTurnFinished;
 	}
 
 	/** True once a conversation exists (any message sent). */
@@ -76,6 +87,7 @@ export class ChatController {
 		this.#abortController = controller;
 		const live = () => generation === this.#generation;
 
+		let outcome: ChatTurnOutcome = 'ok';
 		try {
 			await streamChatTurn({
 				text,
@@ -96,20 +108,25 @@ export class ChatController {
 		} catch (error) {
 			if (live()) {
 				if (isAbortError(error)) {
+					outcome = 'cancelled';
 					this.#update(assistantId, { status: 'cancelled' });
 				} else if (error instanceof ChatApiError && error.inStream) {
+					outcome = 'error';
 					this.#update(assistantId, { status: 'error', errorText: error.message });
 				} else if (error instanceof ChatApiError) {
+					outcome = 'error';
 					// Rejected before streaming: drop the placeholder reply and
 					// show the server's message as a pane-level banner.
 					this.messages = this.messages.filter((message) => message.id !== assistantId);
 					this.errorMessage = error.message;
 				} else {
+					outcome = 'error';
 					this.#update(assistantId, {
 						status: 'error',
 						errorText: 'Something went wrong. Please try again.'
 					});
 				}
+				this.#onTurnFinished?.(outcome);
 			}
 		} finally {
 			if (live()) {

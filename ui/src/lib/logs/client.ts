@@ -64,14 +64,25 @@ export type LogStreamEvent =
 export class LogsApiError extends Error {
 	readonly code: string;
 	readonly retryAfterMs?: number;
+	/** HTTP status behind the failure, when the server sent one. */
+	readonly status?: number;
 
-	constructor(code: string, message: string, retryAfterMs?: number) {
+	constructor(code: string, message: string, retryAfterMs?: number, status?: number) {
 		super(message);
 		this.name = 'LogsApiError';
 		this.code = code;
 		this.retryAfterMs = retryAfterMs;
+		this.status = status;
 	}
 }
+
+/**
+ * Message for a 404 from an observability route, JSON envelope or not:
+ * the backend is absent at this origin (static host, wrong artifact),
+ * which is terminal — retrying can never mint a session into existence.
+ */
+export const BACKEND_NOT_FOUND_MESSAGE =
+	'The local server was not found at this origin (status 404). Start `app-standards-server` and serve this build through it, or use the static preview build.';
 
 const CAPTURE_LEVELS = new Set<string>(['off', 'error', 'warn', 'info', 'debug', 'trace']);
 const RECORD_LEVELS = new Set<string>(['error', 'warn', 'info', 'debug', 'trace']);
@@ -294,7 +305,15 @@ async function observabilityError(response: Response): Promise<LogsApiError> {
 				const code = (error as { code?: unknown }).code;
 				const message = (error as { message?: unknown }).message;
 				if (typeof code === 'string' && typeof message === 'string') {
-					return new LogsApiError(code, message, retryAfterMs);
+					// A JSON 404 envelope still means "no backend here":
+					// keep the server's words but tag the status so the
+					// controller treats it as terminal, not retryable.
+					return new LogsApiError(
+						code,
+						response.status === 404 ? BACKEND_NOT_FOUND_MESSAGE : message,
+						retryAfterMs,
+						response.status
+					);
 				}
 			}
 		}
@@ -303,9 +322,26 @@ async function observabilityError(response: Response): Promise<LogsApiError> {
 	}
 	return new LogsApiError(
 		'http_error',
-		`The local server responded with status ${response.status}.`,
-		retryAfterMs
+		response.status === 404
+			? BACKEND_NOT_FOUND_MESSAGE
+			: `The local server responded with status ${response.status}.`,
+		retryAfterMs,
+		response.status
 	);
+}
+
+/**
+ * True when a response is the SPA shell (HTML) rather than the JSON/SSE
+ * the observability routes speak — the signature of a server-mode
+ * artifact copied onto a static host. Treated like a missing backend.
+ */
+function isHtmlShell(response: Response): boolean {
+	const contentType = response.headers.get('content-type') ?? '';
+	return contentType.toLowerCase().includes('text/html');
+}
+
+function htmlShellError(): LogsApiError {
+	return new LogsApiError('http_error', BACKEND_NOT_FOUND_MESSAGE, undefined, 404);
 }
 
 function isAbortError(error: unknown): boolean {
@@ -334,6 +370,7 @@ export async function mintLogSession(fetchFn: typeof fetch = fetch): Promise<voi
 		);
 	}
 	if (!response.ok) throw await observabilityError(response);
+	if (isHtmlShell(response)) throw htmlShellError();
 }
 
 /** Fetches the observability status (capture level, ring, boot id). */
@@ -354,6 +391,7 @@ export async function fetchLogStatus(
 		);
 	}
 	if (!response.ok) throw await observabilityError(response);
+	if (isHtmlShell(response)) throw htmlShellError();
 	const body = (await response.json()) as Record<string, unknown>;
 	const captureLevel = body.capture_level;
 	return {
@@ -386,6 +424,7 @@ export async function setLogCaptureLevel(
 		);
 	}
 	if (!response.ok) throw await observabilityError(response);
+	if (isHtmlShell(response)) throw htmlShellError();
 	const body = (await response.json()) as Record<string, unknown>;
 	const applied = body.capture_level;
 	return typeof applied === 'string' && CAPTURE_LEVELS.has(applied)
@@ -423,6 +462,7 @@ export async function streamLogEvents(options: StreamLogOptions): Promise<void> 
 		);
 	}
 	if (!response.ok) throw await observabilityError(response);
+	if (isHtmlShell(response)) throw htmlShellError();
 	if (response.body === null) {
 		throw new LogsApiError('malformed_stream', 'The log stream ended unexpectedly.');
 	}

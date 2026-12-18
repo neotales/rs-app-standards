@@ -36,6 +36,12 @@
 		onCaret: (offset: number) => void;
 		onSave: () => void;
 		onReset: () => void;
+		/**
+		 * Optional: called with the engine kind after a user-initiated
+		 * engine switch actually mounts (including a load-failure
+		 * fallback). Not called for the initial mount.
+		 */
+		onEngineChange?: (kind: EditorEngineId) => void;
 	}
 
 	let {
@@ -49,7 +55,8 @@
 		onContent,
 		onCaret,
 		onSave,
-		onReset
+		onReset,
+		onEngineChange
 	}: Props = $props();
 
 	const ENGINE_LABELS: Record<EditorEngineId, string> = {
@@ -75,6 +82,8 @@
 	let pendingJump: { offset: number; end: number } | null = null;
 	let opChain: Promise<void> = Promise.resolve();
 	let prevSync: { path: string; content: string; token: number } | null = null;
+	/** True once the initial mount settled; only later switches report. */
+	let initialMountDone = false;
 
 	const lineNumbers = $derived(content.split('\n'));
 
@@ -277,6 +286,7 @@
 		for (const attempt of chain) {
 			try {
 				await activate(attempt, caret);
+				if (initialMountDone) onEngineChange?.(engineKind);
 				return;
 			} catch (error) {
 				// Load/mount failures degrade to the next engine; the
@@ -289,6 +299,7 @@
 		}
 		engineKind = 'textarea';
 		active = textareaHandle;
+		if (initialMountDone) onEngineChange?.('textarea');
 	}
 
 	function handleEngineChange(value: EditorEngineId | undefined): void {
@@ -361,6 +372,7 @@
 		const caret = lastCaret;
 		void enqueue(async () => {
 			await activateWithFallback(effective, caret);
+			initialMountDone = true;
 		});
 	});
 
@@ -383,9 +395,14 @@
 		reportCaret(target.selectionStart ?? 0);
 	}
 
-	/** Tab inserts two spaces instead of moving focus out of the editor. */
+	/**
+	 * Tab inserts two spaces instead of moving focus out of the editor.
+	 * Shift+Tab is reverse traversal: it must never rewrite the buffer
+	 * (the old handler replaced the selection with two spaces), so it
+	 * falls through to the native focus move untouched.
+	 */
 	async function handleTextareaKeydown(event: KeyboardEvent): Promise<void> {
-		if (event.key !== 'Tab') return;
+		if (event.key !== 'Tab' || event.shiftKey) return;
 		const target = event.currentTarget as HTMLTextAreaElement;
 		event.preventDefault();
 		const start = target.selectionStart ?? 0;
@@ -432,6 +449,9 @@
 				Unsaved
 			</span>
 		{/if}
+		<span id="editor-escape-hint" class="hidden shrink-0 text-xs text-muted-foreground lg:inline">
+			Esc to editor controls
+		</span>
 		<div class="ml-auto flex shrink-0 items-center gap-2">
 			<span class="flex items-center gap-1.5">
 				<label
@@ -493,7 +513,8 @@
 		bind:this={surfaceElement}
 		data-vael-part="editor-surface"
 		data-editor-palette={editorPalette?.id ?? 'follow'}
-		class="flex min-h-0 flex-1 bg-[var(--vael-bg-surface)] focus-within:ring-2 focus-within:ring-[var(--vael-focus-ring)] focus-within:ring-inset"
+		aria-describedby="editor-escape-hint"
+		class="flex min-h-0 flex-1 bg-[var(--vael-bg-surface)] focus-within:shadow-[inset_0_0_0_2px_var(--vael-focus-ring)] focus-within:ring-2 focus-within:ring-[var(--vael-focus-ring)] focus-within:ring-inset"
 		style="{paletteStyle}background-color: var(--vael-editor-background, var(--vael-bg-surface)); color: var(--vael-editor-foreground, var(--vael-text-primary))"
 	>
 		{#if engineKind === 'textarea'}
@@ -517,11 +538,12 @@
 				bind:this={textareaElement}
 				value={content}
 				aria-label="Editing {path}"
+				aria-describedby="editor-escape-hint"
 				aria-multiline="true"
 				spellcheck={false}
 				autocomplete="off"
 				autocapitalize="off"
-				class="min-w-0 flex-1 resize-none overflow-auto bg-transparent px-4 py-3 font-mono text-[13px] leading-6 whitespace-pre text-foreground outline-none"
+				class="min-w-0 flex-1 resize-none overflow-auto bg-transparent px-4 py-3 font-mono text-[13px] leading-6 whitespace-pre text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--vael-focus-ring)]"
 				style="caret-color: var(--vael-editor-caret, var(--vael-accent-text)); color: var(--vael-editor-foreground, var(--vael-text-primary))"
 				oninput={handleInput}
 				onclick={handleCaret}

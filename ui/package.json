@@ -8,8 +8,9 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
-		"dev": "vite dev",
+		"dev": "APP_STANDARDS_BACKEND_MODE=static vite dev",
 		"build": "vite build",
+		"build:static": "APP_STANDARDS_BACKEND_MODE=static vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",

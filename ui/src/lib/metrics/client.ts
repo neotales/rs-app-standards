@@ -284,7 +284,9 @@ async function metricsError(response: Response): Promise<MetricsApiError> {
 	}
 	return new MetricsApiError(
 		'http_error',
-		`The local server responded with status ${response.status}.`
+		response.status === 404
+			? 'The local server was not found at this origin (status 404). Start `app-standards-server` and serve this build through it, or use the static preview build.'
+			: `The local server responded with status ${response.status}.`
 	);
 }
 

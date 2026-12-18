@@ -3,6 +3,15 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+	// Same build-time capability define as vite.config.ts (default
+	// server), so component tests exercise the server-mode components;
+	// static-mode tests inject the mode explicitly instead of relying
+	// on the process environment.
+	define: {
+		__APP_STANDARDS_BACKEND_MODE__: JSON.stringify(
+			process.env.APP_STANDARDS_BACKEND_MODE === 'static' ? 'static' : 'server'
+		)
+	},
 	plugins: [svelte()],
 	resolve: {
 		// Component tests mount in jsdom, so resolve the browser build of svelte.

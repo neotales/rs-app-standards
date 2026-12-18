@@ -13,12 +13,16 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import { ArrowDownToLine, Check, Copy, Eraser, Pause, Play, X } from '@lucide/svelte';
+	import { cn } from '#lib/utils.js';
+
 	interface Props {
 		controller: LogsController;
 		onClose: () => void;
+		/** Extra classes for the dock section (route page stretches it full-height). */
+		class?: string;
 	}
 
-	let { controller, onClose }: Props = $props();
+	let { controller, onClose, class: className }: Props = $props();
 
 	const CAPTURE_OPTIONS: { value: CaptureLevel; label: string }[] = [
 		{ value: 'off', label: 'Off' },
@@ -54,7 +58,10 @@
 	let applying = $state(false);
 	let scrollerElement = $state<HTMLDivElement | null>(null);
 
-	const disabled = $derived(controller.status === 'disabled');
+	// Both the plain disabled state and a terminal error (e.g. no backend
+	// at this origin) leave nothing to control: stream controls disable
+	// instead of offering Pause/Follow against a dead connection.
+	const disabled = $derived(controller.status === 'disabled' || controller.status === 'error');
 	const paused = $derived(controller.status === 'paused' || controller.status === 'idle');
 
 	function entryMatches(entry: LogViewEntry): boolean {
@@ -166,12 +173,17 @@
 	id="log-dock"
 	data-vael-part="logs"
 	aria-label="Server logs"
-	class="hairline-t flex h-64 max-h-[52dvh] shrink-0 flex-col bg-[var(--vael-bg-sunken)]"
+	class={cn(
+		'hairline-t flex shrink-0 flex-col bg-[var(--vael-bg-sunken)]',
+		className ?? 'h-64 max-h-[52dvh]'
+	)}
 >
 	<div class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-2">
 		<h2 class="text-sm font-semibold">Logs</h2>
 		<p class="text-xs text-muted-foreground" aria-live="polite">
-			{#if disabled}
+			{#if controller.status === 'error'}
+				Unavailable
+			{:else if disabled}
 				Unavailable
 			{:else if controller.status === 'live'}
 				Capture: {controller.captureLevel}
@@ -337,7 +349,15 @@
 		class="min-h-0 flex-1 overflow-y-auto px-3 py-2"
 		onscroll={handleScroll}
 	>
-		{#if disabled}
+		{#if controller.status === 'error'}
+			<div class="space-y-1 py-2 text-sm text-muted-foreground">
+				<p>{controller.errorMessage ?? 'The local server is not reachable.'}</p>
+				<p>
+					Nothing is retrying in the background. Serve this build through the local server, or use
+					the static preview build’s local activity.
+				</p>
+			</div>
+		{:else if disabled}
 			<div class="space-y-1 py-2 text-sm text-muted-foreground">
 				<p>Log streaming is not enabled on this server.</p>
 				<p>Restart it with APP_STANDARDS_OBS_ENABLED=1 to enable the log tail.</p>

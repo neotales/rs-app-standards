@@ -1,7 +1,17 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { axe } from 'vitest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import Page from '../src/routes/+page.svelte';
+import AppShell from '#lib/components/app/AppShell.svelte';
+import AppearanceRoute from '#lib/components/appearance/AppearanceRoute.svelte';
+
+/**
+ * The former single-page workspace now lives in the persistent shell
+ * layout; the `/` route page itself only carries the title while the
+ * shell keeps the editor mounted. These tests render the shell at `/`.
+ */
+function renderShell(props: { pathname?: string; mode?: 'server' | 'static' } = {}) {
+	return render(AppShell, { props: { pathname: '/', ...props } });
+}
 
 const SAVED_KEY = 'app-standards:sample-workspace:saved-files:v1';
 
@@ -24,24 +34,20 @@ describe('sample workspace page', () => {
 	});
 
 	it('opens the bundled README in the editor', () => {
-		render(Page);
+		renderShell();
 		expect(editor().getAttribute('aria-label')).toBe('Editing README.md');
 		expect(editor().value).toContain('# fieldnotes');
-		expect(
-			screen.getByText(
-				'Editor saves stay in this browser. Chat goes to the local server — files are not shared.'
-			)
-		).toBeTruthy();
+		expect(screen.getByText('Local server mode · chat and logs stay on this machine')).toBeTruthy();
 	});
 
 	it('has no axe violations', async () => {
-		const { container } = render(Page);
+		const { container } = renderShell();
 		const results = await axe(container);
 		expect(results.violations).toEqual([]);
 	});
 
 	it('switches files and keeps per-file drafts', async () => {
-		render(Page);
+		renderShell();
 		await fireEvent.click(screen.getByRole('button', { name: 'src/lib/search.ts' }));
 		expect(editor().getAttribute('aria-label')).toBe('Editing src/lib/search.ts');
 
@@ -54,7 +60,7 @@ describe('sample workspace page', () => {
 	});
 
 	it('saves edits to browser storage and clears the dirty state', async () => {
-		render(Page);
+		renderShell();
 		await fireEvent.input(editor(), { target: { value: 'saved text\n' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -64,7 +70,7 @@ describe('sample workspace page', () => {
 	});
 
 	it('saves with Ctrl+S', async () => {
-		render(Page);
+		renderShell();
 		await fireEvent.input(editor(), { target: { value: 'shortcut save\n' } });
 		await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
 
@@ -76,7 +82,7 @@ describe('sample workspace page', () => {
 		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
 			throw new Error('quota exceeded');
 		});
-		render(Page);
+		renderShell();
 		await fireEvent.input(editor(), { target: { value: 'unsavable\n' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -85,7 +91,7 @@ describe('sample workspace page', () => {
 	});
 
 	it('searches literally and jumps to the match', async () => {
-		render(Page);
+		renderShell();
 		await fireEvent.click(screen.getByRole('tab', { name: 'Search' }));
 		await fireEvent.input(screen.getByLabelText('Search workspace files'), {
 			target: { value: 'literal' }
@@ -101,7 +107,7 @@ describe('sample workspace page', () => {
 	});
 
 	it('marks shell regions with stable data-vael-part hooks', async () => {
-		const { container } = render(Page);
+		const { container } = renderShell();
 		const part = (name: string) => container.querySelector(`[data-vael-part="${name}"]`);
 		expect(part('shell')).toBeTruthy();
 		expect(part('app-header')).toBeTruthy();
@@ -114,13 +120,18 @@ describe('sample workspace page', () => {
 	});
 
 	it('searches the appearance picker, applies a theme, and keeps the draft', async () => {
-		render(Page);
+		renderShell();
 		await fireEvent.input(editor(), { target: { value: 'draft kept across themes\n' } });
 
+		// The picker no longer sits in the slim header; it lives in
+		// Personal settings (and on the Appearance view, tested in
+		// views.test.ts). Same component, same apply/store behaviour.
+		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Personal settings/ }));
 		await fireEvent.click(screen.getByRole('button', { name: /Appearance:/ }));
 		const dialog = document.querySelector('[data-vael-part="appearance-dialog"]');
 		expect(dialog).toBeTruthy();
-		expect(screen.getByRole('heading', { name: 'Appearance' })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: 'Appearance', level: 2 })).toBeTruthy();
 
 		await fireEvent.input(screen.getByLabelText('Search themes'), {
 			target: { value: 'cobalt' }
@@ -138,22 +149,106 @@ describe('sample workspace page', () => {
 	});
 
 	it('appearance picker has no axe violations when open', async () => {
-		render(Page);
+		render(AppearanceRoute);
 		await fireEvent.click(screen.getByRole('button', { name: /Appearance:/ }));
 		expect(await screen.findByLabelText('Search themes')).toBeTruthy();
-		const results = await axe(document.body);
+		const dialog = document.querySelector('[data-vael-part="appearance-dialog"]');
+		const results = await axe(dialog as HTMLElement);
 		expect(results.violations).toEqual([]);
 	});
 
 	it('shows the labelled editor picker with the active engine', () => {
-		render(Page);
+		renderShell();
 		const picker = screen.getByRole('combobox', { name: /Editor engine:/ });
 		expect(picker.textContent).toContain('Plain text');
 		expect(screen.getByText('Editor', { selector: 'label' })).toBeTruthy();
 	});
 
+	it('Shift+Tab in plain text does not replace the selection', async () => {
+		renderShell();
+		const area = editor();
+		await fireEvent.input(area, { target: { value: 'alpha beta\n' } });
+		area.focus();
+		area.setSelectionRange(0, 5);
+
+		// Reverse traversal must fall through to the native focus move:
+		// not prevented, buffer untouched, selection untouched.
+		const event = new KeyboardEvent('keydown', {
+			key: 'Tab',
+			shiftKey: true,
+			bubbles: true,
+			cancelable: true
+		});
+		area.dispatchEvent(event);
+		expect(event.defaultPrevented).toBe(false);
+		expect(area.value).toBe('alpha beta\n');
+		expect(area.selectionStart).toBe(0);
+		expect(area.selectionEnd).toBe(5);
+	});
+
+	it('plain-text Tab indents, and Escape exits to the editor controls untouched', async () => {
+		renderShell();
+		const area = editor();
+		await fireEvent.input(area, { target: { value: 'alpha beta\n' } });
+		area.focus();
+		area.setSelectionRange(6, 6);
+
+		await fireEvent.keyDown(area, { key: 'Tab' });
+		expect(area.value).toBe('alpha   beta\n');
+		expect(area.selectionStart).toBe(8);
+
+		// Visible hint + programmatic description of the escape hatch,
+		// and a focus ring that survives the textarea's removed outline.
+		expect(screen.getByText('Esc to editor controls')).toBeTruthy();
+		expect(area.getAttribute('aria-describedby')).toBe('editor-escape-hint');
+		expect(area.className).toContain('focus-visible:outline-[var(--vael-focus-ring)]');
+
+		area.focus();
+		await fireEvent.keyDown(area, { key: 'Escape' });
+		expect(document.activeElement).toBe(screen.getByRole('combobox', { name: /Editor engine:/ }));
+		expect(area.value).toBe('alpha   beta\n');
+	});
+
+	it('marks the selected tab and current file, with undimmed inactive labels', () => {
+		renderShell();
+		const filesTab = screen.getByRole('tab', { name: 'Files' });
+		const searchTab = screen.getByRole('tab', { name: 'Search' });
+		expect(filesTab.getAttribute('aria-selected')).toBe('true');
+		expect(searchTab.getAttribute('aria-selected')).toBe('false');
+		for (const tab of [filesTab, searchTab]) {
+			// Inactive labels are the secondary text token at full opacity
+			// (≥4.5:1 on every Astra surface), never a /60 foreground blend;
+			// selection is keyed on the rendered aria-selected attribute.
+			expect(tab.className).toContain('text-[var(--vael-text-secondary)]');
+			expect(tab.className).not.toContain('text-foreground/60');
+			expect(tab.className).toContain('aria-selected:text-[var(--vael-text-primary)]');
+			expect(tab.className).toContain('aria-selected:font-semibold');
+			expect(tab.className).toContain(
+				'aria-selected:shadow-[inset_0_-2px_0_var(--vael-accent-text)]'
+			);
+			expect(tab.className).not.toContain('data-active:');
+		}
+
+		const current = screen.getByRole('button', { name: 'README.md' });
+		expect(current.getAttribute('aria-current')).toBe('true');
+		const marker = current.querySelector('[data-vael-current-marker="true"]');
+		expect(marker?.className).toContain('bg-[var(--vael-accent-text)]');
+		expect(marker?.className).toContain('w-[3px]');
+
+		const inactive = screen.getByRole('button', { name: 'src/lib/search.ts' });
+		expect(inactive.getAttribute('aria-current')).toBeNull();
+		// Space for the marker is reserved on every row, and hover uses
+		// the surface tone so it cannot imitate the accent selection.
+		const reserved = [...inactive.querySelectorAll('span')].find((span) =>
+			span.className.includes('w-[3px]')
+		);
+		expect(reserved?.className).toContain('bg-transparent');
+		expect(current.className).toContain('hover:bg-[var(--vael-bg-surface)]');
+		expect(current.className).not.toContain('hover:bg-accent');
+	});
+
 	it('shows a 44px top-right account trigger with a 32px local avatar', () => {
-		render(Page);
+		renderShell();
 		const trigger = screen.getByRole('button', { name: /Account menu for Local user/ });
 		expect(trigger.getAttribute('data-vael-part')).toBe('account-trigger');
 		const avatar = trigger.querySelector('[data-vael-avatar]');
@@ -176,7 +271,7 @@ describe('sample workspace page', () => {
 				motion: 'system'
 			})
 		);
-		render(Page);
+		renderShell();
 		await fireEvent.input(editor(), { target: { value: 'draft kept across profile\n' } });
 
 		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
@@ -209,7 +304,7 @@ describe('sample workspace page', () => {
 	});
 
 	it('opens personal settings and applies density without touching drafts', async () => {
-		render(Page);
+		renderShell();
 		await fireEvent.input(editor(), { target: { value: 'draft kept across settings\n' } });
 
 		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
@@ -229,14 +324,14 @@ describe('sample workspace page', () => {
 	});
 
 	it('defaults to the professional skin with no skin art', () => {
-		const { container } = render(Page);
+		const { container } = renderShell();
 		const shell = container.querySelector('[data-vael-part="shell"]');
 		expect(shell?.getAttribute('data-vael-skin')).toBe('professional');
 		expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
 	});
 
 	it('chooses a skin independently of theme, loads only its art, and keeps drafts', async () => {
-		const { container, unmount } = render(Page);
+		const { container, unmount } = renderShell();
 		await fireEvent.input(editor(), { target: { value: 'draft kept across skins\n' } });
 
 		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
@@ -264,7 +359,7 @@ describe('sample workspace page', () => {
 		expect(stored.skinMotionAllowed).toBe(true);
 
 		unmount();
-		const again = render(Page);
+		const again = renderShell();
 		expect(
 			again.container.querySelector('[data-vael-part="shell"]')?.getAttribute('data-vael-skin')
 		).toBe('winter-yuletide');
@@ -288,7 +383,7 @@ describe('sample workspace page', () => {
 				skinMotionAllowed: true
 			})
 		);
-		const { container } = render(Page);
+		const { container } = renderShell();
 		expect(
 			container.querySelector('[data-vael-part="shell"]')?.getAttribute('data-vael-skin')
 		).toBe('professional');
@@ -297,7 +392,7 @@ describe('sample workspace page', () => {
 	});
 
 	it('labels the application defaults preview as local-only with no permissions', async () => {
-		render(Page);
+		renderShell();
 		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
 		await fireEvent.click(await screen.findByRole('menuitem', { name: /Preview local defaults/ }));
 		expect(document.querySelector('[data-vael-part="application-defaults-dialog"]')).toBeTruthy();
@@ -306,7 +401,7 @@ describe('sample workspace page', () => {
 	});
 
 	it('profile dialog has no axe violations when open', async () => {
-		render(Page);
+		renderShell();
 		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
 		await fireEvent.click(await screen.findByRole('menuitem', { name: /Profile/ }));
 		expect(await screen.findByLabelText('Display name')).toBeTruthy();
@@ -316,75 +411,57 @@ describe('sample workspace page', () => {
 		expect(results.violations).toEqual([]);
 	});
 
-	it('opens the log dock, explains a disabled server, keeps drafts, and returns focus', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => ({
-				ok: false,
-				status: 503,
-				headers: new Headers(),
-				body: null,
-				json: async () => ({
-					error: {
-						code: 'obs_disabled',
-						message: 'Log streaming is not enabled on this server.'
-					}
-				})
-			}))
-		);
-		render(Page);
-		await fireEvent.input(editor(), { target: { value: 'draft kept across logs\n' } });
-
-		const toggle = screen.getByRole('button', { name: 'Logs' });
-		expect(toggle.getAttribute('aria-expanded')).toBe('false');
-		await fireEvent.click(toggle);
-
-		expect(await screen.findByText('Log streaming is not enabled on this server.')).toBeTruthy();
-		expect(screen.getByLabelText('Filter shown logs')).toBeTruthy();
-		expect((screen.getByLabelText('Filter shown logs') as HTMLInputElement).disabled).toBe(true);
-		expect(editor().value).toBe('draft kept across logs\n');
-
-		await fireEvent.click(screen.getByRole('button', { name: 'Close logs' }));
-		expect(screen.queryByText('Log streaming is not enabled on this server.')).toBeNull();
-		expect(document.activeElement).toBe(toggle);
-		expect(editor().value).toBe('draft kept across logs\n');
+	// The former Logs/Diagnostics toggle tests moved with the views:
+	// server-mode disabled/terminal behaviour is asserted against the
+	// route pages in views.test.ts, and static-mode behaviour there too.
+	// What stays here is the shell contract those toggles used to prove:
+	// real nav links, and drafts/caret surviving view changes.
+	it('shows slim nav links for every view with the active route marked', () => {
+		const { container } = renderShell();
+		const links = [...container.querySelectorAll('nav[aria-label="Primary"] a')];
+		expect(links.map((link) => link.getAttribute('href'))).toEqual([
+			'/',
+			'/logs',
+			'/diagnostics',
+			'/chat',
+			'/appearance'
+		]);
+		expect(links.map((link) => link.textContent?.trim())).toEqual([
+			'Workspace',
+			'Logs',
+			'Diagnostics',
+			'Chat',
+			'Appearance'
+		]);
+		expect(links[0].getAttribute('aria-current')).toBe('page');
+		expect(links[1].getAttribute('aria-current')).toBeNull();
+		for (const link of links) {
+			expect(link.getAttribute('aria-expanded'), 'links are not toggles').toBeNull();
+		}
 	});
 
-	it('opens the diagnostics view, explains a disabled server, keeps drafts, and returns focus', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => ({
-				ok: false,
-				status: 503,
-				headers: new Headers(),
-				body: null,
-				json: async () => ({
-					error: {
-						code: 'obs_disabled',
-						message: 'Log streaming is not enabled on this server.'
-					}
-				})
-			}))
+	it('keeps the editor mounted with draft and caret when navigating away and back', async () => {
+		const { container, rerender } = renderShell();
+		await fireEvent.input(editor(), { target: { value: 'draft kept across views\n' } });
+		editor().setSelectionRange(5, 5);
+
+		await rerender({ pathname: '/logs' });
+		// The workspace region is hidden and inert, not unmounted: the
+		// same textarea node (draft + caret offset) is still in the DOM.
+		const hiddenEditor = container.querySelector<HTMLTextAreaElement>(
+			'textarea[aria-label^="Editing "]'
 		);
-		render(Page);
-		await fireEvent.input(editor(), { target: { value: 'draft kept across metrics\n' } });
+		expect(hiddenEditor?.value).toBe('draft kept across views\n');
+		expect(hiddenEditor?.selectionStart).toBe(5);
+		expect(hiddenEditor?.closest('[aria-hidden="true"]')).toBeTruthy();
 
-		const toggle = screen.getByRole('button', { name: 'Diagnostics' });
-		expect(toggle.getAttribute('aria-expanded')).toBe('false');
-		await fireEvent.click(toggle);
-
-		expect(await screen.findByText('Log streaming is not enabled on this server.')).toBeTruthy();
-		expect(screen.getByLabelText('Range')).toBeTruthy();
-		expect(screen.queryByLabelText(/Editing /)).toBeNull();
-
-		await fireEvent.click(screen.getByRole('button', { name: /Back/ }));
-		expect(screen.queryByLabelText('Range')).toBeNull();
-		expect(document.activeElement).toBe(toggle);
-		expect(editor().value).toBe('draft kept across metrics\n');
+		await rerender({ pathname: '/' });
+		expect(editor().value).toBe('draft kept across views\n');
+		expect(editor().selectionStart).toBe(5);
 	});
 
 	it('chooses an editor palette in personal settings and keeps drafts, theme, and skin', async () => {
-		const { container, unmount } = render(Page);
+		const { container, unmount } = renderShell();
 		await fireEvent.input(editor(), { target: { value: 'draft kept across editor palettes\n' } });
 
 		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
@@ -426,7 +503,7 @@ describe('sample workspace page', () => {
 		expect(document.documentElement.getAttribute('data-vael-skin')).toBe('professional');
 
 		unmount();
-		const again = render(Page);
+		const again = renderShell();
 		await vi.waitFor(() => {
 			expect(
 				again.container.querySelector('[data-editor-palette="dracula"]'),
@@ -441,7 +518,7 @@ describe('sample workspace page', () => {
 			'high-contrast-dark'
 		);
 		localStorage.setItem('app-standards:sample-workspace:editor-palette:v1', 'dracula');
-		const { container } = render(Page);
+		const { container } = renderShell();
 		await vi.waitFor(() => {
 			expect(
 				container.querySelector('[data-editor-palette="follow"]'),
@@ -464,7 +541,7 @@ describe('sample workspace page', () => {
 	});
 
 	it('editor palette picker has no axe violations when open', async () => {
-		render(Page);
+		renderShell();
 		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
 		await fireEvent.click(await screen.findByRole('menuitem', { name: /Personal settings/ }));
 		await fireEvent.click(screen.getByRole('button', { name: /Editor palette:/ }));
@@ -476,7 +553,7 @@ describe('sample workspace page', () => {
 	});
 
 	it('asks before discarding unsaved edits on reset', async () => {
-		render(Page);
+		renderShell();
 		await fireEvent.input(editor(), { target: { value: 'discard me\n' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
 

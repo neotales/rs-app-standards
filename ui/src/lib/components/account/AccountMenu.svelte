@@ -47,7 +47,9 @@
 				variant="ghost"
 				class="size-11 min-h-11 min-w-11 shrink-0 rounded-full p-0"
 				data-vael-part="account-trigger"
-				aria-label="Account menu for {controller.settings.displayName}"
+				aria-label="Account menu for {controller.settings
+					.displayName} — local profile in this browser only, no sign-in"
+				title="Local profile — this browser only (no sign-in)"
 				{...props}
 			>
 				<LocalAvatar

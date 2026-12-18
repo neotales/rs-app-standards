@@ -175,6 +175,14 @@ export class LogsController {
 						continue;
 					}
 					if (error instanceof LogsApiError) {
+						if (error.status === 404) {
+							// No backend at this origin (JSON envelope or not):
+							// terminal. Retrying a missing server forever is
+							// the exact "no logging" loop this guards against.
+							this.status = 'error';
+							this.errorMessage = error.message;
+							return;
+						}
 						this.errorMessage = error.message;
 						const wait = error.retryAfterMs ?? backoffDelay(attempt);
 						attempt += 1;

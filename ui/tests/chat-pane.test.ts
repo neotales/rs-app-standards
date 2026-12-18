@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import Page from '../src/routes/+page.svelte';
+import ChatRoute from '#lib/components/chat/ChatRoute.svelte';
+import { ChatController } from '#lib/chat/controller.svelte.js';
 
 const CONVERSATION = 'chat_0123456789abcdef0123456789abcdef';
 
@@ -24,10 +25,15 @@ function event(kind: string, seq: number, extra: object = {}): string {
 }
 
 async function openChat(): Promise<HTMLTextAreaElement> {
-	await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
 	const composer = screen.getByLabelText('Chat message') as HTMLTextAreaElement;
 	await vi.waitFor(() => expect(document.activeElement).toBe(composer));
 	return composer;
+}
+
+function renderChat(onClose: () => void = () => undefined): ChatController {
+	const chat = new ChatController();
+	render(ChatRoute, { props: { chat, mode: 'server', onClose } });
+	return chat;
 }
 
 afterEach(() => {
@@ -39,7 +45,7 @@ afterEach(() => {
 
 describe('chat pane', () => {
 	it('opens, focuses the composer, and shows the empty state', async () => {
-		render(Page);
+		renderChat();
 		const composer = await openChat();
 		expect(composer).toBeTruthy();
 		expect(screen.getByText('No messages yet.')).toBeTruthy();
@@ -56,7 +62,7 @@ describe('chat pane', () => {
 			]);
 		});
 		vi.stubGlobal('fetch', fetchFn);
-		render(Page);
+		renderChat();
 		const composer = await openChat();
 
 		await fireEvent.input(composer, { target: { value: 'show code' } });
@@ -80,28 +86,22 @@ describe('chat pane', () => {
 	it('Shift+Enter inserts a newline instead of sending', async () => {
 		const fetchFn = vi.fn(async () => sse([event('done', 1)]));
 		vi.stubGlobal('fetch', fetchFn);
-		render(Page);
+		renderChat();
 		const composer = await openChat();
 		await fireEvent.input(composer, { target: { value: 'line one' } });
 		await fireEvent.keyDown(composer, { key: 'Enter', shiftKey: true });
 		expect(fetchFn).not.toHaveBeenCalled();
 	});
 
-	it('close returns focus to the Chat toggle and keeps the editor draft', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => sse([event('done', 1)]))
-		);
-		render(Page);
-		const editor = screen.getByLabelText('Editing README.md') as HTMLTextAreaElement;
-		await fireEvent.input(editor, { target: { value: 'keep this draft\n' } });
-
+	it('close navigates back to the workspace instead of toggling a pane', async () => {
+		// Editor-draft preservation across chat navigation is a shell
+		// behaviour now; it is asserted in page.test.ts (the shell keeps
+		// the editor mounted while the chat route is shown).
+		const onClose = vi.fn();
+		renderChat(onClose);
 		await openChat();
 		await fireEvent.click(screen.getByRole('button', { name: 'Close chat' }));
-		await vi.waitFor(() =>
-			expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Chat' }))
-		);
-		expect(editor.value).toBe('keep this draft\n');
+		expect(onClose).toHaveBeenCalledTimes(1);
 	});
 
 	it('shows Stop while busy and marks the reply stopped', async () => {
@@ -113,7 +113,7 @@ describe('chat pane', () => {
 			});
 		});
 		vi.stubGlobal('fetch', fetchFn);
-		render(Page);
+		renderChat();
 		const composer = await openChat();
 		await fireEvent.input(composer, { target: { value: 'slow' } });
 		await fireEvent.keyDown(composer, { key: 'Enter' });

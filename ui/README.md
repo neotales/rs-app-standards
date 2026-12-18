@@ -1,24 +1,64 @@
 # app-standards web UI
 
 First web slice of the reference app: a searchable sample workspace with
-editable files, live theme switching, and a chat pane wired to the local
-`app-standards-server` backend, built with SvelteKit. Editor saves and the
-theme preference stay in the browser's local storage. Chat sends only the
-typed text to the loopback server on the same origin; workspace files are
-never shared automatically. Run the backend (see
-`../app-standards-server/README.md`) and open the UI through it for chat;
-under `pnpm dev` alone the chat pane reports the server as unreachable.
+editable files and live theme switching, built with SvelteKit as separate
+reloadable views — Workspace (`/`), Logs (`/logs`), Diagnostics
+(`/diagnostics`), Chat (`/chat`), and Appearance (`/appearance`) — linked
+from one slim header (a navigation sheet on narrow screens). Editor saves
+and the theme preference stay in the browser's local storage. There is no
+sign-in: the top-right menu is a browser-local profile only.
+
+Which artifact you built decides whether a backend exists at all (the
+header shows a mode indicator for the build you are running):
+
+- **Server build** (`pnpm build`, the default): chat, server logs, and
+  diagnostics use the same-origin `app-standards-server` APIs. Run the
+  backend (see `../app-standards-server/README.md`) and open the UI
+  through it. Chat sends only the typed text to the loopback server on
+  the same origin; workspace files are never shared automatically.
+- **Static build** (`pnpm build:static`, and `pnpm dev`): a preview for
+  static hosts with no backend. It makes no `/api/*` requests at all:
+  Logs shows a bounded browser-local activity log recorded from real
+  actions, Diagnostics derives counts from that log, and Chat is an
+  informational panel with no composer. Rebuild to switch artifacts;
+  both write to `build/`.
 
 ## Run
 
 ```sh
 pnpm install
-pnpm dev        # http://localhost:4187
-pnpm build      # static build in build/
-pnpm check      # svelte-check
-pnpm lint       # prettier + eslint + zero-cyan gate
-pnpm test       # vitest (unit, component, axe, zero-cyan)
+pnpm dev          # static-mode dev server at http://localhost:4187 (browser-local views)
+pnpm build        # server-mode build in build/ (for app-standards-server)
+pnpm build:static # static-mode build in build/ (preview/static host; no backend requests)
+pnpm check        # svelte-check
+pnpm lint         # prettier + eslint + zero-cyan gate
+pnpm test         # vitest (unit, component, axe, zero-cyan)
 ```
+
+`APP_STANDARDS_BACKEND_MODE` is validated at build time (`server`,
+`static`, or unset = server); an unknown value fails the build. The mode
+is never probed at runtime — a static artifact simply never calls
+`/api/*`. Serving the wrong artifact is visible from the header mode
+label, and a server-mode build on a host with no backend ends terminally
+on the first 404 instead of retrying.
+
+Static hosting needs an SPA fallback so direct loads and reloads of
+`/logs`, `/diagnostics`, `/chat`, and `/appearance` reach the app (the
+build also prerenders each route to a `.html` file). Missing asset files
+and `/api/*` must stay plain 404s, never the HTML shell. The nginx
+equivalent of the tested rules is:
+
+```nginx
+location /api/ { default_type text/plain; return 404 "Not found.\n"; }
+location ~* \.[a-z0-9]+$ { try_files $uri =404; }
+location / { try_files $uri $uri.html $uri/index.html /index.html; }
+```
+
+`app-standards-server` already follows the same rules with no server
+changes: extensionless view paths fall back to `index.html`, `/api/*`
+is never swallowed, and missing assets stay 404. A `favicon.ico` built
+from the app icon ships in `static/`, so `/favicon.ico` resolves in
+every build instead of 404ing.
 
 ## What it does
 
@@ -33,7 +73,14 @@ pnpm test       # vitest (unit, component, axe, zero-cyan)
   failures are shown instead of hiding the draft. Reset rebuilds the
   document with fresh undo history, so discarded edits cannot be undone
   back. Pressing Escape inside the editor moves focus to the editor
-  picker in the toolbar.
+  picker in the toolbar (a visible "Esc to editor controls" hint and an
+  `aria-describedby` name it; engine popups still dismiss on their first
+  Escape). In the plain-text fallback, Tab indents in place while
+  Shift+Tab is left to native reverse focus traversal and never rewrites
+  the selection. The editor lives in the persistent shell layout, hidden
+  (not unmounted) on other views, so navigating away and back preserves
+  the draft, caret, scroll, and undo history as well as the chat
+  conversation; a hard reload starts fresh, as before.
 - Two editor engines behind a labelled picker in the editor toolbar:
   CodeMirror 6 by default (lazy-loaded), Monaco only on explicit choice
   with a fine pointer — never on touch, where the option is disabled —
@@ -53,8 +100,9 @@ pnpm test       # vitest (unit, component, axe, zero-cyan)
   schema references. Documents over 256 KB skip schema features and
   stay editable. Validation is debounced (300 ms); the YAML service
   reparses on every edit via monotonic document versions.
-- Theme switching via the compact header appearance opener (palette icon
-  plus the current theme name, icon-only on narrow screens): it opens a
+- Theme switching via the Appearance view (`/appearance`, also in
+  Personal settings): the compact picker opener (palette icon plus the
+  current theme name) opens a
   searchable, grouped chooser — System, then VaelJS (the four Jades),
   Bright (cobalt pair), Muted (silver and slate/crème pairs), Classic
   (amethyst pair), and Contrast (high-contrast pair). Rows show named
@@ -67,6 +115,15 @@ pnpm test       # vitest (unit, component, axe, zero-cyan)
   registry (`picker.json` imported from the themes crate;
   `static/theme-prepaint.js` generated by `themes prepaint` and loaded
   from `app.html`) — never hand-listed in this app.
+- Appearance view (`/appearance`): the dedicated page for the colour
+  theme picker above, the independent editor palette picker (with its
+  live sample), and the decorative skin controls — the existing controls,
+  on one page. Full seasonal themes will be built on this page; density
+  and motion stay in Personal settings. The selected tab/file states are
+  real: tabs key on `aria-selected` (primary text, weight 600, a 2px
+  accent rule; inactive labels are `--vael-text-secondary` at full
+  opacity), and the current file row carries a persistent 3px accent
+  marker (space reserved on every row) on top of `aria-current`.
 - Account menu (top-right, 44px trigger with a 32px portrait): a local
   profile is not an account — there is no sign-in and nothing leaves the
   browser. **Profile** (dialog) edits the display name (applied on Save)
@@ -109,8 +166,8 @@ pnpm test       # vitest (unit, component, axe, zero-cyan)
   default) is on — there is no flashing animation. Switching skin is
   attribute-only, so editor/chat drafts, caret, focus, and scroll are
   preserved, and the choice persists with the other personal settings.
-- Log dock (header **Logs** toggle, below the editor; full-width on
-  narrow screens): tails the local server's opt-in application log
+- Logs view (`/logs`): in the server build, the full-height log dock
+  tails the local server's opt-in application log
   stream when the server enables it (`APP_STANDARDS_OBS_ENABLED=1`, see
   `../app-standards-server/README.md`) and says so plainly when it does
   not — controls are disabled, not placeholders. Lines are preformatted,
@@ -124,9 +181,19 @@ pnpm test       # vitest (unit, component, axe, zero-cyan)
   text are all real controls. The **Capture level (server)** picker is
   scoped separately from the viewer filter: it changes what the server
   records (session-guarded), while the filter only changes this view.
-  Closing the dock (button or Escape inside it) stops the stream and
-  returns focus to the Logs toggle; editor and chat drafts are untouched.
-- Metrics view (header **Metrics** toggle, replaces the editor area): reads
+  Leaving the view (Back, Escape inside the dock, or the Workspace link)
+  stops the stream; navigating back resumes from the last sequence.
+  In the static build this view instead shows **Browser-local activity**:
+  a bounded (512-entry) log recorded from real actions in this browser —
+  file saves/resets/opens, search jumps, theme, editor palette and engine
+  changes, settings commits, finished chat turns (server build), and view
+  navigation — with derived levels, a text filter, a level filter,
+  Pause/Resume (freezes the shown entries), Follow, Copy, and a confirmed
+  Clear that removes the stored log. Entries hold only the action and a
+  closed outcome code: no file names, search text, prompts, display
+  names, or settings values, ever. Editor and chat drafts are untouched
+  either way.
+- Diagnostics view (`/diagnostics`): in the server build, reads
   the local server's opt-in persisted metrics
   (`GET /api/observability/metrics`, behind
   `APP_STANDARDS_OBS_METRICS_ENABLED=1` plus an explicit
@@ -140,17 +207,23 @@ pnpm test       # vitest (unit, component, axe, zero-cyan)
   accessible equivalent, and explicit “No data” states where a range holds
   no points (never a fabricated zero). These are local sample metrics
   stored by this server, labelled as not exported to OpenTelemetry.
-  **Back** returns to the editor with drafts untouched and focus restored
-  to the Metrics toggle; all controls are 44px and tables scroll within
-  their own container on narrow screens.
-- Chat pane (header toggle): ~380px on wide screens, full-width on
-  narrow ones, with New chat and close (focus returns to the toggle).
-  Turns stream as same-origin SSE (`POST /api/chat/turns`) with secure
-  random single-use turn ids, conversation continuity via the
-  server-issued id, Stop via AbortController, and no automatic retries.
-  The transcript follows the stream only while already at the bottom;
-  fenced code renders as plain `<pre>` text (no raw HTML). Closing the
-  pane keeps the conversation and never disturbs the editor.
+  **Back** (or the Workspace link) returns to the editor with drafts
+  untouched; all controls are 44px and tables scroll within their own
+  container on narrow screens. In the static build there are no server
+  metrics to show, so Diagnostics derives honest local counts instead:
+  total and per-action/per-level activity counts, last activity time,
+  unsaved-file count, and storage health as plain status — no tabs, no
+  charts, and no fabricated series.
+- Chat view (`/chat`): in the server build, a full view with New chat and
+  close (close navigates back to the workspace). Turns stream as
+  same-origin SSE (`POST /api/chat/turns`) with secure random single-use
+  turn ids, conversation continuity via the server-issued id, Stop via
+  AbortController, and no automatic retries. The transcript follows the
+  stream only while already at the bottom; fenced code renders as plain
+  `<pre>` text (no raw HTML). Leaving and returning keeps the
+  conversation and never disturbs the editor. In the static build there
+  is no composer at all: the view explains that chat runs only through
+  the local server and that nothing is typed or sent anywhere.
 
 ## Themes and components
 
@@ -226,28 +299,30 @@ Stable hooks on the app shell for skins and other presentational styling
 (anchors only — no behaviour hangs off them; the effective skin is also
 reported as `data-vael-skin` on the shell and on `<html>`):
 
-| Hook                          | Region                                                   |
-| ----------------------------- | -------------------------------------------------------- |
-| `shell`                       | Root app shell                                           |
-| `app-header`                  | Header bar                                               |
-| `navigator`                   | Files/search navigator (one per rendered instance)       |
-| `editor`                      | Editor toolbar + editing surface                         |
-| `editor-surface`              | Editing surface carrying the editor palette variables    |
-| `editor-palette-trigger`      | Editor palette picker trigger in personal settings       |
-| `editor-palette-dialog`       | Editor palette picker dialog                             |
-| `editor-palette-sample`       | Live editor palette sample (settings sheet and picker)   |
-| `chat`                        | Chat pane                                                |
-| `logs`                        | Log dock below the editor                                |
-| `status`                      | Status bar (caret line, save state)                      |
-| `status-alert`                | Storage/chat error alert (one per rendered alert)        |
-| `appearance-dialog`           | Appearance picker dialog                                 |
-| `account-trigger`             | Top-right 44px account menu trigger (32px avatar)        |
-| `profile-dialog`              | Profile dialog (name and portrait)                       |
-| `personal-settings`           | Personal settings sheet (appearance/skin/density/motion) |
-| `application-defaults-dialog` | Local application defaults preview dialog                |
-| `skin-frieze`                 | Reserved header frieze art slot (selected skin only)     |
-| `skin-vignette`               | Navigator footer vignette slot (one per navigator)       |
-| `skin-footer-art`             | Status-bar skin art slot (wide screens only)             |
+| Hook                          | Region                                                     |
+| ----------------------------- | ---------------------------------------------------------- |
+| `shell`                       | Root app shell                                             |
+| `app-header`                  | Header bar                                                 |
+| `navigator`                   | Files/search navigator (one per rendered instance)         |
+| `editor`                      | Editor toolbar + editing surface                           |
+| `editor-surface`              | Editing surface carrying the editor palette variables      |
+| `editor-palette-trigger`      | Editor palette picker trigger in personal settings         |
+| `editor-palette-dialog`       | Editor palette picker dialog                               |
+| `editor-palette-sample`       | Live editor palette sample (settings sheet and picker)     |
+| `chat`                        | Chat view                                                  |
+| `logs`                        | Logs view (server dock, or browser-local activity)         |
+| `diagnostics`                 | Diagnostics view (server metrics, or derived local counts) |
+| `backend-mode`                | Header mode indicator (server build vs static preview)     |
+| `status`                      | Status bar (caret line, save state)                        |
+| `status-alert`                | Storage/chat error alert (one per rendered alert)          |
+| `appearance-dialog`           | Appearance picker dialog                                   |
+| `account-trigger`             | Top-right 44px account menu trigger (32px avatar)          |
+| `profile-dialog`              | Profile dialog (name and portrait)                         |
+| `personal-settings`           | Personal settings sheet (appearance/skin/density/motion)   |
+| `application-defaults-dialog` | Local application defaults preview dialog                  |
+| `skin-frieze`                 | Reserved header frieze art slot (selected skin only)       |
+| `skin-vignette`               | Navigator footer vignette slot (one per navigator)         |
+| `skin-footer-art`             | Status-bar skin art slot (wide screens only)               |
 
 ### Local avatar portraits
 
