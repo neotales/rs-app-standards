@@ -532,11 +532,16 @@ every build instead of 404ing.
     while private), and labels session-only conversations **This session
     only** — those are never backfilled when saving is re-enabled unless
     you explicitly save that conversation. Deleting or clearing a saved
-    conversation removes its stored copy in every tab: writes merge with
-    current storage and honour deletion tombstones, so a stale tab
-    cannot resurrect cleared text, and deleting the conversation another
-    tab is streaming stops and discards that reply with a visible
-    conflict notice. A saved _server_ transcript is not a live session:
+    conversation removes its stored copy in every tab: every write runs
+    as one locked read-check-write against a per-mode generation counter
+    (advanced by deletions, clears, and privacy changes), so a stale tab
+    re-merges against current storage and cannot resurrect cleared text
+    however many deletions intervened — and deleting the conversation
+    another tab is streaming stops and discards that reply with a
+    visible conflict notice. If cross-tab locks are unavailable, or the
+    saved envelope is corrupt, history fails closed to memory-only with
+    an explanation instead of risking an unsafe write. A saved _server_
+    transcript is not a live session:
     the server id is never persisted, so after a reload sending in it
     starts a new server conversation (in a new local conversation; the
     saved copy stays as-is) rather than resuming — and a local-demo

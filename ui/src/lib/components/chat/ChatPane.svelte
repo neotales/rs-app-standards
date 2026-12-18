@@ -161,7 +161,7 @@
 						<Button
 							size="sm"
 							class="h-11 min-h-11 px-3"
-							onclick={() => controller.setHistoryChoice('save')}
+							onclick={() => void controller.setHistoryChoice('save')}
 						>
 							Save in this browser
 						</Button>
@@ -169,7 +169,7 @@
 							variant="outline"
 							size="sm"
 							class="h-11 min-h-11 px-3"
-							onclick={() => controller.setHistoryChoice('ephemeral')}
+							onclick={() => void controller.setHistoryChoice('ephemeral')}
 						>
 							Keep private — don’t save
 						</Button>

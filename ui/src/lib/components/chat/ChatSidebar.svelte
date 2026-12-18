@@ -64,6 +64,15 @@
 		await tick();
 		if (opener?.isConnected && !(opener instanceof HTMLButtonElement && opener.disabled)) {
 			opener.focus();
+			// A closing dialog's own focus scope can land after our first
+			// attempt; re-assert once more on the next tick if needed.
+			await tick();
+			if (document.activeElement !== opener && opener.isConnected) opener.focus();
+			// The dialog's own focus scope finishes restoring a beat later
+			// (to <body> when nothing was focused before it opened);
+			// re-assert ours after that cleanup has run.
+			await new Promise((resolve) => setTimeout(resolve, 60));
+			if (document.activeElement !== opener && opener.isConnected) opener.focus();
 			return;
 		}
 		const fallback =
@@ -78,12 +87,12 @@
 		renameError = '';
 	}
 
-	function commitRename(id: string): void {
+	async function commitRename(id: string): Promise<void> {
 		if (renameDraft.trim() === '') {
 			renameError = 'The name can’t be empty.';
 			return;
 		}
-		if (controller.renameConversation(id, renameDraft)) {
+		if (await controller.renameConversation(id, renameDraft)) {
 			renamingId = null;
 			renameError = '';
 		}
@@ -111,20 +120,20 @@
 	async function confirmDelete(): Promise<void> {
 		const target = pendingDelete;
 		pendingDelete = null;
-		if (target) controller.deleteConversation(target.id);
+		if (target) await controller.deleteConversation(target.id);
 		await restoreFocus();
 	}
 
-	function confirmClear(): void {
+	async function confirmClear(): Promise<void> {
 		clearOpen = false;
-		controller.clearConversations();
+		await controller.clearConversations();
 		void restoreFocus();
 		onConversationChosen?.();
 	}
 
-	function confirmDeleteSaved(): void {
+	async function confirmDeleteSaved(): Promise<void> {
 		deleteSavedOpen = false;
-		controller.deleteSavedHistory();
+		await controller.deleteSavedHistory();
 		void restoreFocus();
 	}
 
@@ -165,7 +174,7 @@
 						size="sm"
 						class="h-11 min-h-11 px-2"
 						disabled={controller.busy}
-						onclick={() => commitRename(conversation.id)}
+						onclick={() => void commitRename(conversation.id)}
 					>
 						Save name
 					</Button>
@@ -211,7 +220,7 @@
 						disabled={controller.busy}
 						aria-label={`Save conversation ${conversation.title} to this browser`}
 						title="Save this conversation to this browser"
-						onclick={() => controller.promoteConversation(conversation.id)}
+						onclick={() => void controller.promoteConversation(conversation.id)}
 					>
 						<Save />
 					</Button>
@@ -292,7 +301,7 @@
 				variant="ghost"
 				size="sm"
 				class="mt-1 h-11 min-h-11 px-2"
-				onclick={() => controller.setHistoryChoice('ephemeral')}
+				onclick={() => void controller.setHistoryChoice('ephemeral')}
 			>
 				Keep private instead
 			</Button>
@@ -325,7 +334,7 @@
 					variant="ghost"
 					size="sm"
 					class="mt-1 h-11 min-h-11 px-2"
-					onclick={() => controller.setHistoryChoice('save')}
+					onclick={() => void controller.setHistoryChoice('save')}
 				>
 					Save history in this browser
 				</Button>
@@ -430,7 +439,11 @@
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel class="min-h-11">Keep conversations</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive-solid" class="min-h-11" onclick={confirmClear}>
+			<AlertDialog.Action
+				variant="destructive-solid"
+				class="min-h-11"
+				onclick={() => void confirmClear()}
+			>
 				Clear all conversations
 			</AlertDialog.Action>
 		</AlertDialog.Footer>
@@ -456,7 +469,11 @@
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel class="min-h-11">Keep saved history</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive-solid" class="min-h-11" onclick={confirmDeleteSaved}>
+			<AlertDialog.Action
+				variant="destructive-solid"
+				class="min-h-11"
+				onclick={() => void confirmDeleteSaved()}
+			>
 				Delete saved history
 			</AlertDialog.Action>
 		</AlertDialog.Footer>

@@ -25,12 +25,26 @@
  *   (code points; a truncated message is marked `truncated`);
  * - {@link CHAT_HISTORY_LIMITS.maxStoredBytes} serialized bytes per mode.
  *
- * Deletions are tombstones (`deletedIds` in the envelope, capped at
- * {@link CHAT_HISTORY_LIMITS.maxDeletedIds}): a stale tab merging before
- * its next write drops tombstoned records instead of resurrecting them.
+ * Concurrency: every write must run inside the per-mode Web Lock (see
+ * the controller) as one read-check-write against a monotonically
+ * increasing per-mode `generation`. The generation advances on
+ * deletion, clear, and privacy-choice changes — never on ordinary
+ * appends — so a stale writer detects that it changed, re-merges
+ * against current storage (three-way against the snapshot it last
+ * synced), and can never resurrect records deleted since its snapshot,
+ * however many deletions happened in between (no capped tombstone list
+ * to overflow). Legacy v1 envelopes (with `deletedIds` tombstones) are
+ * still read and migrated on the next v2 write; tabs running older
+ * builds do not participate in generations and must be reloaded. The
+ * storage key suffix stays `v1` across envelope versions so existing
+ * records are preserved in place.
+ *
  * Loading rejects oversized raw values before parsing, validates the
  * envelope mode, and bounds collection traversal — persisted JSON is a
- * trust boundary, so a same-origin hostile value gets bounded work.
+ * trust boundary, so a same-origin hostile value gets bounded work. A
+ * corrupt or unreadable envelope fails closed in the controller: no
+ * write is trusted or overwritten until the user explicitly deletes
+ * the saved history.
  */
 
 /** Backend mode a history belongs to. Histories never cross modes. */
@@ -82,8 +96,7 @@ export const CHAT_HISTORY_LIMITS = {
 	maxMessagesPerConversation: 100,
 	maxMessageChars: 8000,
 	maxStoredBytes: 512 * 1024,
-	maxTitleChars: 80,
-	maxDeletedIds: 200
+	maxTitleChars: 80
 } as const;
 
 /** Raw stored values longer than this are rejected before parsing. */
@@ -93,8 +106,8 @@ const MAX_RAW_CONVERSATIONS = 100;
 const MAX_RAW_MESSAGES = 400;
 const MAX_RAW_DELETED_IDS = 400;
 
-/** Envelope version written to storage. Unknown versions are refused. */
-export const CHAT_HISTORY_VERSION = 1;
+/** Envelope version written to storage. v1 is read for migration. */
+export const CHAT_HISTORY_VERSION = 2;
 
 /** Human-readable problem when history cannot be read or saved. */
 export const CHAT_HISTORY_STORAGE_ERROR =
@@ -104,7 +117,9 @@ export const CHAT_HISTORY_STORAGE_ERROR =
 export const CHAT_HISTORY_STORAGE_KEY_PREFIX = 'app-standards:sample-workspace:chat-history:';
 
 function historyKey(mode: ChatHistoryMode): string {
-	return `${CHAT_HISTORY_STORAGE_KEY_PREFIX}${mode}:v${CHAT_HISTORY_VERSION}`;
+	// Storage-key suffix is deliberately independent of the envelope
+	// version, so v1 records migrate in place to v2 envelopes.
+	return `${CHAT_HISTORY_STORAGE_KEY_PREFIX}${mode}:v1`;
 }
 
 /** Storage key holding the per-mode save/private choice (synced across tabs). */
@@ -232,7 +247,12 @@ function sanitizeConversation(value: unknown, mode: ChatHistoryMode): StoredConv
 
 export interface LoadHistoryResult {
 	conversations: StoredConversation[];
-	/** Tombstoned conversation ids (deleted in some tab; never resurrect). */
+	/** Monotonic per-mode generation (0 for absent/legacy v1 envelopes). */
+	generation: number;
+	/**
+	 * Legacy v1 tombstone ids, applied as a filter on load. Always empty
+	 * for v2 envelopes; generation-based merges supersede tombstones.
+	 */
 	deletedIds: string[];
 	error: string | null;
 }
@@ -242,7 +262,11 @@ function sanitizeDeletedIds(value: unknown): string[] {
 	return value
 		.slice(0, MAX_RAW_DELETED_IDS)
 		.filter((item): item is string => typeof item === 'string' && item !== '' && item.length <= 128)
-		.slice(-CHAT_HISTORY_LIMITS.maxDeletedIds);
+		.slice(-200);
+}
+
+function sanitizeGeneration(value: unknown): number | null {
+	return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
 }
 
 /** Read one mode's history. Never throws; corrupt data yields an error. */
@@ -252,13 +276,14 @@ export function loadHistory(
 ): LoadHistoryResult {
 	const emptyError: LoadHistoryResult = {
 		conversations: [],
+		generation: 0,
 		deletedIds: [],
 		error: CHAT_HISTORY_STORAGE_ERROR
 	};
 	if (storage === null) return emptyError;
 	try {
 		const raw = storage.getItem(historyKey(mode));
-		if (raw === null) return { conversations: [], deletedIds: [], error: null };
+		if (raw === null) return { conversations: [], generation: 0, deletedIds: [], error: null };
 		// Reject oversized values before parsing (bounded work on untrusted data).
 		if (raw.length > CHAT_HISTORY_MAX_RAW_CHARS) return emptyError;
 		let parsed: unknown;
@@ -271,14 +296,21 @@ export function loadHistory(
 			return emptyError;
 		}
 		const envelope = parsed as Record<string, unknown>;
-		if (
-			envelope.version !== CHAT_HISTORY_VERSION ||
-			envelope.mode !== mode ||
-			!Array.isArray(envelope.conversations)
-		) {
+		if (envelope.mode !== mode || !Array.isArray(envelope.conversations)) {
 			return emptyError;
 		}
-		const deletedIds = sanitizeDeletedIds(envelope.deletedIds);
+		let generation = 0;
+		let deletedIds: string[] = [];
+		if (envelope.version === 2) {
+			const parsedGeneration = sanitizeGeneration(envelope.generation);
+			if (parsedGeneration === null) return emptyError;
+			generation = parsedGeneration;
+		} else if (envelope.version === 1) {
+			// Legacy: generation starts at 0; tombstones still filter.
+			deletedIds = sanitizeDeletedIds(envelope.deletedIds);
+		} else {
+			return emptyError;
+		}
 		const tombstoned = new Set(deletedIds);
 		const conversations = envelope.conversations
 			.slice(0, MAX_RAW_CONVERSATIONS)
@@ -286,7 +318,7 @@ export function loadHistory(
 			.filter((item): item is StoredConversation => item !== null && !tombstoned.has(item.id))
 			.sort((a, b) => b.updatedAt - a.updatedAt)
 			.slice(0, CHAT_HISTORY_LIMITS.maxConversations);
-		return { conversations, deletedIds, error: null };
+		return { conversations, generation, deletedIds, error: null };
 	} catch {
 		return emptyError;
 	}
@@ -301,19 +333,22 @@ function serializedBytes(json: string): number {
 }
 
 /**
- * Persist one mode's conversations within every bound. Conversations with
- * no messages are not stored. Returns null on success or a safe error
- * string; the in-memory state is the caller's to keep either way.
+ * Persist one mode's conversations within every bound at the given
+ * generation (callers must hold the per-mode lock and pass the
+ * generation they just read, or generation+1 for deletion/privacy
+ * advances). Conversations with no messages are not stored. Returns
+ * null on success or a safe error string; the in-memory state is the
+ * caller's to keep either way.
  */
 export function saveHistory(
 	mode: ChatHistoryMode,
 	conversations: readonly StoredConversation[],
 	storage: ChatHistoryStorage | null = defaultStorage(),
-	deletedIds: readonly string[] = []
+	generation = 0
 ): string | null {
 	if (storage === null) return CHAT_HISTORY_STORAGE_ERROR;
 	try {
-		const tombstones = sanitizeDeletedIds([...deletedIds]);
+		const gen = sanitizeGeneration(generation) ?? 0;
 		let kept = conversations
 			.map((item) => sanitizeConversation(item, mode))
 			.filter((item): item is StoredConversation => item !== null)
@@ -323,8 +358,8 @@ export function saveHistory(
 			JSON.stringify({
 				version: CHAT_HISTORY_VERSION,
 				mode,
-				conversations: kept,
-				deletedIds: tombstones
+				generation: gen,
+				conversations: kept
 			});
 		let json = render();
 		while (serializedBytes(json) > CHAT_HISTORY_LIMITS.maxStoredBytes && kept.length > 1) {
@@ -346,29 +381,25 @@ export function saveHistory(
 }
 
 /**
- * Remove one mode's stored conversations, leaving tombstones behind so a
- * stale tab's next merged write cannot resurrect them. Never throws.
+ * Write an empty v2 envelope at the given generation (callers hold the
+ * per-mode lock and pass current generation + 1 for a clear). The
+ * generation advance — not a tombstone list — is what stops stale
+ * writers resurrecting cleared records. Never throws.
  */
 export function clearHistory(
 	mode: ChatHistoryMode,
 	storage: ChatHistoryStorage | null = defaultStorage(),
-	deletedIds: readonly string[] = []
+	generation = 0
 ): string | null {
 	if (storage === null) return CHAT_HISTORY_STORAGE_ERROR;
 	try {
-		const existing = loadHistory(mode, storage);
-		const tombstones = sanitizeDeletedIds([
-			...existing.deletedIds,
-			...existing.conversations.map((c) => c.id),
-			...deletedIds
-		]);
 		storage.setItem(
 			historyKey(mode),
 			JSON.stringify({
 				version: CHAT_HISTORY_VERSION,
 				mode,
-				conversations: [],
-				deletedIds: tombstones
+				generation: sanitizeGeneration(generation) ?? 0,
+				conversations: []
 			})
 		);
 		return null;
