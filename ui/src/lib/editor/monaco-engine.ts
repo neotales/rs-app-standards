@@ -7,7 +7,13 @@
  * Monaco chunk and its workers are never requested on touch.
  * `MonacoEnvironment.getWorker` is installed before the first editor
  * is created and returns real same-origin Vite worker chunks; it
- * never throws on an unknown label.
+ * never throws on an unknown label. The `typescript` and
+ * `javascript` labels get Monaco's real TypeScript worker (the
+ * module extensions `mts`/`cts` and TSX tokenize as TypeScript,
+ * `mjs`/`cjs` and JSX as JavaScript — see `languages.ts`), so
+ * those files are tokenized and served by the language service
+ * instead of opening as plain text. No worker is fetched from
+ * anywhere else, and none is requested until this engine loads.
  *
  * Schema intelligence runs on the main thread through the same
  * in-process services as CodeMirror (see `monaco-adapter.ts`);
@@ -26,7 +32,9 @@
 import * as monaco from 'monaco-editor';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 import JsonWorker from 'monaco-editor/language/json/json.worker?worker';
+import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
 import { bindMonacoValidation, registerMonacoSchemaProviders } from './monaco-adapter.js';
+import { monacoLanguageIdForPath } from './languages.js';
 import { documentUriForPath, schemaFormatForPath } from './schema.js';
 import { editorPaletteMonacoTheme, type EditorPalette } from './theme.js';
 import type { SchemaProviders } from './schema-service.js';
@@ -59,9 +67,49 @@ function installWorkerEnvironment(): void {
 	target.MonacoEnvironment = {
 		getWorker(_id: string, label: string): Worker {
 			if (label === 'json') return new JsonWorker();
+			if (label === 'typescript' || label === 'javascript') return new TsWorker();
 			return new EditorWorker();
 		}
 	};
+}
+
+/**
+ * Keep Monaco's TypeScript syntax validation, but switch off its
+ * semantic diagnostics: the workspace files are standalone samples,
+ * not a TypeScript project, so sibling imports (`./lib/search.ts`)
+ * have no loaded model to resolve against and would otherwise
+ * render as false errors. The local TypeScript worker still serves
+ * tokenization, completions, hovers, and syntax checking.
+ */
+function configureTypeScriptDefaults(): void {
+	try {
+		const candidate = monaco as unknown as {
+			typescript?: {
+				typescriptDefaults?: {
+					setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
+				};
+				javascriptDefaults?: {
+					setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
+				};
+			};
+			languages?: {
+				typescript?: {
+					typescriptDefaults?: {
+						setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
+					};
+					javascriptDefaults?: {
+						setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
+					};
+				};
+			};
+		};
+		const services = candidate.typescript ?? candidate.languages?.typescript;
+		const options = { noSemanticValidation: true, noSuggestionDiagnostics: true };
+		services?.typescriptDefaults?.setDiagnosticsOptions?.(options);
+		services?.javascriptDefaults?.setDiagnosticsOptions?.(options);
+	} catch {
+		// Older/leaner builds: tokenization and the worker still apply.
+	}
 }
 
 /** Switch off Monaco's built-in JSON worker features (ours replace them). */
@@ -140,22 +188,32 @@ function applyFollowMonacoTheme(themeName: string): void {
 	const chart2 = toHexColor(cssVar('--vael-chart-2'), 'rgb(74, 222, 128)');
 	const chart3 = toHexColor(cssVar('--vael-chart-3'), 'rgb(165, 180, 252)');
 	const chart5 = toHexColor(cssVar('--vael-chart-5'), 'rgb(192, 132, 252)');
+	const danger = toHexColor(cssVar('--vael-status-danger'), 'rgb(248, 113, 113)');
 	monaco.editor.defineTheme(themeName, {
 		base: dark ? 'vs-dark' : 'vs',
 		inherit: true,
 		// Token rule colours are bare hex (no leading '#') in Monaco.
 		// Roles mirror the CodeMirror follow colours: JSON keys and
 		// YAML keys use the foreground (property) colour, JSON
-		// literals use the keyword colour, and YAML tags use chart 3.
+		// literals use the keyword colour, YAML tags use chart 3,
+		// and the JavaScript/TypeScript scopes (suffixed `.ts`/`.js`
+		// by Monaco's tokenizers, TSX included) use the keyword,
+		// string, number, comment, and type colours at full
+		// specificity so the base theme cannot leak through.
 		rules: [
 			{ token: 'string.key', foreground: foreground.slice(1) },
 			{ token: 'string.value', foreground: chart2.slice(1) },
 			{ token: 'string', foreground: chart2.slice(1) },
 			{ token: 'string.escape', foreground: chart2.slice(1) },
 			{ token: 'number', foreground: chart1.slice(1) },
+			{ token: 'number.float', foreground: chart1.slice(1) },
+			{ token: 'number.hex', foreground: chart1.slice(1) },
+			{ token: 'number.octal', foreground: chart1.slice(1) },
+			{ token: 'number.binary', foreground: chart1.slice(1) },
 			{ token: 'keyword.json', foreground: chart5.slice(1) },
 			{ token: 'keyword', foreground: chart5.slice(1) },
 			{ token: 'type', foreground: foreground.slice(1) },
+			{ token: 'type.identifier', foreground: chart3.slice(1) },
 			{ token: 'tag', foreground: chart3.slice(1) },
 			{ token: 'namespace', foreground: chart3.slice(1) },
 			{ token: 'operators', foreground: secondary.slice(1) },
@@ -171,7 +229,49 @@ function applyFollowMonacoTheme(themeName: string): void {
 			{ token: 'number.json', foreground: chart1.slice(1) },
 			{ token: 'string.yaml', foreground: chart2.slice(1) },
 			{ token: 'type.yaml', foreground: foreground.slice(1) },
-			{ token: 'keyword.yaml', foreground: chart5.slice(1) }
+			{ token: 'keyword.yaml', foreground: chart5.slice(1) },
+			{ token: 'keyword.ts', foreground: chart5.slice(1) },
+			{ token: 'keyword.other.ts', foreground: chart5.slice(1) },
+			{ token: 'string.ts', foreground: chart2.slice(1) },
+			{ token: 'string.escape.ts', foreground: chart2.slice(1) },
+			{ token: 'string.escape.invalid.ts', foreground: danger.slice(1) },
+			{ token: 'string.invalid.ts', foreground: danger.slice(1) },
+			{ token: 'number.ts', foreground: chart1.slice(1) },
+			{ token: 'number.float.ts', foreground: chart1.slice(1) },
+			{ token: 'number.hex.ts', foreground: chart1.slice(1) },
+			{ token: 'number.octal.ts', foreground: chart1.slice(1) },
+			{ token: 'number.binary.ts', foreground: chart1.slice(1) },
+			{ token: 'comment.ts', foreground: muted.slice(1), fontStyle: 'italic' },
+			{ token: 'comment.doc.ts', foreground: muted.slice(1), fontStyle: 'italic' },
+			{ token: 'type.identifier.ts', foreground: chart3.slice(1) },
+			{ token: 'identifier.ts', foreground: foreground.slice(1) },
+			{ token: 'delimiter.ts', foreground: muted.slice(1) },
+			{ token: 'delimiter.bracket.ts', foreground: muted.slice(1) },
+			{ token: 'regexp.ts', foreground: chart2.slice(1) },
+			{ token: 'regexp.escape.ts', foreground: chart2.slice(1) },
+			{ token: 'regexp.escape.control.ts', foreground: chart2.slice(1) },
+			{ token: 'regexp.invalid.ts', foreground: danger.slice(1) },
+			{ token: 'keyword.js', foreground: chart5.slice(1) },
+			{ token: 'keyword.other.js', foreground: chart5.slice(1) },
+			{ token: 'string.js', foreground: chart2.slice(1) },
+			{ token: 'string.escape.js', foreground: chart2.slice(1) },
+			{ token: 'string.escape.invalid.js', foreground: danger.slice(1) },
+			{ token: 'string.invalid.js', foreground: danger.slice(1) },
+			{ token: 'number.js', foreground: chart1.slice(1) },
+			{ token: 'number.float.js', foreground: chart1.slice(1) },
+			{ token: 'number.hex.js', foreground: chart1.slice(1) },
+			{ token: 'number.octal.js', foreground: chart1.slice(1) },
+			{ token: 'number.binary.js', foreground: chart1.slice(1) },
+			{ token: 'comment.js', foreground: muted.slice(1), fontStyle: 'italic' },
+			{ token: 'comment.doc.js', foreground: muted.slice(1), fontStyle: 'italic' },
+			{ token: 'type.identifier.js', foreground: chart3.slice(1) },
+			{ token: 'identifier.js', foreground: foreground.slice(1) },
+			{ token: 'delimiter.js', foreground: muted.slice(1) },
+			{ token: 'delimiter.bracket.js', foreground: muted.slice(1) },
+			{ token: 'regexp.js', foreground: chart2.slice(1) },
+			{ token: 'regexp.escape.js', foreground: chart2.slice(1) },
+			{ token: 'regexp.escape.control.js', foreground: chart2.slice(1) },
+			{ token: 'regexp.invalid.js', foreground: danger.slice(1) }
 		],
 		colors: {
 			'editor.background': background,
@@ -216,15 +316,6 @@ function applyMonacoTheme(palette: EditorPalette | null): string {
 	monaco.editor.defineTheme(themeName, editorPaletteMonacoTheme(palette));
 	monaco.editor.setTheme(themeName);
 	return themeName;
-}
-
-function languageIdFor(path: string): string {
-	const format = schemaFormatForPath(path);
-	if (format) return format;
-	const lower = path.toLowerCase();
-	if (lower.endsWith('.json')) return 'json';
-	if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return 'yaml';
-	return 'plaintext';
 }
 
 export interface MonacoEngineOptions {
@@ -278,6 +369,7 @@ export class MonacoEngine implements EditorHandle {
 	async #init(content: string): Promise<void> {
 		installWorkerEnvironment();
 		disableBuiltinJsonFeatures();
+		configureTypeScriptDefaults();
 		const initialTheme = applyMonacoTheme(this.#palette);
 		const entry = await this.#modelFor(this.#path, content);
 		if (this.#destroyed) return;
@@ -367,7 +459,7 @@ export class MonacoEngine implements EditorHandle {
 		if (cached) return cached;
 		const model = monaco.editor.createModel(
 			content,
-			languageIdFor(path),
+			monacoLanguageIdForPath(path),
 			monaco.Uri.parse(documentUriForPath(path))
 		);
 		const entry: ModelEntry = { model, binding: null };

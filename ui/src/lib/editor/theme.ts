@@ -382,8 +382,13 @@ export interface MonacoPaletteTheme {
  * JSON booleans/null as keyword.json, while YAML keys arrive as
  * type tokens and YAML booleans/null as keyword tokens, so the
  * rules name those scopes explicitly and map them onto the shared
- * palette roles. Colours are the palette hex values without the
- * leading mark, as Monaco expects.
+ * palette roles. The JavaScript/TypeScript tokenizers suffix
+ * every scope with `.ts` or `.js` (TSX files tokenize as
+ * TypeScript, JSX as JavaScript), so their keyword, string,
+ * number, comment, type, and delimiter scopes are named at full
+ * specificity too; without them the inherited base theme's own
+ * colours would leak through. Colours are the palette hex values
+ * without the leading mark, as Monaco expects.
  */
 export function editorPaletteMonacoTheme(palette: EditorPalette): MonacoPaletteTheme {
 	const tokens = palette.tokens;
@@ -403,9 +408,14 @@ export function editorPaletteMonacoTheme(palette: EditorPalette): MonacoPaletteT
 			{ token: 'string.escape', foreground: bare(tokens.string) },
 			{ token: 'string.invalid', foreground: bare(tokens.error) },
 			{ token: 'number', foreground: bare(tokens.number) },
+			{ token: 'number.float', foreground: bare(tokens.number) },
+			{ token: 'number.hex', foreground: bare(tokens.number) },
+			{ token: 'number.octal', foreground: bare(tokens.number) },
+			{ token: 'number.binary', foreground: bare(tokens.number) },
 			{ token: 'keyword.json', foreground: bare(tokens.literal) },
 			{ token: 'keyword', foreground: bare(tokens.keyword) },
 			{ token: 'type', foreground: bare(tokens.property) },
+			{ token: 'type.identifier', foreground: bare(tokens.type) },
 			{ token: 'tag', foreground: bare(tokens.type) },
 			{ token: 'namespace', foreground: bare(tokens.type) },
 			{ token: 'operators', foreground: bare(tokens.operator) },
@@ -442,7 +452,49 @@ export function editorPaletteMonacoTheme(palette: EditorPalette): MonacoPaletteT
 			{ token: 'delimiter.comma.yaml', foreground: bare(tokens.punctuation) },
 			{ token: 'operators.yaml', foreground: bare(tokens.operator) },
 			{ token: 'tag.yaml', foreground: bare(tokens.type) },
-			{ token: 'namespace.yaml', foreground: bare(tokens.type) }
+			{ token: 'namespace.yaml', foreground: bare(tokens.type) },
+			{ token: 'keyword.ts', foreground: bare(tokens.keyword) },
+			{ token: 'keyword.other.ts', foreground: bare(tokens.keyword) },
+			{ token: 'string.ts', foreground: bare(tokens.string) },
+			{ token: 'string.escape.ts', foreground: bare(tokens.string) },
+			{ token: 'string.escape.invalid.ts', foreground: bare(tokens.error) },
+			{ token: 'string.invalid.ts', foreground: bare(tokens.error) },
+			{ token: 'number.ts', foreground: bare(tokens.number) },
+			{ token: 'number.float.ts', foreground: bare(tokens.number) },
+			{ token: 'number.hex.ts', foreground: bare(tokens.number) },
+			{ token: 'number.octal.ts', foreground: bare(tokens.number) },
+			{ token: 'number.binary.ts', foreground: bare(tokens.number) },
+			{ token: 'comment.ts', foreground: bare(tokens.comment), fontStyle: 'italic' },
+			{ token: 'comment.doc.ts', foreground: bare(tokens.comment), fontStyle: 'italic' },
+			{ token: 'type.identifier.ts', foreground: bare(tokens.type) },
+			{ token: 'identifier.ts', foreground: bare(tokens.variable) },
+			{ token: 'delimiter.ts', foreground: bare(tokens.punctuation) },
+			{ token: 'delimiter.bracket.ts', foreground: bare(tokens.punctuation) },
+			{ token: 'regexp.ts', foreground: bare(tokens.string) },
+			{ token: 'regexp.escape.ts', foreground: bare(tokens.string) },
+			{ token: 'regexp.escape.control.ts', foreground: bare(tokens.string) },
+			{ token: 'regexp.invalid.ts', foreground: bare(tokens.error) },
+			{ token: 'keyword.js', foreground: bare(tokens.keyword) },
+			{ token: 'keyword.other.js', foreground: bare(tokens.keyword) },
+			{ token: 'string.js', foreground: bare(tokens.string) },
+			{ token: 'string.escape.js', foreground: bare(tokens.string) },
+			{ token: 'string.escape.invalid.js', foreground: bare(tokens.error) },
+			{ token: 'string.invalid.js', foreground: bare(tokens.error) },
+			{ token: 'number.js', foreground: bare(tokens.number) },
+			{ token: 'number.float.js', foreground: bare(tokens.number) },
+			{ token: 'number.hex.js', foreground: bare(tokens.number) },
+			{ token: 'number.octal.js', foreground: bare(tokens.number) },
+			{ token: 'number.binary.js', foreground: bare(tokens.number) },
+			{ token: 'comment.js', foreground: bare(tokens.comment), fontStyle: 'italic' },
+			{ token: 'comment.doc.js', foreground: bare(tokens.comment), fontStyle: 'italic' },
+			{ token: 'type.identifier.js', foreground: bare(tokens.type) },
+			{ token: 'identifier.js', foreground: bare(tokens.variable) },
+			{ token: 'delimiter.js', foreground: bare(tokens.punctuation) },
+			{ token: 'delimiter.bracket.js', foreground: bare(tokens.punctuation) },
+			{ token: 'regexp.js', foreground: bare(tokens.string) },
+			{ token: 'regexp.escape.js', foreground: bare(tokens.string) },
+			{ token: 'regexp.escape.control.js', foreground: bare(tokens.string) },
+			{ token: 'regexp.invalid.js', foreground: bare(tokens.error) }
 		],
 		colors: {
 			'editor.background': tokens.background,
