@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { PersonalSettingsController } from '#lib/account/controller.svelte.js';
+	import AccountMenu from '#lib/components/account/AccountMenu.svelte';
 	import { ChatController } from '#lib/chat/controller.svelte.js';
 	import ChatPane from '#lib/components/chat/ChatPane.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -52,6 +54,12 @@
 	let resetToken = $state(0);
 	/** Chat state lives here so the pane can close/reopen without losing it. */
 	const chat = new ChatController();
+	/**
+	 * Browser-local profile/settings state. Loaded in onMount (like the
+	 * theme preference) so first render agrees between server and client;
+	 * changes only set root attributes, so drafts/caret are preserved.
+	 */
+	const account = new PersonalSettingsController();
 	let chatOpen = $state(false);
 	let chatToggleElement = $state<HTMLButtonElement | null>(null);
 
@@ -84,6 +92,7 @@
 		const preference = readThemePreference();
 		themeValue = preference;
 		applyThemePreference(preference, document.documentElement);
+		account.load();
 	});
 
 	/**
@@ -195,7 +204,7 @@
 			<PanelLeft />
 		</Button>
 
-		<p class="shrink-0 text-sm whitespace-nowrap">
+		<p class="min-w-0 truncate text-sm whitespace-nowrap">
 			<span class="font-semibold">fieldnotes</span>
 			<span class="hidden text-muted-foreground min-[520px]:inline"> sample workspace</span>
 		</p>
@@ -217,6 +226,7 @@
 				<span class="hidden min-[520px]:inline">Chat</span>
 			</Button>
 			<ThemePicker bind:value={themeValue} onChange={handleThemeChange} />
+			<AccountMenu controller={account} {themeValue} onThemeChange={handleThemeChange} />
 		</div>
 	</header>
 
