@@ -456,7 +456,7 @@
 		<span id="editor-escape-hint" class="hidden shrink-0 text-xs text-muted-foreground lg:inline">
 			Esc to editor controls
 		</span>
-		<div class="ml-auto flex shrink-0 items-center gap-2">
+		<div class="ml-auto flex min-w-0 flex-wrap items-center gap-2">
 			<span class="flex items-center gap-1.5">
 				<label
 					id="editor-engine-label"
@@ -474,7 +474,7 @@
 						id="editor-engine-trigger"
 						bind:ref={pickerTrigger}
 						size="sm"
-						class="h-11 min-h-11 w-36 sm:w-40"
+						class="h-11 min-h-11 w-36 max-w-full shrink sm:w-40"
 						aria-label="Editor engine: {ENGINE_LABELS[pickerValue]}"
 					>
 						<span class="truncate">{ENGINE_LABELS[pickerValue]}</span>
@@ -534,9 +534,9 @@
 					     never by an app-theme colour that can vanish on the
 					     gutter background. -->
 					<div
-						class="h-6 pr-3 text-right font-mono text-[11px] leading-6 {index + 1 === caretLine
-							? 'font-semibold'
-							: ''}"
+						class="h-6 pr-3 text-right font-mono text-[12px] leading-6 {index + 1 === caretLine
+							? 'font-bold'
+							: 'font-medium'}"
 					>
 						{index + 1}
 					</div>

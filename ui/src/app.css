@@ -129,6 +129,17 @@
 	}
 
 	/*
+	 * Shell grid/flex items may shrink below their content size; inner
+	 * scrollers own overflow. This prevents min-content blowout at narrow
+	 * widths without masking anything behind overflow clipping.
+	 */
+	[data-vael-part='shell'] > *,
+	[data-vael-part='content'] > *,
+	[data-vael-part='workspace'] > * {
+		min-width: 0;
+	}
+
+	/*
 	 * Personal density (data-vael-density on <html>): compact tightens
 	 * navigator row spacing on fine pointers only. Coarse-pointer
 	 * targets keep their 44px minimums from the components themselves;
@@ -138,6 +149,17 @@
 		:root[data-vael-density='compact'] [data-vael-part='navigator'] li > button {
 			padding-top: 0.125rem;
 			padding-bottom: 0.125rem;
+		}
+	}
+
+	/* Narrow headers wrap instead of overflowing: the sign keeps row one
+	   with the menu/files buttons, controls drop to a second row. */
+	@media (max-width: 767px) {
+		[data-vael-part='app-header'] {
+			flex-wrap: wrap;
+			height: auto;
+			min-height: 3rem;
+			row-gap: 0.25rem;
 		}
 	}
 

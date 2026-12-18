@@ -590,8 +590,9 @@ describe('sample workspace page', () => {
 			expect(number.className).not.toContain('text-foreground');
 			expect(number.className).not.toContain('text-muted-foreground');
 		}
-		expect(numbers[0].className).toContain('font-semibold');
-		expect(numbers[1].className).not.toContain('font-semibold');
+		expect(numbers[0].className).toContain('font-bold');
+		expect(numbers[1].className).toContain('font-medium');
+		expect(numbers[1].className).not.toContain('font-bold');
 		expect(getComputedStyle(numbers[0]).color).toBe(getComputedStyle(gutter).color);
 	});
 

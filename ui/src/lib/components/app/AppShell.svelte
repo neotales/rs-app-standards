@@ -719,7 +719,7 @@
 		{/if}
 		<span
 			data-vael-part="backend-mode"
-			class="ml-auto"
+			class="ml-auto whitespace-nowrap"
 			title={mode === 'server'
 				? 'Local server mode · chat and logs stay on this machine'
 				: 'Static preview · no server, nothing leaves this browser'}
@@ -727,7 +727,7 @@
 			{mode === 'server' ? 'Local server mode' : 'Static preview'}
 		</span>
 		{#if isWorkspace}
-			<span aria-live="polite">
+			<span aria-live="polite" class="whitespace-nowrap">
 				{workspace.dirtyPaths.size === 0
 					? 'All files saved'
 					: `${workspace.dirtyPaths.size} ${
