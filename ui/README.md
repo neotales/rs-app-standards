@@ -202,7 +202,8 @@ every build instead of 404ing.
 - Account menu (top-right, 44px trigger with a 32px portrait): a local
   profile is not an account — there is no sign-in and nothing leaves the
   browser. **Profile** (dialog) edits the display name (applied on Save)
-  and picks a portrait from the 22 approved static SVGs; portraits apply
+  and picks a portrait from the 41 approved portraits (22 assigned-pool
+  originals plus 19 picker-only party portraits); portraits apply
   immediately, and Reset returns to the portrait deterministically
   assigned from the opaque stable local profile id (same id, same slot,
   offline). Stored portrait choices from the earlier catalog migrate to
@@ -320,7 +321,8 @@ every build instead of 404ing.
 - Account menu (top-right, 44px trigger with a 32px portrait): a local
   profile is not an account — there is no sign-in and nothing leaves the
   browser. **Profile** (dialog) edits the display name (applied on Save)
-  and picks a portrait from the 22 approved static SVGs; portraits apply
+  and picks a portrait from the 41 approved portraits (22 assigned-pool
+  originals plus 19 picker-only party portraits); portraits apply
   immediately, and Reset returns to the portrait deterministically
   assigned from the opaque stable local profile id (same id, same slot,
   offline). Stored portrait choices from the earlier catalog migrate to
@@ -570,8 +572,12 @@ the effective theme is reported as `data-vael-theme`/`data-theme` on
 
 ### Local avatar portraits
 
-The 22 portraits are same-origin static SVGs in the versioned
-`static/avatars-astra-v1/` directory,
+The 41 selectable portraits are same-origin static files: the 22
+assigned-pool originals are SVGs in the versioned
+`static/avatars-astra-v1/` directory, and the 19 party portraits are
+WebP crops in `static/avatars-party-v1/` (picker-only: deterministic
+assignment still draws from the first 22 manifest entries, so the
+automatic pool stays at 22 and existing assignments are unchanged),
 indexed by the curated `src/lib/account/avatar-manifest.json` (stable
 picker order, Shieldmaiden through Abbey Healer).
 They are original artwork created for this sample — not derived from
