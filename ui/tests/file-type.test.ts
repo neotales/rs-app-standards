@@ -1,8 +1,15 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Editor from '../src/lib/components/workspace/Editor.svelte';
 import Navigator from '../src/lib/components/workspace/Navigator.svelte';
-import { fileTypeIcon } from '#lib/workspace/file-type.js';
+import {
+	bundledFileIconId,
+	bundledFileIconSrc,
+	fileTypeIcon,
+	type BundledFileIconId
+} from '#lib/workspace/file-type.js';
 
 describe('fileTypeIcon', () => {
 	it('distinguishes the common file types', () => {
@@ -47,6 +54,173 @@ describe('fileTypeIcon', () => {
 	});
 });
 
+describe('bundledFileIconId', () => {
+	it('maps the bundled language types', () => {
+		const expectations: [string, BundledFileIconId][] = [
+			['src/main.ts', 'typescript'],
+			['src/lib.cts', 'typescript'],
+			['src/lib.mts', 'typescript'],
+			['src/types.d.ts', 'typescript-def'],
+			['src/types.d.cts', 'typescript-def'],
+			['src/types.d.mts', 'typescript-def'],
+			['src/App.tsx', 'react-ts'],
+			['src/app.js', 'javascript'],
+			['src/app.mjs', 'javascript'],
+			['src/app.cjs', 'javascript'],
+			['src/App.jsx', 'react'],
+			['data/results.json', 'json'],
+			['data/results.jsonc', 'json'],
+			['data/results.json5', 'json'],
+			['config/workspace.yaml', 'yaml'],
+			['config/workspace.yml', 'yaml'],
+			['README.md', 'markdown'],
+			['docs/guide.markdown', 'markdown'],
+			['docs/guide.mdx', 'markdown'],
+			['styles/app.css', 'css'],
+			['index.html', 'html'],
+			['index.htm', 'html'],
+			['src/App.svelte', 'svelte'],
+			['src/App.vue', 'vue'],
+			['src/main.rs', 'rust'],
+			['SRC/MAIN.TS', 'typescript']
+		];
+		for (const [path, id] of expectations) {
+			expect(bundledFileIconId(path), path).toBe(id);
+		}
+	});
+
+	it('keeps lockfiles and named config files on the Lucide fallback', () => {
+		// The visual lookup must not cover the glyphs `fileTypeIcon`
+		// already classifies as lock/config.
+		expect(bundledFileIconId('package-lock.json')).toBeNull();
+		expect(bundledFileIconId('pnpm-lock.yaml')).toBeNull();
+		expect(bundledFileIconId('Cargo.lock')).toBeNull();
+		expect(bundledFileIconId('package.json')).toBeNull();
+		expect(bundledFileIconId('tsconfig.json')).toBeNull();
+		expect(bundledFileIconId('tsconfig.app.json')).toBeNull();
+	});
+
+	it('returns null for types without bundled artwork', () => {
+		expect(bundledFileIconId('notes.txt')).toBeNull();
+		expect(bundledFileIconId('LICENSE')).toBeNull();
+		expect(bundledFileIconId('')).toBeNull();
+		expect(bundledFileIconId('notes/')).toBeNull();
+		expect(bundledFileIconId('.env')).toBeNull();
+		// TOML's upstream grey letter fails the zero-cyan gate, and the
+		// scss/sass artwork is not legible at 16px; both stay Lucide.
+		expect(bundledFileIconId('Cargo.toml')).toBeNull();
+		expect(bundledFileIconId('styles/app.scss')).toBeNull();
+		expect(bundledFileIconId('styles/app.less')).toBeNull();
+	});
+
+	it('builds same-origin static URLs only', () => {
+		expect(bundledFileIconSrc('typescript')).toBe('/file-icons/typescript.svg');
+		expect(bundledFileIconSrc('typescript-def')).toBe('/file-icons/typescript-def.svg');
+		expect(bundledFileIconSrc('react-ts')).toBe('/file-icons/react-ts.svg');
+	});
+});
+
+/** HSL hue in degrees for a `#RRGGBB` colour. */
+function hslHue(hex: string): number {
+	const r = Number.parseInt(hex.slice(1, 3), 16) / 255;
+	const g = Number.parseInt(hex.slice(3, 5), 16) / 255;
+	const b = Number.parseInt(hex.slice(5, 7), 16) / 255;
+	const max = Math.max(r, g, b);
+	const min = Math.min(r, g, b);
+	if (max === min) return 0;
+	const delta = max - min;
+	let hue: number;
+	if (max === r) hue = 60 * (((g - b) / delta) % 6);
+	else if (max === g) hue = 60 * ((b - r) / delta + 2);
+	else hue = 60 * ((r - g) / delta + 4);
+	return (hue + 360) % 360;
+}
+
+/** OKLCH hue in degrees for a `#RRGGBB` colour (sRGB linearised, then OKLab). */
+function oklchHue(hex: string): number {
+	const linear = (channel: number): number => {
+		const c = channel / 255;
+		return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+	};
+	const r = linear(Number.parseInt(hex.slice(1, 3), 16));
+	const g = linear(Number.parseInt(hex.slice(3, 5), 16));
+	const b = linear(Number.parseInt(hex.slice(5, 7), 16));
+	const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+	const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+	const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+	const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+	const bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+	return (Math.atan2(bb, a) * (180 / Math.PI) + 360) % 360;
+}
+
+const FILE_ICONS_DIR = join(process.cwd(), 'static/file-icons');
+const EXPECTED_ICON_FILES = [
+	'css.svg',
+	'html.svg',
+	'javascript.svg',
+	'json.svg',
+	'markdown.svg',
+	'react-ts.svg',
+	'react.svg',
+	'rust.svg',
+	'svelte.svg',
+	'typescript-def.svg',
+	'typescript.svg',
+	'vue.svg',
+	'yaml.svg'
+];
+
+describe('bundled file icon assets', () => {
+	it('ships exactly the reviewed subset', () => {
+		expect(readdirSync(FILE_ICONS_DIR).sort()).toEqual(EXPECTED_ICON_FILES);
+	});
+
+	it('contains no scripts, event handlers, or external references', () => {
+		for (const file of EXPECTED_ICON_FILES) {
+			const svg = readFileSync(join(FILE_ICONS_DIR, file), 'utf8');
+			expect(svg, file).toMatch(/^<svg\b/);
+			expect(svg, file).toContain('viewBox=');
+			expect(svg, file).not.toMatch(/<script|foreignObject|\son\w+\s*=|href\s*=|data:/i);
+			// The only allowed URL is the SVG namespace declaration.
+			expect(svg.replace('http://www.w3.org/2000/svg', ''), file).not.toContain('http');
+		}
+	});
+
+	it('declares no fill in the banned cyan hue bands', () => {
+		for (const file of EXPECTED_ICON_FILES) {
+			const svg = readFileSync(join(FILE_ICONS_DIR, file), 'utf8');
+			const fills = [...new Set(svg.match(/#[0-9a-fA-F]{6}\b/g) ?? [])];
+			expect(fills.length, file).toBeGreaterThan(0);
+			for (const fill of fills) {
+				const hsl = hslHue(fill);
+				expect(hsl >= 165 && hsl <= 205, `${file} ${fill} hsl ${hsl}`).toBe(false);
+				const oklch = oklchHue(fill);
+				expect(oklch >= 172 && oklch <= 238, `${file} ${fill} oklch ${oklch}`).toBe(false);
+			}
+		}
+	});
+
+	it('uses the official TypeScript blue and no banned source fills', () => {
+		for (const file of ['typescript.svg', 'typescript-def.svg', 'react-ts.svg']) {
+			const svg = readFileSync(join(FILE_ICONS_DIR, file), 'utf8');
+			expect(svg, file).toContain('#3178C6');
+			expect(svg, file).not.toContain('#0288d1');
+		}
+		const react = readFileSync(join(FILE_ICONS_DIR, 'react.svg'), 'utf8');
+		expect(react).toContain('#7e57c2');
+		expect(react).not.toContain('#00bcd4');
+	});
+
+	it('records the upstream provenance and licence texts in the notices', () => {
+		const notices = readFileSync(join(process.cwd(), 'static/THIRD_PARTY_NOTICES.md'), 'utf8');
+		expect(notices).toContain('8d12ab25bf8ba6ba0de82496c8e0462f3538875c');
+		expect(notices).toContain('Copyright (c) 2025 Material Extensions');
+		expect(notices).toContain('Apache License');
+		expect(notices).toContain('#3178C6');
+		expect(notices).toContain('No vscode-icons artwork is shipped');
+	});
+});
+
 const FILES = [
 	{ path: 'README.md', dirty: false },
 	{ path: 'config/notes.json', dirty: false },
@@ -75,25 +249,66 @@ describe('navigator file icons', () => {
 			}
 		});
 
-		const expectations: [string, string][] = [
-			['README.md', 'markdown'],
-			['config/notes.json', 'json'],
-			['src/main.ts, unsaved changes', 'code'],
-			['styles/app.css', 'style']
+		const expectations: [string, string, string][] = [
+			['README.md', 'markdown', 'markdown'],
+			['config/notes.json', 'json', 'json'],
+			['src/main.ts, unsaved changes', 'code', 'typescript'],
+			['styles/app.css', 'style', 'css']
 		];
-		for (const [name, kind] of expectations) {
+		for (const [name, kind, bundled] of expectations) {
 			const button = screen.getByRole('button', { name });
 			const icon = button.querySelector(`[data-file-icon="${kind}"]`);
 			expect(icon, name).not.toBeNull();
 			expect(icon?.getAttribute('aria-hidden')).toBe('true');
 			expect(icon?.className).toContain('w-4');
+			// The long-standing kind is preserved; the artwork is the
+			// bundled same-origin language icon at a fixed 16px.
+			expect(icon?.getAttribute('data-bundled-file-icon')).toBe(bundled);
+			const img = icon?.querySelector('img');
+			expect(img?.getAttribute('src'), name).toBe(`/file-icons/${bundled}.svg`);
+			expect(img?.getAttribute('alt')).toBe('');
+			expect(img?.getAttribute('aria-hidden')).toBe('true');
+			expect(img?.getAttribute('width')).toBe('16');
+			expect(img?.getAttribute('height')).toBe('16');
+			expect(img?.className).toContain('size-4');
+			// Filename stays explicit and truncates inside the row.
+			expect(button.textContent).toContain(name.split(',')[0]);
+			expect(button.querySelector('.truncate')).not.toBeNull();
+		}
+	});
+
+	it('uses the Lucide glyph when no bundled artwork exists', () => {
+		render(Navigator, {
+			props: {
+				files: [
+					{ path: 'Cargo.toml', dirty: false },
+					{ path: 'notes.txt', dirty: false },
+					{ path: 'styles/app.scss', dirty: false }
+				],
+				activePath: 'Cargo.toml',
+				query: '',
+				hits: [],
+				idPrefix: 'test-fallback',
+				onOpenFile: noop,
+				onJump: noop
+			}
+		});
+
+		const expectations: [string, string][] = [
+			['Cargo.toml', 'config'],
+			['notes.txt', 'file'],
+			['styles/app.scss', 'style']
+		];
+		for (const [name, kind] of expectations) {
+			const button = screen.getByRole('button', { name });
+			const icon = button.querySelector(`[data-file-icon="${kind}"]`);
+			expect(icon, name).not.toBeNull();
+			expect(icon?.hasAttribute('data-bundled-file-icon')).toBe(false);
+			expect(icon?.querySelector('img')).toBeNull();
 			const svg = icon?.querySelector('svg');
 			expect(svg?.getAttribute('aria-hidden')).toBe('true');
 			expect(svg?.getAttribute('stroke-width')).toBe('2');
 			expect(svg?.className.baseVal ?? svg?.getAttribute('class')).toContain('size-4');
-			// Filename stays explicit and truncates inside the row.
-			expect(button.textContent).toContain(name.split(',')[0]);
-			expect(button.querySelector('.truncate')).not.toBeNull();
 		}
 	});
 
@@ -215,7 +430,8 @@ describe('editor path icon', () => {
 		expect(icon).not.toBeNull();
 		expect(icon?.getAttribute('aria-hidden')).toBe('true');
 		expect(icon?.className).toContain('text-foreground');
-		expect(icon?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+		expect(icon?.getAttribute('data-bundled-file-icon')).toBe('typescript');
+		expect(icon?.querySelector('img')?.getAttribute('src')).toBe('/file-icons/typescript.svg');
 		expect(screen.getByText('src/lib/search.ts')).toBeTruthy();
 		// The textarea label still names the file without the decorative glyph.
 		expect(screen.getByLabelText('Editing src/lib/search.ts')).toBeTruthy();

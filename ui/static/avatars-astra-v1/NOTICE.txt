@@ -1,0 +1,11 @@
+Local avatar portraits — project originals
+
+The 22 SVG portraits in this directory are original artwork created for
+the app-standards sample workspace. They are not derived from Vaelhall
+avatar data, and no third-party licence applies to them; they ship as
+project artwork in this repository.
+
+The earlier legacy portraits remain available under `avatars/` for the
+upgrade overlap (already-open bundles and possible rollback). Those
+files are unchanged and remain under the MIT License, Copyright (c)
+2026 Vaelhall contributors — see `avatars/LICENSE-MIT.txt`.

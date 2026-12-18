@@ -304,10 +304,7 @@
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>Keep activity</AlertDialog.Cancel>
-			<AlertDialog.Action
-				class="bg-[var(--vael-status-danger)] text-[var(--vael-text-on-accent)] hover:opacity-90"
-				onclick={confirmClear}
-			>
+			<AlertDialog.Action variant="destructive-solid" onclick={confirmClear}>
 				Clear activity
 			</AlertDialog.Action>
 		</AlertDialog.Footer>

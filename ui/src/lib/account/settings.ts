@@ -22,7 +22,7 @@
  * consumed once by the v1-to-v2 theme migration and are not carried
  * into new saves.
  */
-import { isAvatarId } from './avatars.js';
+import { canonicalAvatarId } from './avatars.js';
 
 /** Row spacing preference. Compact never shrinks coarse-pointer targets. */
 export type DensityPreference = 'comfortable' | 'compact';
@@ -41,7 +41,11 @@ export interface PersonalSettings {
 	localId: string;
 	/** Display name shown on the account trigger and in the menu. */
 	displayName: string;
-	/** Approved portrait id chosen by the user, or null for the assigned one. */
+	/**
+	 * Canonical approved portrait id chosen by the user, or null for the
+	 * assigned one. Legacy stored ids are migrated to canonical ids on
+	 * load (see `sanitizePersonalSettings`), never stored as-is.
+	 */
 	avatarOverride: string | null;
 	density: DensityPreference;
 	motion: MotionPreference;
@@ -110,9 +114,13 @@ export function sanitizeDisplayName(value: unknown): string {
 
 /**
  * Coerce unknown stored data into valid personal settings, field by
- * field. Unknown densities, motions, and portrait overrides fall back /
- * clear; a missing local id is replaced with `fallbackLocalId` so the
- * assigned portrait stays stable for the stored object.
+ * field. Unknown densities and motions fall back; a stored portrait
+ * override is migrated to its canonical id here, at the storage read
+ * boundary, before validation (legacy ids map by slot via
+ * `canonicalAvatarId`; truly unknown values clear to null). Every other
+ * field is preserved as stored. A missing local id is replaced with
+ * `fallbackLocalId` so the assigned portrait stays stable for the
+ * stored object.
  */
 export function sanitizePersonalSettings(
 	value: unknown,
@@ -130,7 +138,7 @@ export function sanitizePersonalSettings(
 		version: 1,
 		localId,
 		displayName: sanitizeDisplayName(record.displayName),
-		avatarOverride: isAvatarId(record.avatarOverride) ? record.avatarOverride : null,
+		avatarOverride: canonicalAvatarId(record.avatarOverride),
 		density:
 			record.density === 'compact' || record.density === 'comfortable'
 				? record.density
@@ -178,7 +186,11 @@ export function persistPersonalSettings(settings: PersonalSettings): string | nu
  * Read personal settings. Never throws. A first run generates the opaque
  * local id and saves it straight away so the assigned portrait is stable
  * across reloads; if that save (or the read) fails, defaults are returned
- * with an error message and the id still applies for this tab.
+ * with an error message and the id still applies for this tab. A stored
+ * legacy portrait override is migrated to its canonical id in the
+ * returned settings (see `sanitizePersonalSettings`) but is not written
+ * back here: the canonical id reaches storage on the next successful
+ * settings commit, and stays in memory for this tab if that save fails.
  */
 export function loadPersonalSettings(): LoadPersonalSettingsResult {
 	try {

@@ -6,6 +6,8 @@
 	import type { LogsController } from '#lib/logs/controller.svelte.js';
 	import type { MetricsController } from '#lib/metrics/controller.svelte.js';
 	import AppearanceRoute from '#lib/components/appearance/AppearanceRoute.svelte';
+	import FormsRoute from '#lib/components/component-pages/FormsRoute.svelte';
+	import ListsRoute from '#lib/components/component-pages/ListsRoute.svelte';
 	import ChatRoute from '#lib/components/chat/ChatRoute.svelte';
 	import DiagnosticsRoute from '#lib/components/diagnostics/DiagnosticsRoute.svelte';
 	import LogsRoute from '#lib/components/logs/LogsRoute.svelte';
@@ -36,6 +38,10 @@
 		<DiagnosticsRoute />
 	{:else if pathname === '/chat'}
 		<ChatRoute />
+	{:else if pathname === '/components/forms'}
+		<FormsRoute />
+	{:else if pathname === '/components/lists'}
+		<ListsRoute />
 	{:else if pathname === '/appearance'}
 		<AppearanceRoute />
 	{:else}

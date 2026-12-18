@@ -3,7 +3,8 @@
 First web slice of the reference app: a searchable sample workspace with
 editable files and live theme switching, built with SvelteKit as separate
 reloadable views — Workspace (`/`), Logs (`/logs`), Diagnostics
-(`/diagnostics`), Chat (`/chat`), and Appearance (`/appearance`) — linked
+(`/diagnostics`), Chat (`/chat`), Components (`/components/forms`,
+`/components/lists`, and `/components/ai`), and Appearance (`/appearance`) — linked
 from one slim header (a navigation sheet on narrow screens). Editor saves
 and the theme preference stay in the browser's local storage. There is no
 sign-in: the top-right menu is a browser-local profile only.
@@ -43,7 +44,8 @@ label, and a server-mode build on a host with no backend ends terminally
 on the first 404 instead of retrying.
 
 Static hosting needs an SPA fallback so direct loads and reloads of
-`/logs`, `/diagnostics`, `/chat`, and `/appearance` reach the app (the
+`/logs`, `/diagnostics`, `/chat`, `/components/forms`, `/components/lists`,
+`/components/ai`, and `/appearance` reach the app (the
 build also prerenders each route to a `.html` file). Missing asset files
 and `/api/*` must stay plain 404s, never the HTML shell. The nginx
 equivalent of the tested rules is:
@@ -143,13 +145,59 @@ every build instead of 404ing.
   accent rule; inactive labels are `--vael-text-secondary` at full
   opacity), and the current file row carries a persistent 3px accent
   marker (space reserved on every row) on top of `aria-current`.
+- Component pages (`/components/forms`, `/components/lists`,
+  `/components/ai`): three bookmarkable working pages grouping the
+  shared shadcn-svelte controls over sample notebook data, so every
+  seasonal theme renders real controls in real states. All three present
+  the shared appearance picker bound to the shell (no separate skin
+  controls and no page-local theme state), so switching theme mid-edit
+  restyles the page with drafts, selection, and scroll intact, and later
+  unified themes flow through the same picker. The shared
+  `ComponentPageHeader` carries the sibling navigation between the three
+  pages (the current page marked with `aria-current="page"`), wrapping
+  on narrow screens; the single Components header entry above marks all
+  three pages current and records the closed `components` view outcome. **Forms** is a coherent editable notebook entry:
+  labelled title/place inputs, a category select, a textarea, a filing
+  radio group, a sharing switch whose effect is preview-only (the
+  preview reads “Shared (preview only)” and Lists does not change),
+  read-only and disabled reference fields, inline validation (with
+  focus moving to the first invalid field),
+  primary/secondary/destructive actions, a reset confirmation,
+  a preview, and a working save that keeps only an in-page snapshot —
+  sample input is never stored, logged, or sent, and makes no requests
+  in either build. **Lists & dialogs** is the sample notebook index:
+  real search, status tabs, a sortable and selectable table with
+  avatar fallbacks and plain status text, a per-row dropdown (view,
+  filing change, delete behind a destructive confirmation), a detail
+  sheet repeating the filing toggle and delete so the actions stay
+  reachable when the table scrolls horizontally on narrow screens (a
+  right-edge fade cues the off-screen columns), filing feedback that
+  clears when the search or status tab changes, an empty state with
+  search/reset actions, and index reset. Destructive confirmations use
+  the shared solid-danger pair (white on the theme danger colour
+  darkened with black), measured at least 4.5:1 resting and on hover on
+  every built-in theme.
+  **AI elements** is a labelled local demo (“Local demo · no model
+  connected”), not live chat: questions are answered on this page only,
+  from the bundled sample files, with streamed answers (Stop keeps the
+  revealed text), cited source lines, follow-up prompts, edit/regenerate,
+  and clear behind confirmation. Prompts and drafts stay in the tab —
+  nothing is sent anywhere, stored, or written to the activity log (the
+  log records only the closed `components` view outcome). The single
+  Components header entry (icon-only between `md` and `lg`
+  so the top navigation never overflows at 768px) lands on Forms, and
+  each page links clearly to its siblings.
 - Account menu (top-right, 44px trigger with a 32px portrait): a local
   profile is not an account — there is no sign-in and nothing leaves the
   browser. **Profile** (dialog) edits the display name (applied on Save)
   and picks a portrait from the 22 approved static SVGs; portraits apply
   immediately, and Reset returns to the portrait deterministically
-  assigned from the opaque stable local profile id (same id, same
-  portrait, offline). **Personal settings** (sheet) covers appearance
+  assigned from the opaque stable local profile id (same id, same slot,
+  offline). Stored portrait choices from the earlier catalog migrate to
+  their successors by slot on load and persist as canonical ids on the
+  next successful save; the artwork at every slot is new on this upgrade
+  (see [Local avatar portraits](#local-avatar-portraits) below).
+  **Personal settings** (sheet) covers appearance
   (the shared theme picker above), the editor palette (its own
   searchable picker with a live sample, see below), density
   (Comfortable/Compact — compact
@@ -279,7 +327,9 @@ build time from `../app-standards-themes/src/builtins/generated.css`
 `src/app.css` are bound to the `--vael-*` tokens, and generic controls
 (tabs, select, sheet, dialog, command, input-group, buttons, inputs, tables) are
 real shadcn-svelte nova primitives from the CLI in
-`src/lib/components/ui/`. The appearance picker (`ThemePicker.svelte`) is
+`src/lib/components/ui/` — including radio groups, switches, avatars,
+dropdown menus, and alert dialogs, exercised together on the three
+component pages. The appearance picker (`ThemePicker.svelte`) is
 built on the Dialog + Command primitives; keyboard users can search,
 arrow through the list, and confirm with Enter, while Esc closes without
 changing anything.
@@ -365,8 +415,8 @@ the effective theme is reported as `data-vael-theme`/`data-theme` on
 | `chat`                        | Chat view                                                     |
 | `logs`                        | Logs view (server dock, or browser-local activity)            |
 | `diagnostics`                 | Diagnostics view (server metrics, or derived local counts)    |
-| `backend-mode`                | Header mode indicator (server build vs static preview)        |
-| `status`                      | Workspace status bar (caret line, save state)                 |
+| `backend-mode`                | Concise local-mode label in the status bar (full text in title) |
+| `status`                      | Status bar (caret line, local mode, save state)               |
 | `status-alert`                | Storage/chat error alert (one per rendered alert)             |
 | `appearance-dialog`           | Appearance picker dialog                                      |
 | `account-trigger`             | Top-right 44px account menu trigger (32px avatar)             |
@@ -379,15 +429,39 @@ the effective theme is reported as `data-vael-theme`/`data-theme` on
 | `theme-panorama`              | Appearance preview panorama (selected theme only)             |
 | `theme-hearth`                | Companion close-up in the Appearance preview (wider screens)  |
 | `theme-preview`               | Appearance view theme preview card                            |
+| `component-forms`             | Forms component page (`/components/forms`)                   |
+| `component-lists`             | Lists & dialogs component page (`/components/lists`)         |
+| `component-entry-sheet`       | Entry detail sheet on the Lists page                         |
+| `component-delete-dialog`     | Destructive entry-deletion confirmation (Lists page)         |
+| `component-reset-dialog`      | Index reset confirmation (Lists page)                        |
+| `component-empty`             | Empty state for a filtered-out index (Lists page)            |
+| `ai-elements`                 | AI elements demo page (`/components/ai`, local only)         |
 
 ### Local avatar portraits
 
-The 22 portraits are same-origin static SVGs in `static/avatars/`,
+The 22 portraits are same-origin static SVGs in the versioned
+`static/avatars-astra-v1/` directory,
 indexed by the curated `src/lib/account/avatar-manifest.json` (stable
-order: the sixteen preserved Vaelhall ids, then six new classes).
-Portraits are MIT licensed — Copyright (c) 2026 Vaelhall contributors;
-the full notice ships at `static/avatars/LICENSE-MIT.txt` and is named
-in the profile dialog. The trigger loads only the current portrait;
+picker order, Shieldmaiden through Abbey Healer).
+They are original artwork created for this sample — not derived from
+Vaelhall data; `static/avatars-astra-v1/NOTICE.txt` carries the
+provenance note named in the profile dialog. The earlier legacy
+portraits remain served unchanged in `static/avatars/` for the
+deployment overlap and rollback window (already-open older bundles
+keep resolving their URLs); they stay MIT licensed — Copyright (c) 2026
+Vaelhall contributors, `static/avatars/LICENSE-MIT.txt` — and are no
+longer presented as current portraits: the manifest references only the
+new originals, so a new bundle can never serve stale art under a new
+name. Deterministic assignment keeps its slot rule (stable hash of the
+opaque local id modulo 22, same order), so a profile keeps its slot;
+every slot's artwork changed once on this upgrade, including the three
+ids that kept their name (`ember-dragon`, `rune-raven`, `oath-knight`).
+A stored legacy override migrates to the canonical id for its slot when
+personal settings load (in memory; the next successful settings commit
+persists the canonical id, and unrelated preferences are untouched).
+An older bundle cannot read newly persisted canonical ids and may clear
+such an override on a later commit of its own, so roll back only within
+that caveat. The trigger loads only the current portrait;
 the picker loads the set when the profile dialog opens.
 
 Regenerate the shipped prepaint copy after changing themes:
