@@ -1,0 +1,493 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { axe } from 'vitest-axe';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import DiagnosticsDock from '#lib/components/diagnostics/DiagnosticsDock.svelte';
+import TraceDockHarness from './trace-dock-harness.svelte';
+import { parseSgrSegments, MAX_ANSI_SEGMENTS } from '#lib/logs/ansi.js';
+import { isBannedHueHex, plainLogLine } from '#lib/logs/client.js';
+import {
+	pipelineExampleErrors,
+	pipelineExampleRecords,
+	PIPELINE_EXAMPLE_TRACE_A,
+	PIPELINE_EXAMPLE_TRACE_B
+} from '#lib/logs/pipeline-example.js';
+import {
+	localActivityCounts,
+	localErrorRows,
+	localTraceDetail,
+	localTraceId,
+	localTraceSummaries
+} from '#lib/diagnostics/local-diagnostics.js';
+import { spanBars } from '#lib/diagnostics/client.js';
+import { ActivityController } from '#lib/activity/controller.svelte.js';
+import { DiagnosticsController } from '#lib/diagnostics/controller.svelte.js';
+import { LogsController } from '#lib/logs/controller.svelte.js';
+import { MetricsController } from '#lib/metrics/controller.svelte.js';
+import { parseTracesPayload } from '#lib/diagnostics/client.js';
+import type { ActivityEntry } from '#lib/activity/client.js';
+
+const TRACE = 'a'.repeat(32);
+const ROOT = 'b'.repeat(16);
+const CHILD = 'd'.repeat(16);
+const T0 = 1_766_000_000_000;
+
+function seededActivity(): ActivityController {
+	const activity = new ActivityController();
+	const entries: ActivityEntry[] = [
+		{ seq: 1, tsMs: T0, kind: 'workspace.file_opened' },
+		{ seq: 2, tsMs: T0 + 1_000, kind: 'workspace.saved', outcome: 'ok' },
+		{ seq: 3, tsMs: T0 + 2_000, kind: 'workspace.save_failed', outcome: 'error' },
+		{ seq: 4, tsMs: T0 + 3_000, kind: 'appearance.theme_changed', outcome: 'ok' }
+	];
+	activity.entries = entries;
+	return activity;
+}
+
+function rawTraces() {
+	return {
+		enabled: true,
+		persistence: 'sqlite_sample',
+		boot_id: TRACE,
+		generated_at_ms: T0 + 60_000,
+		traces: [
+			{
+				trace_id: TRACE,
+				boot_id: TRACE,
+				start_at_ms: T0,
+				end_at_ms: T0 + 1_100,
+				duration_ms: 1_100,
+				outcome: 'provider_error',
+				status_code: 'error',
+				span_count: 2,
+				error_count: 1
+			}
+		],
+		meta: { returned: 1, dropped_traces: 0, pending_traces: 0 },
+		limits: {
+			retention_ms: 604_800_000,
+			max_stored_spans: 20_000,
+			max_stored_errors: 5_000,
+			max_traces_returned: 100,
+			max_errors_returned: 100,
+			max_pending_traces: 64
+		}
+	};
+}
+
+function rawDetail() {
+	return {
+		enabled: true,
+		persistence: 'sqlite_sample',
+		boot_id: TRACE,
+		generated_at_ms: T0 + 60_000,
+		trace_id: TRACE,
+		baggage: { 'ui.area': 'chat' },
+		spans: [
+			{
+				span_id: ROOT,
+				parent_span_id: null,
+				name: 'chat.turn',
+				kind: 'server',
+				start_at_ms: T0,
+				end_at_ms: T0 + 1_100,
+				duration_ms: 1_100,
+				status_code: 'error',
+				status_code_detail: 'provider_error',
+				outcome: 'provider_error',
+				baggage: {}
+			},
+			{
+				span_id: CHILD,
+				parent_span_id: ROOT,
+				name: 'provider.run',
+				kind: 'client',
+				start_at_ms: T0 + 100,
+				end_at_ms: T0 + 1_050,
+				duration_ms: 950,
+				status_code: 'error',
+				status_code_detail: 'provider_error',
+				outcome: 'provider_error',
+				baggage: {}
+			}
+		],
+		errors: [],
+		meta: { returned: 2, dropped_traces: 0, pending_traces: 0 },
+		limits: rawTraces().limits
+	};
+}
+
+describe('parseSgrSegments', () => {
+	it('maps bold and standard colours to sanitized segments', () => {
+		const segments = parseSgrSegments('\u001b[1;31mfailed\u001b[0m plain');
+		expect(segments).toHaveLength(2);
+		expect(segments[0].text).toBe('failed');
+		expect(segments[0].bold).toBe(true);
+		expect(segments[0].fg).toBe('#b3261e');
+		expect(segments[1]).toMatchObject({ text: ' plain', fg: null, bold: false });
+	});
+
+	it('renders cyan SGR codes as the default foreground (zero-cyan)', () => {
+		const segments = parseSgrSegments('\u001b[36mcyan-ish\u001b[96mbright\u001b[0m');
+		expect(segments.map((s) => s.text).join('')).toBe('cyan-ishbright');
+		expect(segments.every((s) => s.fg === null)).toBe(true);
+	});
+
+	it('keeps allowed truecolor and drops banned-hue truecolor to default', () => {
+		const amber = parseSgrSegments('\u001b[38;2;217;119;6mnote\u001b[0m');
+		expect(amber[0].fg).toBe('#d97706');
+		expect(isBannedHueHex('#d97706')).toBe(false);
+		const teal = parseSgrSegments('\u001b[38;2;0;170;170mnote\u001b[0m');
+		expect(teal[0].fg).toBeNull();
+	});
+
+	it('strips OSC hyperlinks, non-SGR CSI, and other escapes', () => {
+		const linked = parseSgrSegments('\u001b]8;;https://example.invalid\u0007link\u001b]8;;\u0007');
+		expect(linked.map((s) => s.text).join('')).toBe('link');
+		const cursored = parseSgrSegments('a\u001b[2K\u001b[1A b\u001b(Bc');
+		expect(cursored.map((s) => s.text).join('')).toBe('a bc');
+	});
+
+	it('consumes background and 256-colour forms without applying them', () => {
+		const segments = parseSgrSegments('\u001b[48;2;10;20;30;38;5;196mx\u001b[0m');
+		expect(segments).toHaveLength(1);
+		expect(segments[0].text).toBe('x');
+		expect(segments[0].fg).toBeNull();
+	});
+
+	it('tolerates split and malformed sequences and bounds the output', () => {
+		expect(
+			parseSgrSegments('ok\u001b[31')
+				.map((s) => s.text)
+				.join('')
+		).toBe('ok');
+		expect(
+			parseSgrSegments('ok\u001b')
+				.map((s) => s.text)
+				.join('')
+		).toBe('ok');
+		expect(
+			parseSgrSegments('\u001b[999mplain')
+				.map((s) => s.text)
+				.join('')
+		).toBe('plain');
+		let noisy = '';
+		for (let i = 0; i < 200; i += 1) noisy += `\u001b[3${i % 8}mchunk${i} `;
+		const segments = parseSgrSegments(noisy);
+		expect(segments.length).toBeLessThanOrEqual(MAX_ANSI_SEGMENTS);
+		expect(segments.every((s) => s.fg === null || !isBannedHueHex(s.fg))).toBe(true);
+	});
+
+	it('drops carriage returns and keeps text as text (never HTML)', () => {
+		const segments = parseSgrSegments('a\rb <script>alert(1)</script>');
+		expect(segments.map((s) => s.text).join('')).toBe('ab <script>alert(1)</script>');
+	});
+});
+
+describe('pipeline example stream', () => {
+	it('is a bounded labelled set with trace-level lines and sample errors', () => {
+		const records = pipelineExampleRecords(T0);
+		expect(records.length).toBeGreaterThan(0);
+		expect(records.length).toBeLessThanOrEqual(32);
+		expect(records.some((r) => r.level === 'trace')).toBe(true);
+		expect(
+			records.every(
+				(r) => r.traceId === PIPELINE_EXAMPLE_TRACE_A || r.traceId === PIPELINE_EXAMPLE_TRACE_B
+			)
+		).toBe(true);
+		for (const record of records) {
+			expect(plainLogLine(record)).not.toContain('\u001b');
+			for (const segment of record.segments) {
+				expect(segment.fg === null || !isBannedHueHex(segment.fg)).toBe(true);
+			}
+		}
+		const errors = pipelineExampleErrors(records);
+		expect(errors.map((e) => e.code)).toEqual(['provider_error', 'timeout']);
+	});
+});
+
+describe('local diagnostics derivations', () => {
+	it('summarizes operations newest-first with local trace labels', () => {
+		const activity = seededActivity();
+		const summaries = localTraceSummaries(activity.entries);
+		expect(summaries.map((s) => s.seq)).toEqual([4, 3, 2, 1]);
+		expect(summaries[0].traceId).toBe(localTraceId(4));
+		expect(summaries[0].traceId).not.toMatch(/^[0-9a-f]{32}$/);
+		expect(summaries[2].outcomeLabel).toBe('OK');
+	});
+
+	it('derives a single instant span with no recorded duration', () => {
+		const activity = seededActivity();
+		const detail = localTraceDetail(activity.entries[2]);
+		expect(detail.traceId).toBe(localTraceId(3));
+		expect(detail.spans).toHaveLength(1);
+		expect(detail.spans[0].name).toBe('workspace.save_failed');
+		expect(detail.spans[0].statusCode).toBe('error');
+		expect(spanBars(detail.spans)[0].widthPct).toBe(1);
+	});
+
+	it('selects only error-level entries and counts by kind and level', () => {
+		const activity = seededActivity();
+		expect(localErrorRows(activity.entries).map((r) => r.seq)).toEqual([3]);
+		const counts = localActivityCounts(activity.entries);
+		expect(counts.total).toBe(4);
+		expect(counts.byKind.find((r) => r.kind === 'workspace.saved')?.count).toBe(1);
+		expect(counts.byLevel.find((r) => r.level === 'error')?.count).toBe(1);
+		expect(counts.byLevel.find((r) => r.level === 'info')?.count).toBe(2);
+	});
+});
+
+describe('DiagnosticsDock (static)', () => {
+	afterEach(() => {
+		cleanup();
+		vi.restoreAllMocks();
+	});
+
+	function throwingFetch() {
+		return vi.fn(async () => {
+			throw new Error('static dock must not fetch');
+		});
+	}
+
+	it('shows local activity and the labelled example log without any network calls', async () => {
+		const logFetch = throwingFetch();
+		const logs = new LogsController({ fetchFn: logFetch as unknown as typeof fetch });
+		const metrics = new MetricsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
+		const diagnostics = new DiagnosticsController({
+			fetchFn: throwingFetch() as unknown as typeof fetch
+		});
+		const activity = seededActivity();
+		const exampleRecords = pipelineExampleRecords(T0);
+		render(DiagnosticsDock, {
+			props: {
+				open: true,
+				tab: 'logs',
+				mode: 'static',
+				logs,
+				metrics,
+				diagnostics,
+				activity,
+				exampleRecords
+			}
+		});
+
+		expect(screen.getByRole('heading', { name: 'Diagnostics' })).toBeTruthy();
+		for (const name of ['Logs', 'Traces', 'Metrics', 'Errors']) {
+			expect(screen.getByRole('tab', { name })).toBeTruthy();
+		}
+		// Real local activity and the labelled example are both present.
+		expect(screen.getAllByText('File saved').length).toBeGreaterThan(0);
+		expect(screen.getByText('Example pipeline log')).toBeTruthy();
+		expect(screen.getByText(/ready/)).toBeTruthy();
+		expect(screen.getByText(/Nothing runs, no command is sent/)).toBeTruthy();
+
+		// Static panels derive locally: switching tabs makes no requests.
+		await fireEvent.click(screen.getByRole('tab', { name: 'Traces' }));
+		expect(await screen.findAllByText('File save failed')).toBeTruthy();
+		await fireEvent.click(screen.getByRole('tab', { name: 'Metrics' }));
+		expect(screen.getByText('By action')).toBeTruthy();
+		expect(logFetch).not.toHaveBeenCalled();
+	});
+
+	it('drills into a local trace with an honest point-in-time waterfall and linked record', async () => {
+		const logs = new LogsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
+		const metrics = new MetricsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
+		const diagnostics = new DiagnosticsController({
+			fetchFn: throwingFetch() as unknown as typeof fetch
+		});
+		render(DiagnosticsDock, {
+			props: {
+				open: true,
+				tab: 'traces',
+				mode: 'static',
+				logs,
+				metrics,
+				diagnostics,
+				activity: seededActivity(),
+				exampleRecords: pipelineExampleRecords(T0)
+			}
+		});
+
+		const row = screen.getByRole('button', { name: `View local trace ${localTraceId(3)}` });
+		await fireEvent.click(row);
+		expect(await screen.findByText('Not recorded')).toBeTruthy();
+		expect(screen.getByText('Linked local log record')).toBeTruthy();
+		expect(screen.getByText(/ERROR File save failed Error/)).toBeTruthy();
+	});
+
+	it('jumps from a sample error to its example trace in the example log', async () => {
+		const logs = new LogsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
+		const metrics = new MetricsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
+		const diagnostics = new DiagnosticsController({
+			fetchFn: throwingFetch() as unknown as typeof fetch
+		});
+		render(DiagnosticsDock, {
+			props: {
+				open: true,
+				tab: 'errors',
+				mode: 'static',
+				logs,
+				metrics,
+				diagnostics,
+				activity: seededActivity(),
+				exampleRecords: pipelineExampleRecords(T0)
+			}
+		});
+
+		// Real local error plus labelled sample errors. (Inactive tab
+		// panels stay in the DOM hidden, so duplicated labels use getAllByText.)
+		expect(screen.getAllByText('File save failed').length).toBeGreaterThan(0);
+		expect(screen.getByText('Example pipeline errors')).toBeTruthy();
+		expect(screen.getByText('provider_error')).toBeTruthy();
+
+		await fireEvent.click(
+			screen.getByRole('button', {
+				name: `Show example trace ${PIPELINE_EXAMPLE_TRACE_A} in the example log`
+			})
+		);
+		expect(screen.getByRole('tab', { name: 'Logs' }).getAttribute('aria-selected')).toBe('true');
+		const example = document.querySelector('#pipeline-example-log-view');
+		expect(example?.textContent).toContain('sample provider failure');
+		expect(example?.textContent).not.toContain('sample timed out');
+	});
+
+	it('has no axe violations', async () => {
+		const logs = new LogsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
+		const metrics = new MetricsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
+		const diagnostics = new DiagnosticsController({
+			fetchFn: throwingFetch() as unknown as typeof fetch
+		});
+		render(DiagnosticsDock, {
+			props: {
+				open: true,
+				tab: 'logs',
+				mode: 'static',
+				logs,
+				metrics,
+				diagnostics,
+				activity: seededActivity(),
+				exampleRecords: pipelineExampleRecords(T0)
+			}
+		});
+		const dock = document.querySelector('[data-vael-part="diagnostics-dock"]');
+		expect(dock).toBeTruthy();
+		const results = await axe(dock as Element);
+		expect(results.violations).toEqual([]);
+	});
+
+	it('closes on Escape inside the dock without letting it reach panes behind', async () => {
+		const logs = new LogsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
+		const metrics = new MetricsController({ fetchFn: throwingFetch() as unknown as typeof fetch });
+		const diagnostics = new DiagnosticsController({
+			fetchFn: throwingFetch() as unknown as typeof fetch
+		});
+		render(TraceDockHarness, {
+			props: { logs, metrics, diagnostics, activity: seededActivity() }
+		});
+		expect(screen.getByLabelText('dock open').textContent).toBe('true');
+		await fireEvent.keyDown(screen.getByLabelText('Filter activity'), { key: 'Escape' });
+		expect(screen.getByLabelText('dock open').textContent).toBe('false');
+		expect(screen.getByLabelText('window escapes').textContent).toBe('0');
+	});
+});
+
+describe('DiagnosticsDock (server)', () => {
+	afterEach(() => {
+		cleanup();
+		vi.restoreAllMocks();
+	});
+
+	function okJson(body: unknown): Response {
+		return {
+			ok: true,
+			status: 200,
+			headers: new Headers(),
+			body: null,
+			json: async () => body
+		} as unknown as Response;
+	}
+
+	it('links log records to a trace by exact trace id only', async () => {
+		const logs = new LogsController({
+			fetchFn: vi.fn(
+				async () =>
+					({
+						ok: false,
+						status: 404,
+						headers: new Headers(),
+						body: null,
+						json: async () => ({ error: { code: 'not_found', message: 'Not found.' } })
+					}) as unknown as Response
+			) as unknown as typeof fetch,
+			sleepFn: async () => undefined
+		});
+		logs.entries = [
+			{
+				type: 'log',
+				id: 'log-1',
+				record: {
+					seq: 1,
+					tsMs: T0 + 10,
+					level: 'error',
+					target: 'app_standards_server::provider',
+					message: 'Linked server line',
+					fields: { outcome: 'provider_error' },
+					traceId: TRACE,
+					segments: [
+						{ text: 'Linked server line', fg: null, bold: false, dim: false, italic: false }
+					],
+					line: 'ERROR provider Linked server line'
+				}
+			},
+			{
+				type: 'log',
+				id: 'log-2',
+				record: {
+					seq: 2,
+					tsMs: T0 + 20,
+					level: 'info',
+					target: 'app_standards_server::provider',
+					message: 'Unrelated server line',
+					fields: {},
+					traceId: 'c'.repeat(32),
+					segments: [
+						{ text: 'Unrelated server line', fg: null, bold: false, dim: false, italic: false }
+					],
+					line: 'INFO provider Unrelated server line'
+				}
+			}
+		];
+
+		const diagnostics = new DiagnosticsController({
+			fetchFn: vi.fn(async (url: unknown) => {
+				const target = String(url);
+				if (target.includes('/observability/session')) return okJson({ ok: true });
+				if (target.includes(`/traces/${TRACE}`)) return okJson(rawDetail());
+				if (target.includes('/observability/traces')) return okJson(rawTraces());
+				throw new Error(`unexpected fetch ${target}`);
+			}) as unknown as typeof fetch
+		});
+		diagnostics.traces = parseTracesPayload(rawTraces());
+		diagnostics.tracesStatus = 'ready';
+
+		const metrics = new MetricsController({
+			fetchFn: vi.fn(async () => okJson({})) as unknown as typeof fetch
+		});
+		render(DiagnosticsDock, {
+			props: {
+				open: true,
+				tab: 'traces',
+				mode: 'server',
+				logs,
+				metrics,
+				diagnostics,
+				activity: seededActivity()
+			}
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: `View trace ${TRACE.slice(0, 8)}` }));
+		expect(await screen.findAllByText('chat.turn')).toBeTruthy();
+		const linked = await screen.findByRole('table', { name: 'Linked log records' });
+		expect(within(linked).getByText(/Linked server line/)).toBeTruthy();
+		expect(linked.textContent).not.toContain('Unrelated server line');
+	});
+});

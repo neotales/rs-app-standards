@@ -6,20 +6,44 @@
 		type TraceDetail
 	} from '#lib/diagnostics/client.js';
 	import { formatMetricsDayTime } from '#lib/metrics/client.js';
+	import { formatLogTime, type LogRecord } from '#lib/logs/client.js';
 	import type { DiagnosticsController } from '#lib/diagnostics/controller.svelte.js';
+	import type { LogViewEntry } from '#lib/logs/controller.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 
 	interface Props {
 		controller: DiagnosticsController;
+		/**
+		 * Current log-view entries, when the host has a log stream loaded.
+		 * Linked records are matched by exact trace id only — records
+		 * that merely look related are never attached to a trace.
+		 */
+		logEntries?: LogViewEntry[];
 	}
 
-	let { controller }: Props = $props();
+	let { controller, logEntries }: Props = $props();
 
 	const traces = $derived(controller.traces);
 	const detail = $derived(controller.detail);
 	const bars = $derived(detail ? spanBars(detail.spans) : []);
+	const linkedLogs = $derived(
+		logEntries === undefined || controller.selectedTraceId === null
+			? []
+			: logEntries.flatMap((entry) =>
+					entry.type === 'log' && entry.record.traceId === controller.selectedTraceId
+						? [entry.record]
+						: []
+				)
+	);
+
+	function linkedMessage(record: LogRecord): string {
+		const fields = Object.entries(record.fields)
+			.map(([key, value]) => ` ${key}=${String(value)}`)
+			.join('');
+		return `${record.message}${fields}`;
+	}
 
 	function outcomeText(statusCode: string, outcome: string): string {
 		return statusCode === 'ok' ? 'ok' : outcome === '' ? 'error' : outcome;
@@ -218,6 +242,46 @@
 								{/each}
 							</Table.Body>
 						</Table.Root>
+					{/if}
+
+					{#if logEntries !== undefined}
+						<h4 class="pt-3 text-sm font-medium">Linked log records</h4>
+						<p class="py-1 text-xs text-muted-foreground">
+							Records in the current log view whose trace id matches this trace exactly.
+						</p>
+						{#if linkedLogs.length === 0}
+							<p class="py-1 text-sm text-muted-foreground">
+								No records in the current log view share this trace id. Open the Logs tab to load
+								the log stream.
+							</p>
+						{:else}
+							<Table.Root aria-label="Linked log records">
+								<Table.Header>
+									<Table.Row>
+										<Table.Head scope="col">Time</Table.Head>
+										<Table.Head scope="col">Level</Table.Head>
+										<Table.Head scope="col">Source</Table.Head>
+										<Table.Head scope="col">Message</Table.Head>
+									</Table.Row>
+								</Table.Header>
+								<Table.Body>
+									{#each linkedLogs as record (record.seq)}
+										<Table.Row>
+											<Table.Cell class="whitespace-normal tabular-nums">
+												{formatLogTime(record.tsMs)}
+											</Table.Cell>
+											<Table.Cell class="font-mono text-xs uppercase">{record.level}</Table.Cell>
+											<Table.Cell class="[overflow-wrap:anywhere] whitespace-normal">
+												{record.target}
+											</Table.Cell>
+											<Table.Cell class="[overflow-wrap:anywhere] whitespace-normal">
+												{linkedMessage(record)}
+											</Table.Cell>
+										</Table.Row>
+									{/each}
+								</Table.Body>
+							</Table.Root>
+						{/if}
 					{/if}
 				{/if}
 			</section>

@@ -149,6 +149,20 @@ export function sanitizeLogSegments(input: unknown): LogSegment[] {
 	return segments;
 }
 
+/**
+ * Inline style for one sanitized segment. Segments reach here only
+ * after `sanitizeLogSegments` / the SGR allowlist parser, and render
+ * as text in a `<span>` — never as raw HTML.
+ */
+export function logSegmentStyle(segment: LogSegment): string {
+	const parts: string[] = [];
+	if (segment.fg) parts.push(`color:${segment.fg}`);
+	if (segment.bold) parts.push('font-weight:700');
+	if (segment.italic) parts.push('font-style:italic');
+	if (segment.dim) parts.push('opacity:0.75');
+	return parts.join(';');
+}
+
 /** Local `HH:MM:SS.mmm` for a record timestamp (empty when invalid). */
 export function formatLogTime(tsMs: number): string {
 	if (!Number.isFinite(tsMs) || tsMs < 0) return '';

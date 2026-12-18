@@ -14,6 +14,7 @@
 		type MetricsRange
 	} from '#lib/metrics/client.js';
 	import type { MetricsController } from '#lib/metrics/controller.svelte.js';
+	import type { LogViewEntry } from '#lib/logs/controller.svelte.js';
 	import { DiagnosticsController } from '#lib/diagnostics/controller.svelte.js';
 	import TracesPanel from '#lib/components/metrics/TracesPanel.svelte';
 	import ErrorsPanel from '#lib/components/metrics/ErrorsPanel.svelte';
@@ -29,10 +30,25 @@
 		controller: MetricsController;
 		/** Traces/errors state; a fresh one is created when the host does not supply it. */
 		diagnostics?: DiagnosticsController;
+		/** Current log-view entries for trace-linked records (exact trace id match). */
+		logEntries?: LogViewEntry[];
+		/**
+		 * Hosted inside the diagnostics dock: the dock supplies the title
+		 * and the Traces/Errors tabs, so the page header's back/title
+		 * block and this view's own tab list are hidden and only the
+		 * metrics section (range + refresh + content) renders.
+		 */
+		embedded?: boolean;
 		onBack: () => void;
 	}
 
-	let { controller, diagnostics = new DiagnosticsController(), onBack }: Props = $props();
+	let {
+		controller,
+		diagnostics = new DiagnosticsController(),
+		logEntries,
+		embedded = false,
+		onBack
+	}: Props = $props();
 
 	/** Active diagnostics tab. Metrics stays the default landing tab. */
 	let tab = $state('metrics');
@@ -156,17 +172,19 @@
 	class="flex min-h-0 flex-1 flex-col bg-background"
 >
 	<div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 pt-3 pb-2">
-		<Button variant="ghost" size="sm" class="h-11 min-h-11 px-3" onclick={onBack}>
-			<ArrowLeft />
-			Back
-		</Button>
-		<div class="min-w-0">
-			<h2 class="text-sm font-semibold">Diagnostics</h2>
-			<p class="text-xs text-muted-foreground">
-				Local sample metrics, traces, and errors recorded by this server. Not exported to
-				OpenTelemetry.
-			</p>
-		</div>
+		{#if !embedded}
+			<Button variant="ghost" size="sm" class="h-11 min-h-11 px-3" onclick={onBack}>
+				<ArrowLeft />
+				Back
+			</Button>
+			<div class="min-w-0">
+				<h2 class="text-sm font-semibold">Diagnostics</h2>
+				<p class="text-xs text-muted-foreground">
+					Local sample metrics, traces, and errors recorded by this server. Not exported to
+					OpenTelemetry.
+				</p>
+			</div>
+		{/if}
 		<div class="ml-auto flex flex-wrap items-center gap-x-3 gap-y-2">
 			{#if tab === 'metrics'}
 				<span class="flex items-center gap-2">
@@ -212,13 +230,15 @@
 		onValueChange={(value: string) => handleTabChange(value)}
 		class="flex min-h-0 flex-1 flex-col"
 	>
-		<div class="shrink-0 px-3 pb-2">
-			<Tabs.List aria-label="Diagnostics sections" class="h-11 min-h-11 w-full max-w-md">
-				<Tabs.Trigger value="metrics" class="min-h-11">Metrics</Tabs.Trigger>
-				<Tabs.Trigger value="traces" class="min-h-11">Traces</Tabs.Trigger>
-				<Tabs.Trigger value="errors" class="min-h-11">Errors</Tabs.Trigger>
-			</Tabs.List>
-		</div>
+		{#if !embedded}
+			<div class="shrink-0 px-3 pb-2">
+				<Tabs.List aria-label="Diagnostics sections" class="h-11 min-h-11 w-full max-w-md">
+					<Tabs.Trigger value="metrics" class="min-h-11">Metrics</Tabs.Trigger>
+					<Tabs.Trigger value="traces" class="min-h-11">Traces</Tabs.Trigger>
+					<Tabs.Trigger value="errors" class="min-h-11">Errors</Tabs.Trigger>
+				</Tabs.List>
+			</div>
+		{/if}
 
 		<Tabs.Content value="metrics" class="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
 			{#if controller.errorMessage !== null && !disabled}
@@ -482,7 +502,7 @@
 		</Tabs.Content>
 
 		<Tabs.Content value="traces" class="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
-			<TracesPanel controller={diagnostics} />
+			<TracesPanel controller={diagnostics} {logEntries} />
 		</Tabs.Content>
 
 		<Tabs.Content value="errors" class="min-h-0 flex-1 overflow-y-auto px-3 pb-4">

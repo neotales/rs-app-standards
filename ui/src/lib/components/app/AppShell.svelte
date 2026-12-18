@@ -41,7 +41,11 @@
 		storeEditorPalettePreference,
 		type EditorPalettePreference
 	} from '#lib/editor/theme.js';
-	import { APP_SHELL_CONTEXT, type AppShellContext } from '#lib/shell-context.js';
+	import {
+		APP_SHELL_CONTEXT,
+		type AppShellContext,
+		type DiagnosticsDockTab
+	} from '#lib/shell-context.js';
 	import { WorkspaceController } from '#lib/workspace/controller.svelte.js';
 	import type { SearchHit } from '#lib/workspace/search.js';
 	import {
@@ -135,6 +139,40 @@
 	let globalSettingsOpen = $state(false);
 	let settingsOpenerId: string | null = null;
 	let wasGlobalSettingsOpen = false;
+
+	/** Global diagnostics dock (overlay over any route; last-used tab kept). */
+	let diagnosticsDockOpen = $state(false);
+	let diagnosticsDockTab = $state<DiagnosticsDockTab>('logs');
+	let dockOpenerId = 'diagnostics-dock-trigger';
+	let wasDiagnosticsDockOpen = false;
+
+	// The dock (and the log/metrics panels it pulls in) loads lazily on
+	// first open, so the shell every route shares stays light.
+	type DiagnosticsDockComponent =
+		typeof import('#lib/components/diagnostics/DiagnosticsDock.svelte').default;
+	let diagnosticsDockComponent = $state<DiagnosticsDockComponent | null>(null);
+
+	function openDiagnosticsDock(tab?: DiagnosticsDockTab): void {
+		if (tab !== undefined) diagnosticsDockTab = tab;
+		diagnosticsDockOpen = true;
+		if (diagnosticsDockComponent === null) {
+			void import('#lib/components/diagnostics/DiagnosticsDock.svelte').then((module) => {
+				diagnosticsDockComponent = module.default;
+			});
+		}
+	}
+
+	// Closing the dock returns focus to its trigger, like the settings sheet.
+	$effect(() => {
+		const openNow = diagnosticsDockOpen;
+		if (wasDiagnosticsDockOpen && !openNow) {
+			const openerId = dockOpenerId;
+			void tick().then(() => {
+				document.getElementById(openerId)?.focus();
+			});
+		}
+		wasDiagnosticsDockOpen = openNow;
+	});
 
 	function openGlobalSettings(openerId: string): void {
 		settingsOpenerId = openerId;
@@ -371,6 +409,7 @@
 			targetId === 'chat-composer' ||
 			targetId === 'log-filter' ||
 			targetId === 'local-log-filter' ||
+			targetId === 'pipeline-log-filter' ||
 			targetId === 'metrics-range'
 		) {
 			return;
@@ -410,6 +449,7 @@
 		},
 		appSettings,
 		openGlobalSettings: () => openGlobalSettings('layouts-global-settings-cog'),
+		openDiagnosticsDock: (tab?: DiagnosticsDockTab) => openDiagnosticsDock(tab),
 		onThemeChange: handleThemeChange,
 		onEditorPaletteChange: handleEditorPaletteChange,
 		goHome: () => onGoHome?.()
@@ -562,6 +602,20 @@
 			</nav>
 
 			<div class="ml-auto flex items-center gap-2 min-[1100px]:ml-0">
+				<Button
+					id="diagnostics-dock-trigger"
+					variant="ghost"
+					size="icon-sm"
+					class="min-h-11 min-w-11"
+					aria-label="Open diagnostics dock"
+					title="Diagnostics dock"
+					onclick={() => {
+						dockOpenerId = 'diagnostics-dock-trigger';
+						openDiagnosticsDock();
+					}}
+				>
+					<Activity />
+				</Button>
 				<ThemePicker value={themeValue} onChange={handleThemeChange} />
 				<AccountMenu
 					controller={account}
@@ -584,6 +638,19 @@
 	</header>
 
 	<GlobalSettingsSheet bind:open={globalSettingsOpen} controller={appSettings} />
+
+	{#if diagnosticsDockComponent !== null}
+		{@const DiagnosticsDock = diagnosticsDockComponent}
+		<DiagnosticsDock
+			bind:open={diagnosticsDockOpen}
+			bind:tab={diagnosticsDockTab}
+			{mode}
+			{logs}
+			{metrics}
+			{diagnostics}
+			{activity}
+		/>
+	{/if}
 
 	<Sheet.Root bind:open={navSheetOpen}>
 		<Sheet.Content side="left" class="w-[85vw] max-w-[320px] gap-0 p-0">

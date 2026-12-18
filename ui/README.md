@@ -468,6 +468,26 @@ every build instead of 404ing.
   total and per-action/per-level activity counts, last activity time,
   unsaved-file count, and storage health as plain status — no tabs, no
   charts, and no fabricated series.
+- Diagnostics dock (every route): the Activity button in the header opens a
+  bottom sheet over the current page — no navigation, so editor/chat drafts
+  and focus are untouched, and closing (button or Escape) returns focus to
+  the trigger. It is compact by default (about 38vh on desktop, taller on
+  narrow screens) with an Expand/Restore toggle for long output, and its
+  Logs/Traces/Metrics/Errors tabs reuse the same panels as the full pages:
+  in the server build the guarded log stream opens while the dock is open
+  and pauses with its cursor intact when it closes, traces link log records
+  by exact trace id only, and links jump to the full pages. In the static
+  build the dock derives bounded local traces (one point-in-time operation
+  per local activity entry — duration is not recorded locally), error rows,
+  and counts from the real activity log, and the Logs tab adds a clearly
+  labelled **example pipeline log**: a fixed set of representative lines
+  rendered through the bounded SGR allowlist parser as text spans (OSC,
+  links, and other controls stripped; cyan-family codes fall back to the
+  default foreground), with text/level filters including Trace only, Follow,
+  Pause, Copy plain text, Clear view, and Reset. The example is output-only
+  — nothing runs and no command is sent — and the static build still makes
+  no `/api/*` requests. A Ghostty WASM renderer remains an unadopted seam
+  (`src/lib/logs/log-renderer.ts`) pending a browser proof.
 - Chat view (`/chat`): in the server build, a full view with New chat and
   close (close navigates back to the workspace). Turns stream as
   same-origin SSE (`POST /api/chat/turns`) with secure random single-use

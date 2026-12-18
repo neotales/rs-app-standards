@@ -2,9 +2,9 @@
 	import {
 		LEVEL_RANK,
 		formatLogTime,
+		logSegmentStyle,
 		plainLogLine,
 		type CaptureLevel,
-		type LogSegment,
 		type ViewerLevel
 	} from '#lib/logs/client.js';
 	import type { LogsController, LogViewEntry } from '#lib/logs/controller.svelte.js';
@@ -100,15 +100,6 @@
 		const el = scrollerElement;
 		if (!el) return;
 		following = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-	}
-
-	function segmentStyle(segment: LogSegment): string {
-		const parts: string[] = [];
-		if (segment.fg) parts.push(`color:${segment.fg}`);
-		if (segment.bold) parts.push('font-weight:700');
-		if (segment.italic) parts.push('font-style:italic');
-		if (segment.dim) parts.push('opacity:0.75');
-		return parts.join(';');
 	}
 
 	function fieldSuffix(entry: Extract<LogViewEntry, { type: 'log' }>): string {
@@ -386,7 +377,7 @@
 							</span>
 							<span class="text-muted-foreground">{entry.record.target}</span>
 							{#each entry.record.segments as segment, segmentIndex (segmentIndex)}<span
-									style={segmentStyle(segment)}
+									style={logSegmentStyle(segment)}
 								>
 									{segment.text}
 								</span>{/each}{fieldSuffix(entry)}

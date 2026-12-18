@@ -62,7 +62,12 @@
 <h1 class="sr-only">Diagnostics</h1>
 
 {#if effectiveMode === 'server' && metrics}
-	<MetricsView controller={metrics} {diagnostics} onBack={goHome} />
+	<MetricsView
+		controller={metrics}
+		{diagnostics}
+		logEntries={shell?.logs.entries}
+		onBack={goHome}
+	/>
 {:else if activity}
 	<LocalDiagnosticsView
 		controller={activity}

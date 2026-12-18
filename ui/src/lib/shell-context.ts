@@ -9,6 +9,9 @@ import type { LogsController } from '#lib/logs/controller.svelte.js';
 import type { MetricsController } from '#lib/metrics/controller.svelte.js';
 import type { WorkspaceController } from '#lib/workspace/controller.svelte.js';
 
+/** Tabs of the global diagnostics dock (overlay over any route). */
+export type DiagnosticsDockTab = 'logs' | 'traces' | 'metrics' | 'errors';
+
 /**
  * Everything the persistent app shell (`(app)/+layout.svelte`) owns and
  * route pages consume via context: controllers created once so drafts,
@@ -45,6 +48,12 @@ export interface AppShellContext {
 	onEditorPaletteChange: (value: string) => void;
 	/** Open the app-wide Global settings sheet (artwork / status bar). */
 	openGlobalSettings: () => void;
+	/**
+	 * Open the global diagnostics dock over the current route (no
+	 * navigation; drafts and the underlying page stay untouched).
+	 * Defaults to the dock's last-used tab.
+	 */
+	openDiagnosticsDock: (tab?: DiagnosticsDockTab) => void;
 	/** App-wide browser-local settings (separate from personal settings). */
 	appSettings: AppSettingsController;
 	/** Navigate back to the workspace (client-side, no reload). */
