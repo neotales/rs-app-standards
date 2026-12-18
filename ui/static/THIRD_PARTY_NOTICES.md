@@ -16,6 +16,12 @@ The Christmas whole theme displays its masthead sign in Berkshire Swash
 (Astigmatic), shipped locally as `fonts/BerkshireSwash.woff2` under the SIL
 Open Font License 1.1; the full licence text ships alongside it as
 `fonts/OFL-BerkshireSwash.txt` and is summarised at the end of this file.
+The other five expressive themes display their titles in Creepster
+(Font Diner), Uncial Antiqua (Astigmatic), Pacifico (The Pacifico Project
+Authors), Cinzel Decorative (Natanael Gama), and Press Start 2P (The Press
+Start 2P Project Authors), shipped locally as `fonts/*.woff2` under the SIL
+Open Font License 1.1 with full licence texts in `fonts/OFL-*.txt`,
+summarised at the end of this file.
 
 The workspace file icons under `file-icons/` are a small subset of
 Material Icon Theme artwork, reproduced with the fill changes listed in
@@ -392,3 +398,25 @@ copied, merged, embedded, bundled, and redistributed freely under the OFL,
 provided copies include the copyright notice and licence, derivative works
 also stay under the OFL, and the Reserved Font Names are not used by
 derivative works.
+
+## Expressive display fonts — SIL Open Font License 1.1
+
+- Creepster — Copyright (c) 2011, Font Diner, Inc (diner@fontdiner.com),
+  with Reserved Font Names "Creepster". Licence: `fonts/OFL-creepster.txt`.
+- Uncial Antiqua — Copyright (c) 2011 by Brian J. Bonislawsky DBA
+  Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Names
+  "Uncial Antiqua". Licence: `fonts/OFL-uncialantiqua.txt`.
+- Pacifico — Copyright 2018 The Pacifico Project Authors
+  (https://github.com/googlefonts/Pacifico). Licence:
+  `fonts/OFL-pacifico.txt`.
+- Cinzel Decorative — Copyright (c) 2012 Natanael Gama
+  (info@ndiscovered.com), with Reserved Font Name 'Cinzel'. Licence:
+  `fonts/OFL-cinzeldecorative.txt`.
+- Press Start 2P — Copyright 2012 The Press Start 2P Project Authors
+  (cody@zone38.net), with Reserved Font Name "Press Start 2P". Licence:
+  `fonts/OFL-pressstart2p.txt`.
+
+Each font is used only by its own expressive whole theme's display titles
+and signs, is embedded locally (no runtime CDN), and otherwise follows the
+same SIL OFL 1.1 terms summarised for Berkshire Swash above: the full
+licence text ships beside each font file.

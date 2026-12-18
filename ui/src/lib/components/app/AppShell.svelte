@@ -152,6 +152,8 @@
 	// data-saving gates suppress the pictures (structure stays, colours
 	// stay); ordinary, high-contrast, and system preferences are plain.
 	const expressiveId = $derived(expressiveThemeId(themeValue));
+	/** Themes whose file navigator lives on the right (DOM follows the visual side). */
+	const rightFiles = $derived(expressiveId === 'st-patricks' || expressiveId === 'pixel-chronicle');
 	const artThemeId = $derived(effectiveThemeArtId(themeValue, { ...themeArtEnv, forcedColors }));
 	const themeArtEnabled = $derived(
 		shouldLoadThemeArt(themeValue, { ...themeArtEnv, forcedColors })
@@ -443,6 +445,13 @@
 					editorPaletteForcedReason={effectiveEditorPalette.forcedReason}
 				/>
 			</div>
+			<ThemeArt
+				themeId={artThemeId}
+				variant="companion"
+				artEnabled={themeArtEnabled}
+				part="theme-companion"
+				class="arch-companion"
+			/>
 		</div>
 	</header>
 
@@ -528,11 +537,20 @@
 	</Sheet.Root>
 
 	<div
+		data-vael-part="content"
 		class={expressiveId === null
 			? 'relative flex min-h-0 flex-1'
 			: 'relative flex min-h-0 flex-1 gap-2 p-2 sm:gap-3 sm:p-3'}
 	>
+		<ThemeArt
+			themeId={artThemeId}
+			variant="backdrop"
+			artEnabled={themeArtEnabled}
+			part="content-backdrop"
+			class="content-backdrop"
+		/>
 		<div
+			data-vael-part="workspace"
 			class={isWorkspace
 				? expressiveId === null
 					? 'flex min-h-0 min-w-0 flex-1'
@@ -541,31 +559,39 @@
 			inert={!isWorkspace}
 			aria-hidden={!isWorkspace}
 		>
-			<aside
-				data-vael-part="navigator-panel"
-				class={expressiveId === null
-					? 'hairline-r hidden w-[260px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] md:flex'
-					: 'hidden w-[260px] shrink-0 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-sunken)] md:flex'}
-			>
-				<Navigator
-					idPrefix="aside"
-					files={workspace.fileEntries}
-					activePath={workspace.activePath}
-					bind:query={workspace.query}
-					hits={workspace.hits}
-					onOpenFile={openFile}
-					onJump={jumpToHit}
-				/>
-				<ThemeArt
-					themeId={artThemeId}
-					variant="rail"
-					artEnabled={themeArtEnabled}
-					class="h-[min(270px,26dvh)] w-full shrink-0"
-				/>
-			</aside>
+			{#snippet navigatorPanel()}
+				<aside
+					data-vael-part="navigator-panel"
+					class={expressiveId === null
+						? 'hairline-r hidden w-[260px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] md:flex'
+						: 'hidden w-[260px] shrink-0 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-sunken)] md:flex'}
+				>
+					<Navigator
+						idPrefix="aside"
+						files={workspace.fileEntries}
+						activePath={workspace.activePath}
+						bind:query={workspace.query}
+						hits={workspace.hits}
+						onOpenFile={openFile}
+						onJump={jumpToHit}
+					/>
+					<ThemeArt
+						themeId={artThemeId}
+						variant="rail"
+						artEnabled={themeArtEnabled}
+						class="h-[min(270px,26dvh)] w-full shrink-0"
+					/>
+				</aside>
+			{/snippet}
+			{#if !rightFiles}
+				{@render navigatorPanel()}
+			{/if}
 
 			<Sheet.Root bind:open={navigatorSheetOpen}>
-				<Sheet.Content side="left" class="w-[85vw] max-w-[320px] gap-0 p-0">
+				<Sheet.Content
+					side={rightFiles ? 'right' : 'left'}
+					class="w-[85vw] max-w-[320px] gap-0 p-0"
+				>
 					<Sheet.Header class="hairline-b px-4 py-3">
 						<Sheet.Title>Workspace navigator</Sheet.Title>
 						<Sheet.Description class="sr-only">Files and search</Sheet.Description>
@@ -620,6 +646,9 @@
 					onEngineChange={(kind) => activity.record('editor.engine_changed', kind)}
 				/>
 			</main>
+			{#if rightFiles}
+				{@render navigatorPanel()}
+			{/if}
 		</div>
 
 		<div

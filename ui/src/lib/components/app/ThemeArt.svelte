@@ -61,7 +61,7 @@
 			<img
 				{src}
 				alt=""
-				width="1440"
+				width={scene?.sceneWidth ?? 1440}
 				height="420"
 				fetchpriority="low"
 				decoding="async"
@@ -99,7 +99,7 @@
 			<img
 				{src}
 				alt=""
-				width="1440"
+				width={scene?.sceneWidth ?? 1440}
 				height="420"
 				loading="lazy"
 				decoding="async"

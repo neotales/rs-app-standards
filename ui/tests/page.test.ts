@@ -532,6 +532,40 @@ describe('sample workspace page', () => {
 		expect(editor().value).toBe('draft kept across rapid switches\n');
 	});
 
+	it('keeps the same editor node, draft, and caret across right-files themes', async () => {
+		const { container } = renderShell();
+		await fireEvent.input(editor(), { target: { value: 'draft kept across layouts\n' } });
+		editor().setSelectionRange(6, 6);
+		const before = editor();
+
+		async function applyTheme(label: string): Promise<void> {
+			await fireEvent.click(screen.getByRole('button', { name: /Appearance:/ }));
+			await fireEvent.input(screen.getByLabelText('Search themes'), {
+				target: { value: label }
+			});
+			await fireEvent.click(await screen.findByText(label));
+			await fireEvent.click(screen.getByRole('button', { name: 'Apply theme' }));
+		}
+
+		// St Patrick's and Pixel Chronicle move the navigator to the
+		// right in the DOM; the editor node itself must not remount.
+		await applyTheme("St Patrick's");
+		expect(document.documentElement.getAttribute('data-vael-theme')).toBe('st-patricks');
+		expect(editor()).toBe(before);
+		expect(editor().value).toBe('draft kept across layouts\n');
+		expect(editor().selectionStart).toBe(6);
+
+		await applyTheme('Pixel Chronicle');
+		expect(document.documentElement.getAttribute('data-vael-theme')).toBe('pixel-chronicle');
+		expect(editor()).toBe(before);
+		expect(editor().value).toBe('draft kept across layouts\n');
+
+		await applyTheme('Shades of Jade');
+		expect(document.documentElement.getAttribute('data-vael-theme')).toBe('shades-of-jade');
+		expect(editor()).toBe(before);
+		expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
+	});
+
 	it('migrates a legacy skin over the old colour on first load, preserving the profile', async () => {
 		localStorage.setItem('app-standards:sample-workspace:theme-preference:v1', 'obsidian-amethyst');
 		localStorage.setItem(

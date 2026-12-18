@@ -25,8 +25,10 @@ import { THEME_OPTIONS } from './theme.js';
 export interface ThemeScene {
 	/** Shared theme ID (also the retired v1 skin ID, kept as a stable file name). */
 	themeId: string;
-	/** Panorama scene URL (1440x420). */
+	/** Panorama scene URL (1440x420, except Christmas at 3600x420). */
 	sceneSrc: string;
+	/** Intrinsic panorama width in px (height is always 420). */
+	sceneWidth?: number;
 	/** Companion close-up URL (400x360). */
 	hearthSrc: string;
 }
@@ -41,6 +43,7 @@ export const THEME_SCENES: readonly ThemeScene[] = [
 	{
 		themeId: 'winter-yuletide',
 		sceneSrc: '/skins/winter-yuletide-scene.svg',
+		sceneWidth: 3600,
 		hearthSrc: '/skins/winter-yuletide-hearth.svg'
 	},
 	{

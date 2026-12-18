@@ -59,17 +59,19 @@
 	}
 </script>
 
-<div class="space-y-4">
-	<div class="flex flex-wrap items-start gap-x-4 gap-y-3">
-		<div class="min-w-0 flex-1 space-y-1">
-			<h1 class="text-xl leading-7 font-semibold">{title}</h1>
-			<p class="max-w-xl text-sm leading-6 text-muted-foreground">{description}</p>
-		</div>
-		{@render actions?.()}
-		{#if !shell}
-			<ThemePicker value={themeValue} onChange={handleThemeChange} />
-		{/if}
+<div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+	<div class="min-w-0 flex-1 space-y-1 max-sm:basis-full">
+		<h1 class="text-xl leading-7 font-semibold">{title}</h1>
+		<p class="max-w-xl text-sm leading-6 text-muted-foreground">{description}</p>
 	</div>
+	{#if actions}
+		<div class="flex items-center gap-2">
+			{@render actions()}
+		</div>
+	{/if}
+	{#if !shell}
+		<ThemePicker value={themeValue} onChange={handleThemeChange} />
+	{/if}
 
 	<nav aria-label="Component pages" class="flex flex-wrap gap-1">
 		<Button

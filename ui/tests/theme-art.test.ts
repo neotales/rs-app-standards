@@ -79,8 +79,12 @@ describe('whole-theme scene catalogue', () => {
 			const scene = themeScene(id);
 			expect(scene, id).toBeTruthy();
 			expect(themeOption(id).label).toBe(label);
+			// Christmas ships Astra's compact wide scene: the original
+			// 1440px action centred in a 3600px panorama, same height.
+			const sceneViewBox =
+				id === 'winter-yuletide' ? 'viewBox="0 0 3600 420"' : 'viewBox="0 0 1440 420"';
 			for (const [src, viewBox] of [
-				[scene?.sceneSrc, 'viewBox="0 0 1440 420"'],
+				[scene?.sceneSrc, sceneViewBox],
 				[scene?.hearthSrc, 'viewBox="0 0 400 360"']
 			] as const) {
 				expect(src, id).toBeTruthy();
