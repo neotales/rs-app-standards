@@ -79,8 +79,9 @@
 				</tbody>
 			</table>
 			<p class="pt-3 text-xs text-muted-foreground">
-				To change how this sample looks for you, use Personal settings in the account menu. There is
-				no sign-in and no shared or global setting in this sample.
+				To change how this sample looks for you, use Personal settings in the account menu. App-wide
+				artwork and status-bar preferences live in Global settings (the cog at the foot of the side
+				pane). This preview is read-only, and there is no sign-in.
 			</p>
 		</div>
 

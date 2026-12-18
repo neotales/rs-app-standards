@@ -60,3 +60,12 @@ html[data-vael-theme='vercel']
 	> div:not([data-vael-part='theme-companion']) {
 	margin-left: auto;
 }
+
+/* Narrow widths wrap the header controls; the row must grow to its full
+   intrinsic height instead of overflowing into the editor toolbar. */
+@media (max-width: 767px) {
+	html[data-vael-theme='vercel'][data-theme='dark'] [data-vael-part='app-header'] {
+		height: auto;
+		min-height: 3rem;
+	}
+}

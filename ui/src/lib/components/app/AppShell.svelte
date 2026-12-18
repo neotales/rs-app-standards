@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { PersonalSettingsController } from '#lib/account/controller.svelte.js';
+	import { AppSettingsController } from '#lib/app-settings.svelte.js';
 	import {
 		effectiveThemeArtId,
 		expressiveThemeId,
@@ -14,6 +15,7 @@
 	import { MetricsController } from '#lib/metrics/controller.svelte.js';
 	import AccountMenu from '#lib/components/account/AccountMenu.svelte';
 	import FantasyTrim from '#lib/components/app/FantasyTrim.svelte';
+	import GlobalSettingsSheet from '#lib/components/app/GlobalSettingsSheet.svelte';
 	import HolidayMotion from '#lib/components/app/HolidayMotion.svelte';
 	import HolidayTrim from '#lib/components/app/HolidayTrim.svelte';
 	import ThemeArt from '#lib/components/app/ThemeArt.svelte';
@@ -65,6 +67,8 @@
 		mode?: BackendMode;
 		/** Client-side navigation home, supplied by the layout (`goto`). */
 		onGoHome?: () => void | Promise<void>;
+		/** App-wide settings controller override (tests). */
+		appSettings?: AppSettingsController;
 		/** Controller overrides (tests); defaults are created once here. */
 		workspace?: WorkspaceController;
 		activity?: ActivityController;
@@ -86,7 +90,8 @@
 		logs: logsProp,
 		metrics: metricsProp,
 		diagnostics: diagnosticsProp,
-		account: accountProp
+		account: accountProp,
+		appSettings: appSettingsProp
 	}: Props = $props();
 
 	// Controllers are created exactly once, here in the shell that
@@ -114,6 +119,8 @@
 			onCommit: (key) => activity.record('settings.changed', key)
 		});
 	// svelte-ignore state_referenced_locally
+	const appSettings = appSettingsProp ?? new AppSettingsController();
+	// svelte-ignore state_referenced_locally
 	const mode: BackendMode = modeProp ?? capability.mode;
 
 	let themeValue = $state<string>('system');
@@ -122,29 +129,29 @@
 	/** Live system colour scheme, for resolving the `system` app theme in JS. */
 	let systemPrefersDark = $state(false);
 	let navigatorSheetOpen = $state(false);
-	/** Shared Personal settings sheet (Global settings cog), owned here so
-	    every cog (workspace pane, sheets, Layouts pane) opens the same
-	    working surface: theme, editor palette, density, and motion. */
-	let appSettingsOpen = $state(false);
+	/** Global settings sheet (cog), owned here so every cog (workspace pane,
+	    sheets, Layouts pane) opens the same app-wide surface. Personal
+	    settings stay in the account menu. */
+	let globalSettingsOpen = $state(false);
 	let settingsOpenerId: string | null = null;
-	let wasAppSettingsOpen = false;
+	let wasGlobalSettingsOpen = false;
 
-	function openAppSettings(openerId: string): void {
+	function openGlobalSettings(openerId: string): void {
 		settingsOpenerId = openerId;
-		appSettingsOpen = true;
+		globalSettingsOpen = true;
 	}
 
 	// Closing the settings sheet returns focus to the cog that opened it.
 	$effect(() => {
-		const open = appSettingsOpen;
-		if (wasAppSettingsOpen && !open && settingsOpenerId !== null) {
+		const open = globalSettingsOpen;
+		if (wasGlobalSettingsOpen && !open && settingsOpenerId !== null) {
 			const openerId = settingsOpenerId;
 			settingsOpenerId = null;
 			void tick().then(() => {
 				document.getElementById(openerId)?.focus();
 			});
 		}
-		wasAppSettingsOpen = open;
+		wasGlobalSettingsOpen = open;
 	});
 	let navSheetOpen = $state(false);
 	/** Forced-colors mode suppresses theme art entirely (checked in onMount). */
@@ -201,7 +208,10 @@
 	);
 	const artThemeId = $derived(effectiveThemeArtId(themeValue, { ...themeArtEnv, forcedColors }));
 	const themeArtEnabled = $derived(
-		shouldLoadThemeArt(themeValue, { ...themeArtEnv, forcedColors })
+		// The app-wide artwork switch gates every decorative request on
+		// top of the data/forced-color gates (which remain stronger).
+		appSettings.settings.decorativeArtwork &&
+			shouldLoadThemeArt(themeValue, { ...themeArtEnv, forcedColors })
 	);
 
 	/**
@@ -257,6 +267,7 @@
 		applyThemePreference(preference, document.documentElement);
 		editorPaletteValue = readEditorPalettePreference();
 		account.load();
+		appSettings.load();
 
 		themeArtEnv = readThemeArtEnv();
 		const forcedQuery = window.matchMedia('(forced-colors: active)');
@@ -397,7 +408,8 @@
 		get themeArtEnabled() {
 			return themeArtEnabled;
 		},
-		openAppSettings: () => openAppSettings('layouts-global-settings-cog'),
+		appSettings,
+		openGlobalSettings: () => openGlobalSettings('layouts-global-settings-cog'),
 		onThemeChange: handleThemeChange,
 		onEditorPaletteChange: handleEditorPaletteChange,
 		goHome: () => onGoHome?.()
@@ -548,7 +560,6 @@
 			<div class="ml-auto flex items-center gap-2 min-[1100px]:ml-0">
 				<ThemePicker value={themeValue} onChange={handleThemeChange} />
 				<AccountMenu
-					bind:settingsOpen={appSettingsOpen}
 					controller={account}
 					{themeValue}
 					onThemeChange={handleThemeChange}
@@ -567,6 +578,8 @@
 			/>
 		</div>
 	</header>
+
+	<GlobalSettingsSheet bind:open={globalSettingsOpen} controller={appSettings} />
 
 	<Sheet.Root bind:open={navSheetOpen}>
 		<Sheet.Content side="left" class="w-[85vw] max-w-[320px] gap-0 p-0">
@@ -718,7 +731,7 @@
 							size="sm"
 							class="h-11 min-h-11 w-full justify-start gap-2 px-2"
 							aria-label="Global settings"
-							onclick={() => openAppSettings('global-settings-cog')}
+							onclick={() => openGlobalSettings('global-settings-cog')}
 						>
 							<Settings />
 							Global settings
@@ -764,7 +777,7 @@
 								aria-label="Global settings"
 								onclick={() => {
 									navigatorSheetOpen = false;
-									void tick().then(() => openAppSettings('workspace-navigator-button'));
+									void tick().then(() => openGlobalSettings('workspace-navigator-button'));
 								}}
 							>
 								<Settings />
@@ -829,7 +842,9 @@
 
 	<footer
 		data-vael-part="status"
-		class="hairline-t relative flex h-7 shrink-0 items-center gap-4 px-3 font-mono text-xs text-muted-foreground"
+		class={appSettings.settings.showStatusBar
+			? 'hairline-t relative flex h-7 shrink-0 items-center gap-4 px-3 font-mono text-xs text-muted-foreground'
+			: 'sr-only'}
 	>
 		{#if isWorkspace}
 			<span>Ln {workspace.caret.line}, Col {workspace.caret.column}</span>

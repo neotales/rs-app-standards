@@ -152,17 +152,6 @@
 		}
 	}
 
-	/* Narrow headers wrap instead of overflowing: the sign keeps row one
-	   with the menu/files buttons, controls drop to a second row. */
-	@media (max-width: 767px) {
-		[data-vael-part='app-header'] {
-			flex-wrap: wrap;
-			height: auto;
-			min-height: 3rem;
-			row-gap: 0.25rem;
-		}
-	}
-
 	/*
 	 * Textarea fallback selection follows the editor palette
 	 * variable scoped on the editor surface (application tint when
@@ -248,6 +237,17 @@
 	):not([data-vael-part='holiday-flight']) {
 	position: relative;
 }
+/* Narrow headers wrap instead of overflowing: the sign keeps row one
+   with the menu/files buttons, controls drop to a second row. */
+@media (max-width: 767px) {
+	[data-vael-part='app-header'] {
+		flex-wrap: wrap;
+		height: auto;
+		min-height: 3rem;
+		row-gap: 0.25rem;
+	}
+}
+
 /* Collapse the rail art slot on short viewports before it displaces file rows. */
 @media (max-height: 560px) {
 	[data-vael-part='theme-rail'] {

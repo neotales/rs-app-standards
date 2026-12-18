@@ -49,7 +49,7 @@
 					size="sm"
 					class="h-11 min-h-11 w-full justify-start gap-2 px-2"
 					aria-label="Global settings"
-					onclick={() => shell.openAppSettings()}
+					onclick={() => shell.openGlobalSettings()}
 				>
 					<Settings />
 					Global settings

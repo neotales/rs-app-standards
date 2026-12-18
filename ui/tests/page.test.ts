@@ -106,24 +106,47 @@ describe('sample workspace page', () => {
 		expect(editor().selectionStart).toBeGreaterThan(0);
 	});
 
-	it('global settings cog opens the personal settings sheet and returns focus', async () => {
+	it('global settings cog opens the global sheet, toggles persist, and returns focus', async () => {
 		const { container } = renderShell();
 		const cog = container.querySelector<HTMLElement>('#global-settings-cog');
 		expect(cog).toBeTruthy();
 		await fireEvent.click(cog as HTMLElement);
 		const sheet = await vi.waitFor(() => {
-			const found = document.querySelector('[data-vael-part="personal-settings"]');
+			const found = document.querySelector('[data-vael-part="global-settings"]');
 			expect(found).toBeTruthy();
 			return found as HTMLElement;
 		});
-		expect(within(sheet).getByText('Theme')).toBeTruthy();
-		expect(within(sheet).getByText('Density')).toBeTruthy();
-		expect(within(sheet).getByText('Motion')).toBeTruthy();
-		// Not the read-only defaults preview and not the Appearance route.
-		expect(within(sheet).queryByText(/Preview local defaults/)).toBeNull();
+		// Genuine app-wide controls, distinct from personal settings and
+		// from the read-only defaults preview.
+		const artworkSwitch = within(sheet).getByRole('switch', { name: /Decorative artwork/ });
+		const statusSwitch = within(sheet).getByRole('switch', { name: /Status bar/ });
+		expect(artworkSwitch.getAttribute('aria-checked')).toBe('true');
+		expect(statusSwitch.getAttribute('aria-checked')).toBe('true');
+		expect(within(sheet).queryByText(/Density/)).toBeNull();
+
+		// Status bar off: footer leaves visual layout (sr-only) but its
+		// accessible text stays in the tree.
+		await fireEvent.click(statusSwitch);
+		await vi.waitFor(() => {
+			const footer = container.querySelector('[data-vael-part="status"]');
+			expect(footer?.className).toContain('sr-only');
+			expect(footer?.textContent).toContain('All files saved');
+		});
+
+		// Artwork off persists under the app-settings key (separate from
+		// the personal-settings key).
+		await fireEvent.click(artworkSwitch);
+		await vi.waitFor(() => {
+			const stored = JSON.parse(
+				localStorage.getItem('app-standards:sample-workspace:app-settings:v1') ?? '{}'
+			) as Record<string, unknown>;
+			expect(stored.decorativeArtwork).toBe(false);
+			expect(stored.showStatusBar).toBe(false);
+		});
+
 		await fireEvent.keyDown(document, { key: 'Escape' });
 		await vi.waitFor(() => {
-			expect(document.querySelector('[data-vael-part="personal-settings"]')).toBeNull();
+			expect(document.querySelector('[data-vael-part="global-settings"]')).toBeNull();
 		});
 		expect(document.activeElement?.id).toBe('global-settings-cog');
 	});

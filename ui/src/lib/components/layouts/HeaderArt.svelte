@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { getContext } from 'svelte';
+	import { APP_SHELL_CONTEXT, type AppShellContext } from '#lib/shell-context.js';
 	interface Props {
 		/** Which editorial header illustration to reserve space for. */
 		art: 'airship' | 'compass';
@@ -25,6 +27,9 @@
 		compass: { src: '/layouts/explorer-compass.webp', width: 560, height: 452 }
 	} as const;
 	const src = $derived(sources[art]);
+	const shell = getContext<AppShellContext | undefined>(APP_SHELL_CONTEXT);
+	/** App-wide artwork switch (stronger data/forced gates still apply). */
+	const decorativeAllowed = $derived(shell?.appSettings.settings.decorativeArtwork ?? true);
 
 	function artAllowed(): boolean {
 		try {
@@ -51,7 +56,7 @@
 	$effect(() => {
 		void art;
 		const update = () => {
-			showArt = artAllowed();
+			showArt = decorativeAllowed && artAllowed();
 		};
 		update();
 		const forcedQuery = window.matchMedia('(forced-colors: active)');

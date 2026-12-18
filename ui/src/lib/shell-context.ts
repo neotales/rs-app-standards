@@ -1,4 +1,5 @@
 import type { PersonalSettingsController } from '#lib/account/controller.svelte.js';
+import type { AppSettingsController } from './app-settings.svelte.js';
 import type { ActivityController } from '#lib/activity/controller.svelte.js';
 import type { BackendMode } from '#lib/capability.js';
 import type { ChatController } from '#lib/chat/controller.svelte.js';
@@ -42,8 +43,10 @@ export interface AppShellContext {
 	onThemeChange: (value: string) => void;
 	/** Choose an editor palette (records local activity). */
 	onEditorPaletteChange: (value: string) => void;
-	/** Open the shared app-wide Personal settings sheet (Global settings). */
-	openAppSettings: () => void;
+	/** Open the app-wide Global settings sheet (artwork / status bar). */
+	openGlobalSettings: () => void;
+	/** App-wide browser-local settings (separate from personal settings). */
+	appSettings: AppSettingsController;
 	/** Navigate back to the workspace (client-side, no reload). */
 	goHome: () => void | Promise<void>;
 }

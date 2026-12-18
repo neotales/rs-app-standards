@@ -210,6 +210,15 @@ every build instead of 404ing.
   their successors by slot on load and persist as canonical ids on the
   next successful save; the artwork at every slot is new on this upgrade
   (see [Local avatar portraits](#local-avatar-portraits) below).
+  **Global settings** (the cog at the foot of the side pane and in the
+  Layouts pane) opens a separate app-wide sheet — decorative artwork
+  on/off (gates theme scenes, holiday trim, header illustrations, and
+  seasonal motion everywhere, on top of the data/forced-color gates)
+  and status-bar visibility (hidden keeps screen-reader text) —
+  persisted under its own browser-local key
+  (`app-standards:sample-workspace:app-settings:v1`), independent of
+  profile, theme, and route. Personal settings and the read-only
+  defaults preview stay in the account menu.
   **Personal settings** (sheet) covers appearance
   (the shared theme picker above), the editor palette (its own
   searchable picker with a live sample, see below), density

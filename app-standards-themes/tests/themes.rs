@@ -505,9 +505,9 @@ fn fallback_selection_matches_mode_not_only_preferred_id() {
         &css,
         ":root[data-vael-theme=\"high-contrast-dark\"][data-theme=\"dark\"]",
     );
-    // The HC named theme matches the HC base width, so it inherits 2px
-    // from the bare-:root block without re-emitting the line.
-    assert!(!hc_named.contains("--vael-border-width:"), "{hc_named}");
+    // The HC named theme must still emit 2px: under a light OS the
+    // ordinary light fallback (1px) would otherwise win the cascade.
+    assert!(hc_named.contains("--vael-border-width: 2px;"), "{hc_named}");
 }
 
 #[test]
@@ -550,6 +550,74 @@ fn generated_css_border_widths_follow_the_dark_fallback_base() {
         ":root[data-vael-theme=\"high-contrast-light\"][data-theme=\"light\"]",
     );
     assert!(hc.contains("--vael-border-width: 2px;"), "{hc}");
+}
+
+/// Effective border width for a named theme under one OS colour scheme,
+/// simulating the cascade: bare :root, then the light media block, then
+/// the named block (highest specificity), last width present wins.
+fn effective_border_width(css: &str, theme_id: &str, os_light: bool) -> &'static str {
+    let width_of = |block: &str| -> Option<&'static str> {
+        if block.contains("--vael-border-width: 2px;") {
+            Some("2px")
+        } else if block.contains("--vael-border-width: 1px;") {
+            Some("1px")
+        } else {
+            None
+        }
+    };
+    let bare = block_for(css, "\n:root {");
+    let mut width = width_of(bare).expect("bare root emits a width");
+    if os_light {
+        let media = &css[css.find("@media").expect("media")..];
+        let media_block = block_for(media, ":root {");
+        if let Some(w) = width_of(media_block) {
+            width = w;
+        }
+    }
+    let named = block_for(css, &format!(":root[data-vael-theme=\"{theme_id}\"]"));
+    if let Some(w) = width_of(named) {
+        width = w;
+    }
+    width
+}
+
+#[test]
+fn generated_css_named_widths_override_both_fallbacks() {
+    let assert_set = |themes: Vec<Theme>, label: &str| {
+        let css = generate_css(&themes).expect("css generates");
+        for theme in &themes {
+            let expected = if theme.is_high_contrast() {
+                "2px"
+            } else {
+                "1px"
+            };
+            for os_light in [false, true] {
+                assert_eq!(
+                    effective_border_width(&css, theme.id().as_str(), os_light),
+                    expected,
+                    "{label}: {} under {} OS",
+                    theme.id(),
+                    if os_light { "light" } else { "dark" }
+                );
+            }
+        }
+    };
+    // Fallbacks agree (ordinary): built-in set.
+    assert_set(builtin_themes().expect("built-ins"), "builtin");
+    // Dark HC fallback + ordinary light fallback.
+    assert_set(
+        vec![
+            builtin("high-contrast-dark"),
+            builtin("alabaster-amethyst"),
+            builtin("obsidian-silver"),
+        ],
+        "dark-hc-base",
+    );
+    // Ordinary dark fallback + HC light fallback (inverse disagreement).
+    assert_set(
+        vec![builtin("obsidian-amethyst"), builtin("high-contrast-light")],
+        "light-hc-base",
+    );
 }
 
 #[test]

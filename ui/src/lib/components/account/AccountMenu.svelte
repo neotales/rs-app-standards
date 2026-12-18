@@ -9,9 +9,6 @@
 	import { Settings, UserRound } from '@lucide/svelte';
 
 	interface Props {
-		/** Whether the shared Personal settings sheet is open (shell-owned,
-		    so the shell's Global settings cog can open the same surface). */
-		settingsOpen?: boolean;
 		/** Shared personal-settings state owned by the page. */
 		controller: PersonalSettingsController;
 		/** Current theme preference, passed through to personal settings. */
@@ -29,7 +26,6 @@
 	}
 
 	let {
-		settingsOpen = $bindable(false),
 		controller,
 		themeValue = 'system',
 		onThemeChange,
@@ -40,6 +36,7 @@
 	}: Props = $props();
 
 	let profileOpen = $state(false);
+	let settingsOpen = $state(false);
 	let defaultsOpen = $state(false);
 </script>
 

@@ -1979,6 +1979,7 @@ pub fn generate_css(themes: &[Theme]) -> Result<String, ThemeError> {
         "",
         true,
         dark_fallback.is_high_contrast(),
+        light_fallback.is_high_contrast(),
     );
     out.push_str("@media (prefers-color-scheme: light) {\n");
     push_theme_block(
@@ -1988,6 +1989,7 @@ pub fn generate_css(themes: &[Theme]) -> Result<String, ThemeError> {
         "  ",
         false,
         dark_fallback.is_high_contrast(),
+        light_fallback.is_high_contrast(),
     );
     out.push_str("}\n");
     for theme in &sorted {
@@ -2003,6 +2005,7 @@ pub fn generate_css(themes: &[Theme]) -> Result<String, ThemeError> {
             "",
             false,
             dark_fallback.is_high_contrast(),
+            light_fallback.is_high_contrast(),
         );
     }
     Ok(out)
@@ -2014,7 +2017,8 @@ fn push_theme_block(
     theme: &Theme,
     indent: &str,
     full: bool,
-    base_high_contrast: bool,
+    dark_high_contrast: bool,
+    light_high_contrast: bool,
 ) {
     let line = |out: &mut String, text: &str| {
         out.push_str(indent);
@@ -2033,9 +2037,9 @@ fn push_theme_block(
     // skin-tier lines are theme-independent, so only the bare-:root dark
     // block emits them and every other block inherits the identical
     // values. Border width is the one theme-dependent fixed line: a block
-    // emits it whenever its own width differs from the dark fallback's
-    // (the cascade base), so a high-contrast dark fallback can never leak
-    // 2px into ordinary named themes or the light system fallback.
+    // emits it whenever its own width differs from either fallback's,
+    // so named themes override BOTH possible inherited widths even when
+    // the dark and light fallbacks disagree (either direction).
     if full {
         line(out, &format!("--vael-font-sans: {FONT_SANS_LINE};"));
         line(out, &format!("--vael-font-mono: {FONT_MONO_LINE};"));
@@ -2051,7 +2055,9 @@ fn push_theme_block(
         line(out, &format!("--vael-border-width: {border_width};"));
         line(out, "--vael-border-style: solid;");
         line(out, "--vael-skin-tier: minimal;");
-    } else if theme.is_high_contrast() != base_high_contrast {
+    } else if theme.is_high_contrast() != dark_high_contrast
+        || theme.is_high_contrast() != light_high_contrast
+    {
         let border_width = if theme.is_high_contrast() {
             "2px"
         } else {
