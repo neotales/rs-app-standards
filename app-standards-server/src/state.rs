@@ -13,9 +13,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::config::{
-    CONVERSATION_TTL_SECS, ChatConfig, MAX_CONCURRENT_TURNS, MAX_CONVERSATIONS, MAX_TURNS_RETAINED,
-};
+use crate::config::{ChatConfig, MAX_CONCURRENT_TURNS, MAX_CONVERSATIONS, MAX_TURNS_RETAINED};
 
 /// Lifecycle of one client turn within a conversation.
 #[derive(Debug, Clone)]
@@ -161,12 +159,45 @@ impl ServiceState {
         })
     }
 
-    /// Looks up a conversation by browser id and touches its idle clock.
+    /// Looks up a conversation by browser id, enforcing the idle TTL on
+    /// the access path itself: a conversation idle longer than
+    /// `config.conversation_ttl` is evicted here and reads as not found
+    /// (direct access does not revive it or reset its clock). A
+    /// conversation with a turn currently running is exempt — it is
+    /// returned untouched and expires only once idle again. Otherwise
+    /// the lookup touches the idle clock.
     pub fn conversation(&self, id: &str) -> Option<Arc<Conversation>> {
-        let map = self.conversations.lock().unwrap();
-        let conv = map.get(id)?;
-        conv.inner.lock().unwrap().last_used = Instant::now();
-        Some(Arc::clone(conv))
+        let ttl = self.config.conversation_ttl;
+        let mut map = self.conversations.lock().unwrap();
+        let conv = Arc::clone(map.get(id)?);
+        {
+            let mut inner = conv.inner.lock().unwrap();
+            if !inner.busy && inner.last_used.elapsed() > ttl {
+                drop(inner);
+                map.remove(id);
+                return None;
+            }
+            if !inner.busy {
+                inner.last_used = Instant::now();
+            }
+        }
+        Some(conv)
+    }
+
+    /// Removes a conversation that was created for a turn which was then
+    /// refused for global capacity, so the refusal leaves no leaked
+    /// conversation slot behind. Refuses (returns `false`) while a turn
+    /// is running in it; the caller removes the scratch directory.
+    pub fn remove_conversation(&self, id: &str) -> bool {
+        let mut map = self.conversations.lock().unwrap();
+        let Some(conv) = map.get(id) else {
+            return false;
+        };
+        if conv.inner.lock().unwrap().busy {
+            return false;
+        }
+        map.remove(id);
+        true
     }
 
     /// Registers a new conversation with its scratch working directory.
@@ -179,7 +210,7 @@ impl ServiceState {
         workdir: PathBuf,
     ) -> Option<Arc<Conversation>> {
         let mut map = self.conversations.lock().unwrap();
-        sweep_expired_locked(&mut map);
+        sweep_expired_locked(&mut map, self.config.conversation_ttl);
         if map.len() >= MAX_CONVERSATIONS {
             return None;
         }
@@ -258,7 +289,7 @@ impl ServiceState {
     /// directory that would then be orphaned.
     pub fn sweep_and_count(&self) -> usize {
         let mut map = self.conversations.lock().unwrap();
-        sweep_expired_locked(&mut map);
+        sweep_expired_locked(&mut map, self.config.conversation_ttl);
         map.len()
     }
 
@@ -268,8 +299,7 @@ impl ServiceState {
     }
 }
 
-fn sweep_expired_locked(map: &mut HashMap<String, Arc<Conversation>>) {
-    let ttl = Duration::from_secs(CONVERSATION_TTL_SECS);
+fn sweep_expired_locked(map: &mut HashMap<String, Arc<Conversation>>, ttl: Duration) {
     map.retain(|_, conv| {
         let inner = conv.inner.lock().unwrap();
         inner.busy || inner.last_used.elapsed() <= ttl
@@ -326,5 +356,104 @@ impl Drop for TurnGuard {
             *active = active.saturating_sub(1);
             self.slot_held = false;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Unit tests, permitted case (§ Testing: integration first): private
+    // idle-clock invariants of `conversation()` that the public HTTP path
+    // can only reach by waiting out a real TTL (the expiry behaviour
+    // itself is also covered end-to-end in `tests/chat_http.rs`).
+
+    use super::*;
+    use crate::config::ProviderKind;
+
+    fn test_state(ttl: Duration) -> Arc<ServiceState> {
+        ServiceState::new(ChatConfig {
+            port: 8000,
+            ui_dir: PathBuf::from("ui"),
+            scratch_root: PathBuf::from("scratch"),
+            provider: ProviderKind::Fake {
+                bin: PathBuf::from("fake-provider"),
+            },
+            turn_timeout: Duration::from_secs(10),
+            conversation_ttl: ttl,
+        })
+    }
+
+    fn backdate(conv: &Conversation, idle_for: Duration) {
+        conv.inner.lock().unwrap().last_used = Instant::now() - idle_for;
+    }
+
+    #[test]
+    fn lookup_enforces_idle_ttl_and_evicts() {
+        let state = test_state(Duration::from_secs(60));
+        let conv = state
+            .create_conversation(
+                "chat_test".to_owned(),
+                "token".to_owned(),
+                PathBuf::from("work"),
+            )
+            .unwrap();
+        backdate(&conv, Duration::from_secs(120));
+        assert!(
+            state.conversation("chat_test").is_none(),
+            "idle past TTL must not be revived by lookup"
+        );
+        assert_eq!(state.sweep_and_count(), 0, "expired entry is evicted");
+    }
+
+    #[test]
+    fn lookup_within_ttl_touches_the_clock() {
+        let state = test_state(Duration::from_secs(60));
+        let conv = state
+            .create_conversation(
+                "chat_test".to_owned(),
+                "token".to_owned(),
+                PathBuf::from("work"),
+            )
+            .unwrap();
+        backdate(&conv, Duration::from_secs(30));
+        assert!(state.conversation("chat_test").is_some());
+        assert!(
+            conv.inner.lock().unwrap().last_used.elapsed() < Duration::from_secs(5),
+            "a live lookup resets the idle clock"
+        );
+    }
+
+    #[test]
+    fn busy_conversation_is_exempt_from_ttl() {
+        let state = test_state(Duration::from_secs(60));
+        let conv = state
+            .create_conversation(
+                "chat_test".to_owned(),
+                "token".to_owned(),
+                PathBuf::from("work"),
+            )
+            .unwrap();
+        conv.inner.lock().unwrap().busy = true;
+        backdate(&conv, Duration::from_secs(7200));
+        assert!(
+            state.conversation("chat_test").is_some(),
+            "a running turn keeps its conversation alive past the TTL"
+        );
+    }
+
+    #[test]
+    fn remove_conversation_refuses_while_busy() {
+        let state = test_state(Duration::from_secs(60));
+        let conv = state
+            .create_conversation(
+                "chat_test".to_owned(),
+                "token".to_owned(),
+                PathBuf::from("work"),
+            )
+            .unwrap();
+        conv.inner.lock().unwrap().busy = true;
+        assert!(!state.remove_conversation("chat_test"));
+        conv.inner.lock().unwrap().busy = false;
+        assert!(state.remove_conversation("chat_test"));
+        assert_eq!(state.sweep_and_count(), 0);
     }
 }

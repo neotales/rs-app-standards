@@ -33,6 +33,17 @@ pub fn new_binding_token() -> Option<String> {
     random_hex(BINDING_TOKEN_BYTES)
 }
 
+/// Generates one server-side trace id (32 lowercase hex chars) for a single
+/// request. Always generated here, per request — an inbound `X-Trace-Id`
+/// or `traceparent` header is never honoured or propagated, so the value
+/// in the response (and, for a turn, stored in its replayable event
+/// payloads) correlates only work this server actually did. Returns
+/// `None` when the OS random source cannot be read; callers then omit the
+/// trace id rather than inventing a predictable one.
+pub fn new_trace_id() -> Option<String> {
+    random_hex(16)
+}
+
 /// Whether `id` has the exact shape of a conversation id this server issued.
 pub fn is_conversation_id(id: &str) -> bool {
     id.strip_prefix("chat_").is_some_and(|rest| {
@@ -145,6 +156,10 @@ fn hex_val(b: u8) -> Option<u8> {
 
 #[cfg(test)]
 mod tests {
+    // Unit tests, permitted case (§ Testing: integration first): exact
+    // assertions on pure parsers/matrices and the constant-time compare,
+    // whose behaviour is only weakly observable through the HTTP surface.
+
     use super::*;
 
     #[test]

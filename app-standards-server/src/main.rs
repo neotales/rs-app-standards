@@ -12,8 +12,8 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
 use app_standards_server::config::{
-    AGENT_FILE, ChatConfig, DEFAULT_PORT, DEFAULT_TURN_TIMEOUT_SECS, MAX_TURN_TIMEOUT_SECS,
-    MIN_TURN_TIMEOUT_SECS, ProviderKind,
+    AGENT_FILE, CONVERSATION_TTL_SECS, ChatConfig, DEFAULT_PORT, DEFAULT_TURN_TIMEOUT_SECS,
+    MAX_TURN_TIMEOUT_SECS, MIN_TURN_TIMEOUT_SECS, ProviderKind,
 };
 use app_standards_server::provider::deny_all_effective;
 use app_standards_server::state::ServiceState;
@@ -246,6 +246,7 @@ fn main() -> ExitCode {
         scratch_root,
         provider,
         turn_timeout: Duration::from_secs(timeout_secs),
+        conversation_ttl: Duration::from_secs(CONVERSATION_TTL_SECS),
     };
     let state = ServiceState::new(config.clone());
     app_standards_server::build_app_builder(config, state).run()
