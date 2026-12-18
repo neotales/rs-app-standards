@@ -529,10 +529,14 @@
 				style="background-color: var(--vael-editor-gutter-background, var(--vael-bg-sunken)); color: var(--vael-editor-gutter-foreground, var(--vael-text-muted))"
 			>
 				{#each lineNumbers as _line, index (index)}
+					<!-- Numbers inherit the gutter ink above (contrast-tested
+					     per palette); the current line differs by weight only,
+					     never by an app-theme colour that can vanish on the
+					     gutter background. -->
 					<div
 						class="h-6 pr-3 text-right font-mono text-[11px] leading-6 {index + 1 === caretLine
-							? 'text-foreground'
-							: 'text-muted-foreground'}"
+							? 'font-semibold'
+							: ''}"
 					>
 						{index + 1}
 					</div>

@@ -571,6 +571,30 @@ describe('sample workspace page', () => {
 		expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
 	});
 
+	it('lets plain-text gutter numbers inherit the editor gutter ink', async () => {
+		localStorage.setItem('app-standards:sample-workspace:theme-preference:v2', 'winter-yuletide');
+		const { container } = renderShell();
+		await vi.waitFor(() => {
+			expect(
+				container.querySelector('[data-editor-palette="christmas-paper-follow"]')
+			).toBeTruthy();
+		});
+		const gutter = container.querySelector(
+			'[data-vael-part="editor-surface"] div[aria-hidden="true"]'
+		) as HTMLElement;
+		const numbers = [...gutter.children] as HTMLElement[];
+		expect(numbers.length).toBeGreaterThan(1);
+		// No app-theme text colours on the numbers: they inherit the
+		// gutter ink (paper #62432D on #EED5A6), current line by weight.
+		for (const number of numbers) {
+			expect(number.className).not.toContain('text-foreground');
+			expect(number.className).not.toContain('text-muted-foreground');
+		}
+		expect(numbers[0].className).toContain('font-semibold');
+		expect(numbers[1].className).not.toContain('font-semibold');
+		expect(getComputedStyle(numbers[0]).color).toBe(getComputedStyle(gutter).color);
+	});
+
 	it('keeps the inactive workspace hidden and inert under forced colors, with plain structure', async () => {
 		localStorage.setItem('app-standards:sample-workspace:theme-preference:v2', 'winter-yuletide');
 		const originalMatchMedia = window.matchMedia;
