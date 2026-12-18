@@ -27,8 +27,8 @@ app-standards shell-env check [--shell <shell>] --root <abs-dir> [operations...]
 
 | Command | Behaviour |
 |---|---|
-| `themes list` | Prints the twenty built-in themes sorted by ID, one per line as `id<TAB>mode`. `system` is a consumer-side preference, never listed because it is not a theme ID. |
-| `themes check` | With no file: validates all built-ins and verifies every checked-in generated artifact (CSS sheet, picker metadata, prepaint script) still matches what the registry generates from the builtin JSON (drift check), printing `ok: 20 builtin themes valid, generated parity ok`. With a file: strictly parses and validates that single schema-v1 theme JSON (relative paths resolve against the current working directory). The file is only read, never written. The file argument is a native path: non-UTF-8 names are accepted unchanged on Unix. |
+| `themes list` | Prints the twenty-one built-in themes sorted by ID, one per line as `id<TAB>mode`. `system` is a consumer-side preference, never listed because it is not a theme ID. |
+| `themes check` | With no file: validates all built-ins and verifies every checked-in generated artifact (CSS sheet, picker metadata, prepaint script) still matches what the registry generates from the builtin JSON (drift check), printing `ok: 21 builtin themes valid, generated parity ok`. With a file: strictly parses and validates that single schema-v1 theme JSON (relative paths resolve against the current working directory). The file is only read, never written. The file argument is a native path: non-UTF-8 names are accepted unchanged on Unix. |
 | `themes css` | Prints the deterministic generated CSS sheet for the built-ins to stdout and nothing else anywhere: the bare `:root` dark signature with its `@media (prefers-color-scheme: light)` system fallback, then one `:root[data-vael-theme="<id>"][data-theme="<mode>"]` block per theme with `color-scheme` and the font/radius structure tokens. |
 | `themes picker` | Prints the deterministic generated picker metadata JSON (`picker.json` snapshot, version 2) to stdout and nothing else: v2 and legacy storage keys, system fallback pair, the legacy-skin migration table with high-contrast precedence IDs, groups, prepaint mode map, and grouped theme entries with named swatches. |
 | `themes prepaint` | Prints the deterministic generated before-paint startup script (`prepaint.js` snapshot) to stdout and nothing else: it maps the stored v2 preference to its `data-vael-theme` / `data-theme` pair before first paint, migrating legacy v1 colour/skin storage on first upgrade (explicit v2 wins, then high-contrast legacy, then legacy skin, then legacy colour or `system`) and writing the resolved v2 value best-effort. |
@@ -114,7 +114,7 @@ structural deduplication: identical leaf candidate arms are grouped per
 shell, and the generated scripts are emitted flush-left with short walker
 variable names; the generator code itself is verified not linked — the build
 dependency is build-time only). The rows above were refreshed when the
-registry grew from fourteen to twenty themes: the default binary gained a
+registry grew from fourteen to twenty-one themes: the default binary gained a
 further +36,848 stripped bytes (+9,612 gzipped) over the parser-migration
 measurement, all of it embedded theme JSON, the larger generated snapshots,
 and the migration resolver. Cold error/help formatting is outlined

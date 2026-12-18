@@ -1,6 +1,6 @@
 //! Shared Astra v1 theme definitions for app-standards.
 //!
-//! The twenty built-in themes are stored as strict schema-version-1 JSON
+//! The twenty-one built-in themes are stored as strict schema-version-1 JSON
 //! files in `src/builtins/`, embedded directly with `include_str!`, and
 //! parsed into the typed [`Theme`] API. Every theme is validated against the
 //! contrast matrix, the dark/light luminance split, the house-purple
@@ -1210,11 +1210,12 @@ const ST_PATRICKS_JSON: &str = include_str!("builtins/st-patricks.json");
 const SPRING_EASTER_JSON: &str = include_str!("builtins/spring-easter.json");
 const STORYBOOK_JSON: &str = include_str!("builtins/storybook.json");
 const PIXEL_CHRONICLE_JSON: &str = include_str!("builtins/pixel-chronicle.json");
+const VERCEL_JSON: &str = include_str!("builtins/vercel.json");
 const GENERATED_CSS: &str = include_str!("builtins/generated.css");
 const PICKER_JSON: &str = include_str!("builtins/picker.json");
 const PREPAINT_JS: &str = include_str!("builtins/prepaint.js");
 
-const BUILTIN_JSON_SOURCES: [&str; 20] = [
+const BUILTIN_JSON_SOURCES: [&str; 21] = [
     OBSIDIAN_AMETHYST_JSON,
     ALABASTER_AMETHYST_JSON,
     HIGH_CONTRAST_DARK_JSON,
@@ -1235,6 +1236,7 @@ const BUILTIN_JSON_SOURCES: [&str; 20] = [
     SPRING_EASTER_JSON,
     STORYBOOK_JSON,
     PIXEL_CHRONICLE_JSON,
+    VERCEL_JSON,
 ];
 
 /// Static picker metadata for one built-in theme.
@@ -1324,6 +1326,12 @@ const BUILTIN_REGISTRY: &[RegistryEntry] = &[
         order: 1,
     },
     RegistryEntry {
+        id: "vercel",
+        label: "Vercel",
+        group: ThemeGroup::Classic,
+        order: 2,
+    },
+    RegistryEntry {
         id: "high-contrast-dark",
         label: "High Contrast Dark",
         group: ThemeGroup::Contrast,
@@ -1373,7 +1381,7 @@ const BUILTIN_REGISTRY: &[RegistryEntry] = &[
     },
 ];
 
-/// Parse and validate the twenty embedded built-in themes, sorted by ID.
+/// Parse and validate the twenty-one embedded built-in themes, sorted by ID.
 pub fn builtin_themes() -> Result<Vec<Theme>, ThemeError> {
     let mut themes = Vec::with_capacity(BUILTIN_JSON_SOURCES.len());
     for source in BUILTIN_JSON_SOURCES {

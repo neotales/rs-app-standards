@@ -1,7 +1,7 @@
 # app-standards-themes
 
 Shared Astra theme definitions for every surface in this repository. This crate is
-**runnable**: it owns the twenty built-in themes below as JSON, validates them, and
+**runnable**: it owns the twenty-one built-in themes below as JSON, validates them, and
 generates the deterministic CSS sheet, picker metadata, and prepaint script consumed
 by web surfaces. Desktop, mobile, backend, and web surfaces themselves remain planned;
 they will consume these definitions rather than fork them.
@@ -14,7 +14,7 @@ Canonical public standard:
 One registry in `src/lib.rs` assigns every built-in a picker label, group, and
 per-group order; modes and token values always come from the JSON files. Picker
 order is group order (VaelJS, Bright, Muted, Classic, Contrast, Expressive), then the
-per-group order below. The twenty palettes are original 31-token adaptations:
+per-group order below. The twenty-one palettes are original 31-token adaptations:
 the Jade values are reworked from the public VaelJS Zen Garden anchors (canvas
 accents such as `#040C08` / `#6CE8A5` / `#D4A843` for Shades of Jade), with the
 remaining tokens (status tints, charts, borders) authored here to pass the
@@ -34,6 +34,7 @@ matrix below — no site CSS is copied.
 | `alabaster-creme` | light | Muted (3) | Warm ivory crème, warm graphite accent |
 | `obsidian-amethyst` | dark | Classic (0) | Default dark signature; `system` dark fallback |
 | `alabaster-amethyst` | light | Classic (1) | Default light signature; `system` light fallback |
+| `vercel` | dark | Classic (2) | Neutral near-black canvas (`#0A0A0A`), lifted `#111111` surfaces, graphite hairlines, warm-white primary action; non-scene dark structure (no holiday art) |
 | `high-contrast-dark` | dark | Contrast (0) | High-contrast dark (`2px` borders) |
 | `high-contrast-light` | light | Contrast (1) | High-contrast light (`2px` borders) |
 | `winter-yuletide` | dark | Expressive (0) | Christmas lodge: fir-black surfaces, cranberry accent, brass text/borders |
@@ -197,8 +198,8 @@ cargo run --locked -- themes prepaint > app-standards-themes/src/builtins/prepai
 cargo run --locked -- themes prepaint > ui/static/theme-prepaint.js
 ```
 
-The CSS sheet must stay ≤ 4096 bytes gzipped (enforced by a test; all twenty
-themes currently gzip to roughly 3.6 KB at the best level), so it can be
+The CSS sheet must stay ≤ 4096 bytes gzipped (enforced by a test; all twenty-one
+themes currently gzip to just under the 4,096-byte budget), so it can be
 inlined before first paint. The complete sheet — bare-`:root` fallback pair
 plus every named theme block — is the artifact that must fit the budget;
 there is no per-theme lazy colour sheet.
@@ -259,7 +260,7 @@ state, and skins must not rely on them for behaviour.
   typed building blocks, each rejecting unsafe input with a contextual error.
 - `Color::relative_luminance`, `Color::contrast_ratio`, `Color::to_hsl`,
   `Color::to_oklch` — the color math behind the matrix.
-- `builtin_themes() -> Result<Vec<Theme>, ThemeError>` — the twenty embedded
+- `builtin_themes() -> Result<Vec<Theme>, ThemeError>` — the twenty-one embedded
   themes, sorted by ID.
 - `builtin_picker_entries() -> Result<Vec<PickerEntry>, ThemeError>` — picker
   metadata (label, group, order, mode, named swatches) in display order;

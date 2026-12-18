@@ -72,6 +72,7 @@ fn builtin_set_is_sorted_complete_and_system_free() {
             ("spring-easter", ThemeMode::Light),
             ("st-patricks", ThemeMode::Light),
             ("storybook", ThemeMode::Dark),
+            ("vercel", ThemeMode::Dark),
             ("winter-yuletide", ThemeMode::Dark),
         ]
     );

@@ -1,7 +1,7 @@
 /**
  * Inline Layer 0 + boot in the document head (vael-themes v2, Three layers).
  *
- * The complete generated token sheet (all 20 themes plus the bare-root
+ * The complete generated token sheet (all 21 themes plus the bare-root
  * `system` fallback, ≤ 4096 bytes gzipped) and the generated prepaint boot
  * script are inlined into every served/prerendered HTML page before first
  * paint, in both the server and static builds: no external requests, no

@@ -132,7 +132,7 @@ every build instead of 404ing.
   generated from the Rust theme registry (`picker.json` imported from the
   themes crate) — never hand-listed in this app. Delivery follows the
   three-layer contract: the complete generated token sheet (Layer 0, all
-  20 themes plus the `system` fallback, ≤ 4096 bytes gzipped) and the
+  21 themes plus the `system` fallback, ≤ 4096 bytes gzipped) and the
   generated boot script are inlined into the built HTML head by
   `src/hooks.server.ts` before first paint in both builds (the external
   `static/theme-prepaint.js` tag in `app.html` remains only as the hook's

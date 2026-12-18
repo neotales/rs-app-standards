@@ -66,6 +66,7 @@ fn list_is_sorted_id_tab_mode() {
          spring-easter\tlight\n\
          st-patricks\tlight\n\
          storybook\tdark\n\
+         vercel\tdark\n\
          winter-yuletide\tdark\n"
     );
 }
@@ -78,7 +79,7 @@ fn check_without_file_validates_builtins_and_css_parity() {
     assert_eq!(stderr(&output), "");
     assert_eq!(
         stdout(&output),
-        "ok: 20 builtin themes valid, generated parity ok\n"
+        "ok: 21 builtin themes valid, generated parity ok\n"
     );
 }
 

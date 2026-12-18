@@ -47,6 +47,7 @@
     "spring-easter": "light",
     "st-patricks": "light",
     "storybook": "dark",
+    "vercel": "dark",
     "winter-yuletide": "dark"
   },
   "themes": [
@@ -204,6 +205,18 @@
         {"name": "Canvas", "value": "#F8F8FA"},
         {"name": "Surface", "value": "#FFFFFF"},
         {"name": "Accent", "value": "#6D28D9"}
+      ]
+    },
+    {
+      "id": "vercel",
+      "label": "Vercel",
+      "mode": "dark",
+      "group": "classic",
+      "order": 2,
+      "swatches": [
+        {"name": "Canvas", "value": "#0A0A0A"},
+        {"name": "Surface", "value": "#111111"},
+        {"name": "Accent", "value": "#FAF9F6"}
       ]
     },
     {
