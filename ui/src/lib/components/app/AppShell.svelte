@@ -155,12 +155,20 @@
 	// stay); ordinary, high-contrast, and system preferences are plain.
 	const expressiveId = $derived(expressiveThemeId(themeValue));
 	/**
+	 * Expressive structure actually applied: forced colors suppress the
+	 * expressive layout entirely (plain shell, stored choice kept) until
+	 * forced colors lift, when the selected theme restores as-is.
+	 */
+	const effectiveStructureId = $derived(forcedColors ? null : expressiveId);
+	/**
 	 * Themes whose navigator sits on the right visually. The DOM keeps one
 	 * stable navigator before the editor in every theme (stable reading and
 	 * tab order); only CSS `order` moves it visually, and the mobile
 	 * files drawer opens from the right for these themes.
 	 */
-	const rightFiles = $derived(expressiveId === 'st-patricks' || expressiveId === 'pixel-chronicle');
+	const rightFiles = $derived(
+		effectiveStructureId === 'st-patricks' || effectiveStructureId === 'pixel-chronicle'
+	);
 	const artThemeId = $derived(effectiveThemeArtId(themeValue, { ...themeArtEnv, forcedColors }));
 	const themeArtEnabled = $derived(
 		shouldLoadThemeArt(themeValue, { ...themeArtEnv, forcedColors })
@@ -578,7 +586,7 @@
 
 	<div
 		data-vael-part="content"
-		class={expressiveId === null
+		class={effectiveStructureId === null
 			? 'relative flex min-h-0 flex-1'
 			: 'relative flex min-h-0 flex-1 gap-2 p-2 sm:gap-3 sm:p-3'}
 	>
@@ -592,7 +600,7 @@
 		<div
 			data-vael-part="workspace"
 			class={isWorkspace
-				? expressiveId === null
+				? effectiveStructureId === null
 					? 'flex min-h-0 min-w-0 flex-1'
 					: 'flex min-h-0 min-w-0 flex-1 gap-2 sm:gap-3'
 				: 'hidden'}
@@ -602,7 +610,7 @@
 			{#snippet navigatorPanel()}
 				<aside
 					data-vael-part="navigator-panel"
-					class={expressiveId === null
+					class={effectiveStructureId === null
 						? 'hairline-r hidden w-[260px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] md:flex'
 						: 'hidden w-[260px] shrink-0 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-sunken)] md:flex'}
 				>
@@ -656,7 +664,7 @@
 
 			<main
 				data-vael-part="work-panel"
-				class={expressiveId === null
+				class={effectiveStructureId === null
 					? 'flex min-w-0 flex-1 flex-col'
 					: 'flex min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-surface)]'}
 			>
@@ -693,7 +701,7 @@
 		>
 			<div
 				data-vael-part="view-panel"
-				class={expressiveId === null
+				class={effectiveStructureId === null
 					? 'flex min-h-0 flex-1 flex-col bg-[var(--vael-bg-canvas)]'
 					: 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-canvas)]'}
 			>

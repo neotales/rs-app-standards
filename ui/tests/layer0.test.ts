@@ -27,4 +27,16 @@ describe('inline Layer 0 boot contract', () => {
 		const css = readFileSync(join(process.cwd(), 'src/app.css'), 'utf8');
 		expect(css).not.toContain('builtins/generated.css');
 	});
+
+	it('gates the whole Layer 1 sheet and forced layout reset correctly', () => {
+		const structure = readFileSync(join(process.cwd(), 'src/lib/theme-structure.ts'), 'utf8');
+		// The selected sheet only applies when forced colors are off; the
+		// browser restores it on exit without touching stored preference.
+		expect(structure).toContain("link.media = '(forced-colors: none)'");
+		const css = readFileSync(join(process.cwd(), 'src/app.css'), 'utf8');
+		// The forced-colors workspace reset must never unhide the inert
+		// workspace on non-workspace routes.
+		expect(css).toContain("[data-vael-part='workspace']:not(.hidden)");
+		expect(css).not.toContain("[data-vael-part='workspace'] {\n\t\tdisplay: flex !important;");
+	});
 });

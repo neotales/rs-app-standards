@@ -571,11 +571,48 @@ describe('sample workspace page', () => {
 		expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
 	});
 
+	it('keeps the inactive workspace hidden and inert under forced colors, with plain structure', async () => {
+		localStorage.setItem('app-standards:sample-workspace:theme-preference:v2', 'winter-yuletide');
+		const originalMatchMedia = window.matchMedia;
+		window.matchMedia = ((query: string) => ({
+			matches: query.includes('forced-colors'),
+			media: query,
+			onchange: null,
+			addEventListener: () => {},
+			removeEventListener: () => {},
+			addListener: () => {},
+			removeListener: () => {},
+			dispatchEvent: () => false
+		})) as unknown as typeof window.matchMedia;
+		try {
+			const { container } = renderShell({ pathname: '/appearance' });
+			const workspace = container.querySelector('[data-vael-part="workspace"]') as HTMLElement;
+			// The persistent workspace stays hidden + inert on other
+			// routes even in forced colors (never forced visible).
+			expect(workspace.classList.contains('hidden')).toBe(true);
+			expect((workspace as HTMLElement & { inert: boolean }).inert).toBe(true);
+			expect(workspace.getAttribute('aria-hidden')).toBe('true');
+			// Expressive structure is suppressed: plain content wrapper,
+			// no framed-panel classes, no theme art in the DOM.
+			const content = container.querySelector('[data-vael-part="content"]') as HTMLElement;
+			expect(content.className).not.toContain('p-2');
+			expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
+			// The stored preference itself is untouched.
+			expect(localStorage.getItem('app-standards:sample-workspace:theme-preference:v2')).toBe(
+				'winter-yuletide'
+			);
+		} finally {
+			window.matchMedia = originalMatchMedia;
+		}
+	});
+
 	it('keeps the textarea foreground/background pair together under the Christmas follow palette', async () => {
 		localStorage.setItem('app-standards:sample-workspace:theme-preference:v2', 'winter-yuletide');
 		const { container } = renderShell();
 		await vi.waitFor(() => {
-			expect(container.querySelector('[data-editor-palette="christmas-paper-follow"]')).toBeTruthy();
+			expect(
+				container.querySelector('[data-editor-palette="christmas-paper-follow"]')
+			).toBeTruthy();
 		});
 		const surface = container.querySelector('[data-vael-part="editor-surface"]') as HTMLElement;
 		const style = surface.getAttribute('style') ?? '';

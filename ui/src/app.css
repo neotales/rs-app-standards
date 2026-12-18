@@ -256,8 +256,12 @@
 		height: auto !important;
 		flex: 1 1 auto;
 	}
-	[data-vael-part='content'],
-	[data-vael-part='workspace'] {
+	[data-vael-part='content'] {
+		display: flex !important;
+	}
+	/* Visible workspace only: the hidden/inert workspace on other routes
+	   must stay hidden in forced colors too. */
+	[data-vael-part='workspace']:not(.hidden) {
 		display: flex !important;
 	}
 	:is(

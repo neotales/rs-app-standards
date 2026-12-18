@@ -67,6 +67,10 @@ export async function loadThemeStructure(preference: string | null | undefined):
 	const link = document.createElement('link');
 	link.rel = 'stylesheet';
 	link.href = url;
+	// The whole sheet is gated on forced-colors being off: the browser
+	// stops applying it the moment forced colors engage and restores it
+	// on exit, without discarding the stored preference.
+	link.media = '(forced-colors: none)';
 	link.dataset.vaelThemeLayer = id;
 	document.head.appendChild(link);
 	try {

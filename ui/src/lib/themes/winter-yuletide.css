@@ -415,12 +415,6 @@ html[data-vael-theme='winter-yuletide']
 	[data-slot='avatar-fallback'] {
 	color: var(--vael-text-primary);
 }
-/* Initials stay light on dark discs in every row. */
-html[data-vael-theme='winter-yuletide']
-	[data-vael-part='component-lists']
-	[data-slot='avatar-fallback'] {
-	color: var(--vael-text-primary);
-}
 /* Component pages under Christmas: the open notebook. Entry is continuous
    parchment on the left (62%), Filing/Reference/actions stay on fir
    (38%), the preview spans both below. Paper surfaces carry dark ink
@@ -765,6 +759,13 @@ html[data-vael-theme='winter-yuletide'] [data-vael-part='component-lists'] thead
 }
 html[data-vael-theme='winter-yuletide'] [data-vael-part='component-lists'] input::placeholder {
 	color: color-mix(in srgb, var(--vael-bg-sunken) 62%, transparent);
+}
+/* Initials stay light on dark discs in every row (after the muted rule). */
+html[data-vael-theme='winter-yuletide']
+	[data-vael-part='component-lists']
+	table
+	[data-slot='avatar-fallback'] {
+	color: var(--vael-text-primary);
 }
 html[data-vael-theme='winter-yuletide'] [data-vael-part='lists-scroll-fade'] {
 	display: none;
