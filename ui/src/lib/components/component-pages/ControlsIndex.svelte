@@ -69,20 +69,19 @@
 		{
 			name: 'Calendar (frame page)',
 			description:
-				'Reserved for the frame agent. Date primitives are demonstrated in Inputs meanwhile.',
+				'A calendar page is planned and not yet available. Date pickers are demonstrated in Inputs meanwhile.',
 			href: null,
 			keywords: 'calendar frame month week agenda'
 		},
 		{
 			name: 'Sign-in demo',
-			description: 'Fictional sign-in demo planned as a separate agent task; not yet available.',
+			description: 'A fictional sign-in demo is planned and not yet available.',
 			href: null,
 			keywords: 'sign in login auth demo'
 		},
 		{
 			name: 'AI File Tree',
-			description:
-				'Planned AI elements file tree over the sample workspace. The AI page has no tree yet.',
+			description: 'A file tree for AI elements is planned and not yet available.',
 			href: null,
 			keywords: 'ai file tree explorer folders'
 		}

@@ -28,6 +28,9 @@
 	const barData = $derived(
 		filtered.map((entry) => ({
 			file: splitProjectPath(entry.path).title,
+			// Short axis label (extension dropped) so narrow plots stay readable;
+			// full paths remain in the data table and tooltips.
+			short: splitProjectPath(entry.path).title.replace(/\.[^.]+$/, ''),
 			path: entry.path,
 			lines: entry.lines,
 			characters: entry.characters
@@ -35,11 +38,13 @@
 	);
 	const lineData = $derived([...barData].sort((a, b) => a.path.localeCompare(b.path)));
 
+	// Donut + legend derive from the SAME filtered dataset as the bar,
+	// line, and table, so every view agrees after filtering.
 	const kindTotals = $derived(
 		kinds
 			.map((kind) => ({
 				kind,
-				lines: entries
+				lines: filtered
 					.filter((entry) => entry.kind === kind)
 					.reduce((sum, entry) => sum + entry.lines, 0)
 			}))
@@ -52,14 +57,18 @@
 		'var(--color-chart-4)',
 		'var(--color-chart-5)'
 	];
-	const pieSeries = [{ key: 'lines', label: 'Lines by kind' }];
+	// Stable kind-to-color mapping shared by the donut arcs and the
+	// legend swatches, independent of the current filter.
+	function kindColor(kind: string): string {
+		return KIND_COLORS[Math.max(0, kinds.indexOf(kind)) % KIND_COLORS.length];
+	}
 </script>
 
 {#snippet chartTooltip()}
 	<ChartTooltip />
 {/snippet}
 
-<section aria-labelledby="charts-heading" class="space-y-8">
+<section aria-labelledby="charts-heading" class="charts-plot space-y-8">
 	<div>
 		<h2 id="charts-heading" class="text-lg font-semibold">Charts</h2>
 		<p class="mt-1 max-w-2xl text-sm text-muted-foreground">
@@ -123,58 +132,76 @@
 		</section>
 	{/if}
 
-	<section aria-labelledby="charts-bar-heading" class="space-y-3">
-		<h3 id="charts-bar-heading" class="font-medium">Lines per file</h3>
-		<ChartContainer config={chartConfig} class="h-64 w-full max-w-2xl">
-			<BarChart
-				data={barData}
-				x="file"
-				series={[{ key: 'lines', label: 'Lines', color: 'var(--color-chart-1)' }]}
-				grid
-				tooltip={chartTooltip}
-			/>
-		</ChartContainer>
-	</section>
+	{#if filtered.length === 0}
+		<p role="status" class="text-sm text-muted-foreground">
+			No sample files match this filter, so there is no chart data to show.
+		</p>
+	{:else}
+		<section aria-labelledby="charts-bar-heading" class="space-y-3">
+			<h3 id="charts-bar-heading" class="font-medium">Lines per file</h3>
+			<ChartContainer config={chartConfig} class="h-64 w-full max-w-2xl">
+				<BarChart
+					data={barData}
+					x="short"
+					series={[{ key: 'lines', label: 'Lines', color: 'var(--color-chart-1)' }]}
+					grid
+					tooltip={chartTooltip}
+				/>
+			</ChartContainer>
+		</section>
 
-	<section aria-labelledby="charts-line-heading" class="space-y-3">
-		<h3 id="charts-line-heading" class="font-medium">Characters per file</h3>
-		<ChartContainer config={chartConfig} class="h-64 w-full max-w-2xl">
-			<LineChart
-				data={lineData}
-				x="file"
-				series={[{ key: 'characters', label: 'Characters', color: 'var(--color-chart-2)' }]}
-				grid
-				tooltip={chartTooltip}
-			/>
-		</ChartContainer>
-	</section>
+		<section aria-labelledby="charts-line-heading" class="space-y-3">
+			<h3 id="charts-line-heading" class="font-medium">Characters per file</h3>
+			<ChartContainer config={chartConfig} class="h-64 w-full max-w-2xl">
+				<LineChart
+					data={lineData}
+					x="short"
+					series={[{ key: 'characters', label: 'Characters', color: 'var(--color-chart-2)' }]}
+					grid
+					tooltip={chartTooltip}
+				/>
+			</ChartContainer>
+		</section>
 
-	<section aria-labelledby="charts-pie-heading" class="space-y-3">
-		<h3 id="charts-pie-heading" class="font-medium">Line share by kind</h3>
-		<ChartContainer config={chartConfig} class="h-64 w-full max-w-md">
-			<PieChart
-				data={kindTotals}
-				key="kind"
-				c={(d: { kind: string }) =>
-					KIND_COLORS[Math.max(0, kinds.indexOf(d.kind))] ?? KIND_COLORS[0]}
-				series={pieSeries}
-				tooltip={chartTooltip}
-			/>
-		</ChartContainer>
-		<ul
-			class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground"
-			aria-label="Kind totals"
-		>
-			{#each kindTotals as row, i (row.kind)}
-				<li class="flex items-center gap-1.5">
-					<span
-						class="inline-block size-2.5 rounded-sm"
-						style="background:{KIND_COLORS[i % KIND_COLORS.length]}"
-						aria-hidden="true"
-					></span>
-					{row.kind}: {row.lines} lines
-				</li>
-			{/each}
-		</ul>
-	</section>
+		<section aria-labelledby="charts-pie-heading" class="space-y-3">
+			<h3 id="charts-pie-heading" class="font-medium">Line share by kind</h3>
+			<ChartContainer config={chartConfig} class="h-64 w-full max-w-md">
+				<PieChart
+					data={kindTotals}
+					key="kind"
+					value="lines"
+					innerRadius={0.55}
+					c={(d: { kind: string }) => kindColor(d.kind)}
+					series={[{ key: 'lines', label: 'Lines by kind' }]}
+					tooltip={chartTooltip}
+				/>
+			</ChartContainer>
+			<ul
+				class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground"
+				aria-label="Kind totals"
+			>
+				{#each kindTotals as row (row.kind)}
+					<li class="flex items-center gap-1.5">
+						<span
+							class="inline-block size-2.5 rounded-sm"
+							style="background:{kindColor(row.kind)}"
+							aria-hidden="true"
+						></span>
+						{row.kind}: {row.lines} lines
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 </section>
+
+<style>
+	/* Narrow plots: angle the category labels instead of overlapping them. */
+	@media (max-width: 560px) {
+		:global(.charts-plot .lc-axis.placement-bottom .lc-axis-tick-label) {
+			transform-box: fill-box;
+			transform-origin: top center;
+			rotate: -38deg;
+		}
+	}
+</style>

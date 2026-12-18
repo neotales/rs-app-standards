@@ -122,7 +122,14 @@
 				<Label for="demo-slider">Preview width</Label>
 				<span class="font-mono text-sm" aria-live="polite">{sliderPct}%</span>
 			</div>
-			<Slider id="demo-slider" type="single" bind:value={sliderValue} max={100} step={1} />
+			<Slider
+				id="demo-slider"
+				type="single"
+				bind:value={sliderValue}
+				max={100}
+				step={1}
+				aria-label="Preview width"
+			/>
 			<div
 				class="hairline h-8 rounded-[var(--vael-radius-md)] bg-[var(--vael-accent-tint)] transition-[width] duration-150"
 				style="width:{sliderPct}%"

@@ -35,10 +35,6 @@ export default defineConfig({
 		environment: 'jsdom',
 		globals: true,
 		include: ['tests/**/*.test.ts'],
-		setupFiles: ['./tests/setup.ts'],
-		// The controls/chart/a11y additions pushed several pre-existing
-		// heavy tests past the 5s default under parallel load (they pass
-		// in isolation); give the suite deterministic headroom.
-		testTimeout: 20_000
+		setupFiles: ['./tests/setup.ts']
 	}
 });

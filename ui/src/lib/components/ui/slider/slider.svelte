@@ -7,6 +7,7 @@
 		value = $bindable(),
 		orientation = 'horizontal',
 		class: className,
+		'aria-label': ariaLabel,
 		...restProps
 	}: WithoutChildrenOrChild<SliderPrimitive.RootProps> = $props();
 </script>
@@ -21,7 +22,8 @@ get along, so we shut typescript up by casting `value` to `never`.
 	data-slot="slider"
 	{orientation}
 	class={cn(
-		'relative flex w-full touch-none items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:min-h-40 data-vertical:w-auto data-vertical:flex-col',
+		'relative flex w-full touch-none items-center select-none data-disabled:opacity-50',
+		orientation === 'vertical' ? 'h-full min-h-40 w-auto flex-col' : '',
 		className
 	)}
 	{...restProps}
@@ -31,19 +33,24 @@ get along, so we shut typescript up by casting `value` to `never`.
 			data-slot="slider-track"
 			data-orientation={orientation}
 			class={cn(
-				'relative grow overflow-hidden rounded-full bg-muted data-horizontal:h-1 data-horizontal:w-full data-horizontal:w-full data-vertical:h-full data-vertical:h-full data-vertical:w-1'
+				'relative grow overflow-hidden rounded-full bg-[var(--vael-border-default)]',
+				orientation === 'horizontal' ? 'h-1.5 w-full' : 'h-full w-1.5'
 			)}
 		>
 			<SliderPrimitive.Range
 				data-slot="slider-range"
-				class={cn('absolute bg-primary select-none data-horizontal:h-full data-vertical:w-full')}
+				class={cn(
+					'absolute bg-primary select-none',
+					orientation === 'horizontal' ? 'h-full' : 'w-full'
+				)}
 			/>
 		</span>
 		{#each thumbItems as thumb (thumb.index)}
 			<SliderPrimitive.Thumb
 				data-slot="slider-thumb"
 				index={thumb.index}
-				class="relative block size-3 shrink-0 rounded-full border border-ring bg-white ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 disabled:pointer-events-none disabled:opacity-50"
+				aria-label={ariaLabel}
+				class="relative block size-3.5 shrink-0 rounded-full border-2 border-ring bg-background ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 disabled:pointer-events-none disabled:opacity-50"
 			/>
 		{/each}
 	{/snippet}

@@ -13,6 +13,10 @@
 	import { toast } from 'svelte-sonner';
 
 	const entries = projectEntries();
+	let deletedFile = $state<string | null>(null);
+	// The demo list derives from deletion state: removing a file takes
+	// its row out, Undo puts the same row back.
+	const demoList = $derived(entries.filter((entry) => entry.path !== deletedFile).slice(0, 3));
 	const firstFile = entries[0];
 
 	let progressValue = $state(35);
@@ -39,7 +43,6 @@
 		}, 1100);
 	}
 
-	let deletedFile = $state<string | null>(null);
 	function deleteDemo(): void {
 		deletedFile = 'README.md';
 		toast('README.md removed from the demo list', {
@@ -207,7 +210,7 @@
 					</div>
 				{:else}
 					<ul class="space-y-1 font-mono text-[13px]" aria-label="Sample files">
-						{#each entries.slice(0, 3) as entry (entry.id)}
+						{#each demoList as entry (entry.id)}
 							<li>{entry.path}</li>
 						{/each}
 					</ul>

@@ -136,12 +136,20 @@ describe('feedback demo', () => {
 		expect(await screen.findByText('Complete.')).toBeTruthy();
 	});
 
-	it('toast with undo appears and restoring works', async () => {
+	it('toast undo actually removes and restores the displayed row', async () => {
 		render(FeedbackDemo);
+		const list = () => screen.getByRole('list', { name: 'Sample files' });
+		expect(within(list()).getByText('README.md')).toBeTruthy();
 		await fireEvent.click(screen.getByRole('button', { name: 'Remove README.md (demo)' }));
 		expect(await screen.findByText('README.md removed from the demo list')).toBeTruthy();
+		await vi.waitFor(() => {
+			expect(within(list()).queryByText('README.md')).toBeNull();
+		});
 		await fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
 		expect(await screen.findByText('README.md restored')).toBeTruthy();
+		await vi.waitFor(() => {
+			expect(within(list()).getByText('README.md')).toBeTruthy();
+		});
 	});
 });
 
@@ -176,6 +184,11 @@ describe('charts demo', () => {
 		const table = await screen.findByRole('table');
 		expect(within(table).getByText('config/workspace.json')).toBeTruthy();
 		expect(within(table).queryByText('src/main.ts')).toBeNull();
+		// Donut legend derives from the same filtered dataset: only JSON.
+		const legend = screen.getByRole('list', { name: 'Kind totals' });
+		expect(within(legend).getByText(/JSON: 27 lines/)).toBeTruthy();
+		expect(within(legend).queryByText(/MD:/)).toBeNull();
+		expect(within(legend).queryByText(/TS:/)).toBeNull();
 	});
 });
 

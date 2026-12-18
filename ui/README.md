@@ -167,18 +167,27 @@ every build instead of 404ing.
   accent rule; inactive labels are `--vael-text-secondary` at full
   opacity), and the current file row carries a persistent 3px accent
   marker (space reserved on every row) on top of `aria-current`.
-- Component pages (`/components/forms`, `/components/lists`,
-  `/components/ai`): three bookmarkable working pages grouping the
+- Component pages (`/components` searchable index plus `/components/forms`,
+  `/components/lists`, `/components/ai`, `/components/inputs`,
+  `/components/validation`, `/components/feedback`,
+  `/components/navigation`, and `/components/charts`): bookmarkable
+  working pages grouping the
   shared shadcn-svelte controls over sample notebook data, so every
   seasonal theme renders real controls in real states. All three present
   the shared appearance picker bound to the shell (no separate skin
   controls and no page-local theme state), so switching theme mid-edit
   restyles the page with drafts, selection, and scroll intact, and later
   unified themes flow through the same picker. The shared
-  `ComponentPageHeader` carries the sibling navigation between the three
-  pages (the current page marked with `aria-current="page"`), wrapping
-  on narrow screens; the single Components header entry above marks all
-  three pages current and records the closed `components` view outcome. **Forms** is a coherent editable notebook entry:
+  `ComponentPageHeader` carries the sibling navigation between the pages
+  (the current page marked with `aria-current="page"`), wrapping on
+  narrow screens; the single Components header entry above marks them
+  current and records the closed `components` view outcome. The index
+  also lists planned Calendar (frame page), Sign-in demo, and AI File
+  Tree entries without links until those surfaces land. Building this
+  UI requires a full `pnpm install`: the chart (`layerchart`),
+  resizable (`paneforge`), and toast (`svelte-sonner`) packages are
+  devDependencies bundled at build time, so a production-only install
+  cannot build it. **Forms** is a coherent editable notebook entry:
   labelled title/place inputs, a category select, a textarea, a filing
   radio group, a sharing switch whose effect is preview-only (the
   preview reads “Shared (preview only)” and Lists does not change),
@@ -299,18 +308,27 @@ every build instead of 404ing.
   accent rule; inactive labels are `--vael-text-secondary` at full
   opacity), and the current file row carries a persistent 3px accent
   marker (space reserved on every row) on top of `aria-current`.
-- Component pages (`/components/forms`, `/components/lists`,
-  `/components/ai`): three bookmarkable working pages grouping the
+- Component pages (`/components` searchable index plus `/components/forms`,
+  `/components/lists`, `/components/ai`, `/components/inputs`,
+  `/components/validation`, `/components/feedback`,
+  `/components/navigation`, and `/components/charts`): bookmarkable
+  working pages grouping the
   shared shadcn-svelte controls over sample notebook data, so every
   seasonal theme renders real controls in real states. All three present
   the shared appearance picker bound to the shell (no separate skin
   controls and no page-local theme state), so switching theme mid-edit
   restyles the page with drafts, selection, and scroll intact, and later
   unified themes flow through the same picker. The shared
-  `ComponentPageHeader` carries the sibling navigation between the three
-  pages (the current page marked with `aria-current="page"`), wrapping
-  on narrow screens; the single Components header entry above marks all
-  three pages current and records the closed `components` view outcome. **Forms** is a coherent editable notebook entry:
+  `ComponentPageHeader` carries the sibling navigation between the pages
+  (the current page marked with `aria-current="page"`), wrapping on
+  narrow screens; the single Components header entry above marks them
+  current and records the closed `components` view outcome. The index
+  also lists planned Calendar (frame page), Sign-in demo, and AI File
+  Tree entries without links until those surfaces land. Building this
+  UI requires a full `pnpm install`: the chart (`layerchart`),
+  resizable (`paneforge`), and toast (`svelte-sonner`) packages are
+  devDependencies bundled at build time, so a production-only install
+  cannot build it. **Forms** is a coherent editable notebook entry:
   labelled title/place inputs, a category select, a textarea, a filing
   radio group, a sharing switch whose effect is preview-only (the
   preview reads “Shared (preview only)” and Lists does not change),

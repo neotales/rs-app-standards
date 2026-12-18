@@ -31,30 +31,12 @@ function placeholderInk(muted: string, primary: string): string {
 describe('placeholder contrast across all built-in themes', () => {
 	it('keeps placeholder ink at or above 4.5:1 on every surface', () => {
 		const dir = join(process.cwd(), '../app-standards-themes/src/builtins');
-		const ids = [
-			'alabaster-amethyst',
-			'alabaster-cobalt',
-			'alabaster-creme',
-			'alabaster-silver',
-			'fantasy-christmas',
-			'halloween',
-			'high-contrast-dark',
-			'high-contrast-light',
-			'jade-citadel',
-			'jade-scroll',
-			'midnight-cobalt',
-			'obsidian-amethyst',
-			'obsidian-silver',
-			'obsidian-slate',
-			'osaka-jade',
-			'pixel-chronicle',
-			'shades-of-jade',
-			'spring-easter',
-			'st-patricks',
-			'storybook',
-			'vercel',
-			'winter-yuletide'
-		];
+		// Derived from the generated registry, never hand-listed: a newly
+		// registered theme is covered automatically.
+		const picker = JSON.parse(readFileSync(join(dir, 'picker.json'), 'utf8')) as {
+			themes: Array<{ id: string }>;
+		};
+		const ids = picker.themes.map((theme) => theme.id).filter((id) => id !== 'system');
 		for (const id of ids) {
 			const theme = JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8')) as {
 				tokens: Record<string, string>;

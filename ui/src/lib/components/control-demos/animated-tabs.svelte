@@ -68,7 +68,7 @@
 	the personal motion setting is "allowed" and the OS allows motion.
 -->
 <div class="animated-tabs" data-variant={variant}>
-	<Tabs.Root bind:value class="w-full">
+	<Tabs.Root bind:value class="flex w-full flex-col">
 		<div class="relative">
 			<Tabs.List
 				bind:ref={listEl}
@@ -89,7 +89,7 @@
 					'pointer-events-none absolute z-0',
 					variant === 'underline'
 						? 'bottom-0 h-0.5 bg-primary'
-						: 'top-1/2 h-8 -translate-y-1/2 rounded-md bg-background shadow-sm'
+						: 'top-1/2 h-8 rounded-md bg-background shadow-sm'
 				)}
 				style="left:0;width:{indicator.width}px;transform:translateX({indicator.left}px){variant ===
 				'pill'
@@ -118,12 +118,12 @@
 	 * With either off, the indicator jumps without transition and panels
 	 * render statically. Default/system settings never animate.
 	 */
-	:global(:root[data-vael-motion='allowed']) .animated-tabs [data-vael-part='tab-indicator'] {
-		transition:
-			transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
-			width 280ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
 	@media (prefers-reduced-motion: no-preference) {
+		:global(:root[data-vael-motion='allowed']) .animated-tabs [data-vael-part='tab-indicator'] {
+			transition:
+				transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+				width 280ms cubic-bezier(0.22, 1, 0.36, 1);
+		}
 		:global(:root[data-vael-motion='allowed']) .animated-tabs .tab-panel-enter {
 			animation: tab-panel-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
 		}
