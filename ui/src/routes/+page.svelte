@@ -6,6 +6,7 @@
 	import { ChatController } from '#lib/chat/controller.svelte.js';
 	import { LogsController } from '#lib/logs/controller.svelte.js';
 	import { MetricsController } from '#lib/metrics/controller.svelte.js';
+	import { DiagnosticsController } from '#lib/diagnostics/controller.svelte.js';
 	import ChatPane from '#lib/components/chat/ChatPane.svelte';
 	import LogDock from '#lib/components/logs/LogDock.svelte';
 	import MetricsView from '#lib/components/metrics/MetricsView.svelte';
@@ -64,6 +65,8 @@
 	const logs = new LogsController();
 	/** Metrics view state lives here so Back/reopen keeps the last read. */
 	const metrics = new MetricsController();
+	/** Traces/errors state for the diagnostics tabs; same Back/reopen rule. */
+	const diagnostics = new DiagnosticsController();
 	/**
 	 * Browser-local profile/settings state. Loaded in onMount (like the
 	 * theme preference) so first render agrees between server and client;
@@ -361,13 +364,13 @@
 				bind:ref={metricsToggleElement}
 				variant={metricsOpen ? 'secondary' : 'ghost'}
 				size="sm"
-				aria-label="Metrics"
+				aria-label="Diagnostics"
 				aria-expanded={metricsOpen}
-				aria-controls="metrics-view"
+				aria-controls="diagnostics-view"
 				onclick={toggleMetrics}
 			>
 				<Activity />
-				<span class="hidden min-[520px]:inline">Metrics</span>
+				<span class="hidden min-[520px]:inline">Diagnostics</span>
 			</Button>
 			<ThemePicker bind:value={themeValue} onChange={handleThemeChange} />
 			<AccountMenu controller={account} {themeValue} onThemeChange={handleThemeChange} />
@@ -432,7 +435,7 @@
 				</div>
 			{/if}
 			{#if metricsOpen}
-				<MetricsView controller={metrics} onBack={closeMetrics} />
+				<MetricsView controller={metrics} {diagnostics} onBack={closeMetrics} />
 			{:else}
 				<Editor
 					path={activePath}

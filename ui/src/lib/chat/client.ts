@@ -183,7 +183,11 @@ export async function streamChatTurn(options: StreamChatTurnOptions): Promise<st
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json',
-				Accept: 'text/event-stream'
+				Accept: 'text/event-stream',
+				// Approved trace baggage: the typed ui.area enum member the
+				// server records for this turn's local trace. No other
+				// context (ids, files, prompts) ever travels in a header.
+				baggage: 'ui.area=chat'
 			},
 			credentials: 'same-origin',
 			body: JSON.stringify(body),

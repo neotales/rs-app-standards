@@ -95,6 +95,8 @@ describe('streamChatTurn', () => {
 
 		expect(inits[0]?.method).toBe('POST');
 		expect(inits[0]?.credentials).toBe('same-origin');
+		// Only the approved typed baggage member travels as context.
+		expect((inits[0]?.headers as Record<string, string>)?.baggage).toBe('ui.area=chat');
 		const sent = JSON.parse(inits[0]?.body as string) as Record<string, unknown>;
 		expect(sent).toEqual({ turn_id: 't1', text: 'hi' }); // no conversation on first turn
 	});

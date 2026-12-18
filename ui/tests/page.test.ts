@@ -350,7 +350,7 @@ describe('sample workspace page', () => {
 		expect(editor().value).toBe('draft kept across logs\n');
 	});
 
-	it('opens the metrics view, explains a disabled server, keeps drafts, and returns focus', async () => {
+	it('opens the diagnostics view, explains a disabled server, keeps drafts, and returns focus', async () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async () => ({
@@ -369,7 +369,7 @@ describe('sample workspace page', () => {
 		render(Page);
 		await fireEvent.input(editor(), { target: { value: 'draft kept across metrics\n' } });
 
-		const toggle = screen.getByRole('button', { name: 'Metrics' });
+		const toggle = screen.getByRole('button', { name: 'Diagnostics' });
 		expect(toggle.getAttribute('aria-expanded')).toBe('false');
 		await fireEvent.click(toggle);
 
