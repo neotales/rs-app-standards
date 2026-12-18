@@ -57,7 +57,7 @@
 		"@fontsource/ibm-plex-sans": "^5.3.1",
 		"@fontsource/jetbrains-mono": "^5.3.1",
 		"@lezer/highlight": "1.2.5",
-		"@lucide/svelte": "^1.94.0",
+		"@lucide/svelte": "^1.93.0",
 		"bits-ui": "^2.24.1",
 		"cn": "^0.5.2",
 		"monaco-editor": "0.58.0",
