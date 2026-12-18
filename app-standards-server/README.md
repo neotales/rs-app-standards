@@ -88,6 +88,14 @@ fallback), agent `chat`, and every limit below.
 
 One request per turn. Same-origin only from a page served by this server.
 
+The `ui/` client may save a local transcript of this conversation in the
+browser after asking the user first (bounded, per-mode localStorage; see
+`ui/README.md` “History and privacy”). It never stores the `conversation`
+id, turn ids, or provider data, so a saved transcript cannot resume a
+server conversation after a reload — the next send starts a new one. The
+static preview build makes no requests here at all and answers from its
+labelled local demo instead.
+
 Headers the client must send:
 
 - `Content-Type: application/json`

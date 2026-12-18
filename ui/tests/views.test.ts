@@ -202,13 +202,13 @@ describe('static-mode views', () => {
 		expect(fetchFn).not.toHaveBeenCalled();
 
 		await rerender({ pathname: '/chat', mode: 'static' });
-		expect(await screen.findByText('Chat is not available in this static preview')).toBeTruthy();
-		expect(screen.queryByLabelText('Chat message')).toBeNull();
+		expect(await screen.findByText('Local demo · no model connected')).toBeTruthy();
+		expect(screen.getByLabelText('Chat message')).toBeTruthy();
 		expect(fetchFn).not.toHaveBeenCalled();
 
 		await rerender({ pathname: '/', mode: 'static' });
 		expect(editor().value).toBe('secret draft words\n');
-	});
+	}, 20000);
 
 	it('local log view filters, pauses, follows, copies, and clears', async () => {
 		const activity = new ActivityController();
@@ -257,18 +257,27 @@ describe('static-mode views', () => {
 		expect(localStorage.getItem(ACTIVITY_KEY)).toBeNull();
 	});
 
-	it('static chat route has no composer and makes no requests', async () => {
+	it('static chat route runs the labelled local demo and makes no requests', async () => {
 		const fetchFn = vi.fn(async () => {
 			throw new Error('must not fetch');
 		});
-		const chat = new ChatController({ fetchFn: fetchFn as unknown as typeof fetch });
-		const { container } = render(ChatRoute, { props: { chat, mode: 'static' as const } });
-		expect(screen.getByText('Chat is not available in this static preview')).toBeTruthy();
-		expect(container.querySelector('form')).toBeNull();
-		expect(screen.queryByLabelText('Chat message')).toBeNull();
-		const back = screen.getByRole('link', { name: 'Back to workspace' });
-		expect(back.getAttribute('href')).toBe('/');
+		const chat = new ChatController({
+			fetchFn: fetchFn as unknown as typeof fetch,
+			localIntervalMs: 1,
+			localWordsPerTick: 50
+		});
+		render(ChatRoute, { props: { chat, mode: 'static' as const } });
+		expect(screen.getByText('Local demo · no model connected')).toBeTruthy();
+		const composer = screen.getByLabelText('Chat message') as HTMLTextAreaElement;
+		expect(composer).toBeTruthy();
+		await fireEvent.input(composer, {
+			target: { value: 'How does literal search work in this notebook?' }
+		});
+		await fireEvent.keyDown(composer, { key: 'Enter' });
+		expect(await screen.findByText(/Search is literal/, undefined, { timeout: 5000 })).toBeTruthy();
 		expect(fetchFn).not.toHaveBeenCalled();
+		// Nothing was saved: the before-saving choice has not been made.
+		expect(localStorage.getItem('app-standards:sample-workspace:chat-history:local:v1')).toBeNull();
 	});
 
 	it('static diagnostics derive honest local counts only', () => {

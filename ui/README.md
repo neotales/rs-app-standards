@@ -29,8 +29,9 @@ header shows a mode indicator for the build you are running):
 - **Static build** (`pnpm build:static`, and `pnpm dev`): a preview for
   static hosts with no backend. It makes no `/api/*` requests at all:
   Logs shows a bounded browser-local activity log recorded from real
-  actions, Diagnostics derives counts from that log, and Chat is an
-  informational panel with no composer. Rebuild to switch artifacts;
+  actions, Diagnostics derives counts from that log, and Chat runs a
+  visibly labelled local demo (deterministic answers from the bundled
+  sample files, no model connected, no `/api/*` requests). Rebuild to switch artifacts;
   both write to `build/`.
 
 ## Run
@@ -489,16 +490,45 @@ every build instead of 404ing.
   — nothing runs and no command is sent — and the static build still makes
   no `/api/*` requests. A Ghostty WASM renderer remains an unadopted seam
   (`src/lib/logs/log-renderer.ts`) pending a browser proof.
-- Chat view (`/chat`): in the server build, a full view with New chat and
-  close (close navigates back to the workspace). Turns stream as
+- Chat view (`/chat`): both builds show the same working view — a compact
+  conversation sidebar (New, select, rename, delete, and clear-all, each
+  destructive action behind a confirmation; a sheet on narrow screens),
+  a transcript, and a multiline composer (Enter sends, Shift+Enter adds a
+  line, Stop while streaming). Messages always render as plain text;
+  fenced code renders as a labelled block with a Copy button (no raw
+  HTML). Drafts are kept per conversation in the shell-owned controller,
+  so navigating away and back — or switching conversations — preserves
+  them. Failures are shown where they happened (banner before streaming,
+  inline after) and are retried only when the user clicks **Try again**:
+  there are no automatic retries and a failed user message is never
+  duplicated or replayed. In the **server build**, turns stream as
   same-origin SSE (`POST /api/chat/turns`) with secure random single-use
-  turn ids, conversation continuity via the server-issued id, Stop via
-  AbortController, and no automatic retries. The transcript follows the
-  stream only while already at the bottom; fenced code renders as plain
-  `<pre>` text (no raw HTML). Leaving and returning keeps the
-  conversation and never disturbs the editor. In the static build there
-  is no composer at all: the view explains that chat runs only through
-  the local server and that nothing is typed or sent anywhere.
+  turn ids, continuity via the server-issued id held in memory only, and
+  Stop via AbortController; a provider error is never silently answered
+  by the local demo. In the **static build**, `/chat` is a visibly
+  labelled local demo (“Local demo · no model connected”): answers are
+  built deterministically in the browser from the bundled sample files
+  (the same engine as `/components/ai`) and the build makes no `/api/*`
+  requests at all.
+  - **History and privacy.** Before anything is written, the view asks
+    whether to save history in this browser or keep the session private
+    (per mode); until a choice is made, nothing is stored. Saving uses
+    one versioned localStorage key per mode (`server` and `local`
+    histories never mix), bounded at 20 conversations, 100 messages per
+    conversation (oldest pairs dropped), 8000 characters per message, and
+    512 KiB serialized per mode. Only local conversation/message ids,
+    timestamps, titles, and message text/status are stored — never server
+    conversation ids, turn ids, provider data, or credentials. A reply
+    still streaming when the page reloads comes back marked
+    **Interrupted** with its partial text kept. If storage is full or
+    denied, the view says so and the conversation continues in memory.
+    Deleting or clearing removes the stored copy too. A saved _server_
+    transcript is not a live session: the server id is never persisted,
+    so after a reload sending in it starts a new server conversation (in
+    a new local conversation; the saved copy stays as-is) rather than
+    resuming — and a local-demo conversation is never sent to the server.
+    Another tab’s saved changes are picked up when the view is idle;
+    while a turn streams, the last writer wins.
 
 ### Sign-in demo (local fictional demo only)
 

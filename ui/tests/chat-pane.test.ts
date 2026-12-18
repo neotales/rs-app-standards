@@ -69,7 +69,8 @@ describe('chat pane', () => {
 		await fireEvent.keyDown(composer, { key: 'Enter' });
 
 		await vi.waitFor(() => {
-			expect(screen.getByText('show code')).toBeTruthy();
+			// The prompt also titles the sidebar entry, so it appears twice.
+			expect(screen.getAllByText('show code').length).toBeGreaterThan(0);
 		});
 		await vi.waitFor(() => {
 			expect(screen.getByText('const x = 1;')).toBeTruthy();
