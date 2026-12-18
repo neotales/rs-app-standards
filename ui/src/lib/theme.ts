@@ -9,8 +9,8 @@
  * `themes check`). Nothing theme-specific is hand-listed in this app.
  *
  * One preference owns the whole appearance: either `system` or one
- * built-in theme id (the fourteen ordinary themes plus the six expressive
- * whole themes). `system` is a preference, never a theme id: applying it
+ * built-in theme id (the thirteen ordinary themes, the high-contrast
+ * pair, plus the seven expressive whole themes). `system` is a preference, never a theme id: applying it
  * removes both data attributes so the bare stylesheet block (plus its
  * `prefers-color-scheme` fallback) resolves the theme. Named themes set
  * `data-vael-theme` and `data-theme` to the pair the generated stylesheet
