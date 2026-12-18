@@ -401,41 +401,41 @@ presentational styling (anchors only — no behaviour hangs off them;
 the effective theme is reported as `data-vael-theme`/`data-theme` on
 `<html>`):
 
-| Hook                          | Region                                                        |
-| ----------------------------- | ------------------------------------------------------------- |
-| `shell`                       | Root app shell                                                |
-| `app-header`                  | Header bar                                                    |
-| `masthead`                    | Header sign/ribbon grid wrapper (contents in ordinary themes) |
-| `navigator`                   | Files/search navigator (one per rendered instance)            |
-| `editor`                      | Editor toolbar + editing surface                              |
-| `editor-surface`              | Editing surface carrying the editor palette variables         |
-| `editor-palette-trigger`      | Editor palette picker trigger in personal settings            |
-| `editor-palette-dialog`       | Editor palette picker dialog                                  |
-| `editor-palette-sample`       | Live editor palette sample (settings sheet and picker)        |
-| `chat`                        | Chat view                                                     |
-| `logs`                        | Logs view (server dock, or browser-local activity)            |
-| `diagnostics`                 | Diagnostics view (server metrics, or derived local counts)    |
+| Hook                          | Region                                                          |
+| ----------------------------- | --------------------------------------------------------------- |
+| `shell`                       | Root app shell                                                  |
+| `app-header`                  | Header bar                                                      |
+| `masthead`                    | Header sign/ribbon grid wrapper (contents in ordinary themes)   |
+| `navigator`                   | Files/search navigator (one per rendered instance)              |
+| `editor`                      | Editor toolbar + editing surface                                |
+| `editor-surface`              | Editing surface carrying the editor palette variables           |
+| `editor-palette-trigger`      | Editor palette picker trigger in personal settings              |
+| `editor-palette-dialog`       | Editor palette picker dialog                                    |
+| `editor-palette-sample`       | Live editor palette sample (settings sheet and picker)          |
+| `chat`                        | Chat view                                                       |
+| `logs`                        | Logs view (server dock, or browser-local activity)              |
+| `diagnostics`                 | Diagnostics view (server metrics, or derived local counts)      |
 | `backend-mode`                | Concise local-mode label in the status bar (full text in title) |
-| `status`                      | Status bar (caret line, local mode, save state)               |
-| `status-alert`                | Storage/chat error alert (one per rendered alert)             |
-| `appearance-dialog`           | Appearance picker dialog                                      |
-| `account-trigger`             | Top-right 44px account menu trigger (32px avatar)             |
-| `profile-dialog`              | Profile dialog (name and portrait)                            |
-| `personal-settings`           | Personal settings sheet (theme/editor palette/density/motion) |
-| `application-defaults-dialog` | Local application defaults preview dialog                     |
-| `brand-sign`                  | Header brand wordmark (hanging sign under Christmas)          |
-| `theme-backdrop`              | Masthead panorama backdrop (selected expressive theme only)   |
-| `theme-rail`                  | Navigator-foot companion close-up (selected theme only)       |
-| `theme-panorama`              | Appearance preview panorama (selected theme only)             |
-| `theme-hearth`                | Companion close-up in the Appearance preview (wider screens)  |
-| `theme-preview`               | Appearance view theme preview card                            |
-| `component-forms`             | Forms component page (`/components/forms`)                   |
-| `component-lists`             | Lists & dialogs component page (`/components/lists`)         |
-| `component-entry-sheet`       | Entry detail sheet on the Lists page                         |
-| `component-delete-dialog`     | Destructive entry-deletion confirmation (Lists page)         |
-| `component-reset-dialog`      | Index reset confirmation (Lists page)                        |
-| `component-empty`             | Empty state for a filtered-out index (Lists page)            |
-| `ai-elements`                 | AI elements demo page (`/components/ai`, local only)         |
+| `status`                      | Status bar (caret line, local mode, save state)                 |
+| `status-alert`                | Storage/chat error alert (one per rendered alert)               |
+| `appearance-dialog`           | Appearance picker dialog                                        |
+| `account-trigger`             | Top-right 44px account menu trigger (32px avatar)               |
+| `profile-dialog`              | Profile dialog (name and portrait)                              |
+| `personal-settings`           | Personal settings sheet (theme/editor palette/density/motion)   |
+| `application-defaults-dialog` | Local application defaults preview dialog                       |
+| `brand-sign`                  | Header brand wordmark (hanging sign under Christmas)            |
+| `theme-backdrop`              | Masthead panorama backdrop (selected expressive theme only)     |
+| `theme-rail`                  | Navigator-foot companion close-up (selected theme only)         |
+| `theme-panorama`              | Appearance preview panorama (selected theme only)               |
+| `theme-hearth`                | Companion close-up in the Appearance preview (wider screens)    |
+| `theme-preview`               | Appearance view theme preview card                              |
+| `component-forms`             | Forms component page (`/components/forms`)                      |
+| `component-lists`             | Lists & dialogs component page (`/components/lists`)            |
+| `component-entry-sheet`       | Entry detail sheet on the Lists page                            |
+| `component-delete-dialog`     | Destructive entry-deletion confirmation (Lists page)            |
+| `component-reset-dialog`      | Index reset confirmation (Lists page)                           |
+| `component-empty`             | Empty state for a filtered-out index (Lists page)               |
+| `ai-elements`                 | AI elements demo page (`/components/ai`, local only)            |
 
 ### Local avatar portraits
 

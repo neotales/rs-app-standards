@@ -17,9 +17,9 @@
 		description: string;
 		/** Which component page is showing, for the sibling links. */
 		current: 'forms' | 'lists' | 'ai';
-		/** Extra page actions shown beside the theme picker (AI page badge/clear). */
+		/** Extra page actions shown beside the title (AI page badge/clear). */
 		actions?: Snippet;
-		/** Theme value/onChange overrides (tests); default to the shell. */
+		/** Theme value/onChange overrides (standalone tests, no shell). */
 		themeValue?: string;
 		onThemeChange?: (value: string) => void;
 	}
@@ -34,8 +34,9 @@
 	}: Props = $props();
 
 	const shell = getContext<AppShellContext | undefined>(APP_SHELL_CONTEXT);
-	// Fallback used only when no shell is present (standalone tests);
-	// in the app the picker is always bound to the shell above.
+	// Fallback used only when no shell is present (standalone tests).
+	// In the app the shell masthead already carries the one theme
+	// picker, so this header never renders a second selector.
 	let localTheme = $state<string>('system');
 
 	const themeValue = $derived(themeValueProp ?? shell?.themeValue ?? localTheme);
@@ -65,7 +66,9 @@
 			<p class="max-w-xl text-sm leading-6 text-muted-foreground">{description}</p>
 		</div>
 		{@render actions?.()}
-		<ThemePicker value={themeValue} onChange={handleThemeChange} />
+		{#if !shell}
+			<ThemePicker value={themeValue} onChange={handleThemeChange} />
+		{/if}
 	</div>
 
 	<nav aria-label="Component pages" class="flex flex-wrap gap-1">

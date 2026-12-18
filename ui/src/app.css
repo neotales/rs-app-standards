@@ -359,7 +359,8 @@ html[data-vael-theme='winter-yuletide'] [data-vael-part='navigator-panel'] {
 		linear-gradient(180deg, rgb(179 102 50), rgb(117 55 31) 40%, rgb(75 32 25) 75%, rgb(93 44 28))
 			border-box;
 }
-/* Holly sprigs at the panel joints (board sprig shape, cranberry berries). */
+/* Holly sprigs astride the top frame trim, centred on each panel joint —
+   outside every interactive control (never over tabs, Save, or Search). */
 html[data-vael-theme='winter-yuletide']
 	:is(
 		[data-vael-part='navigator-panel'],
@@ -368,10 +369,11 @@ html[data-vael-theme='winter-yuletide']
 	)::after {
 	content: '';
 	position: absolute;
-	top: -12px;
-	right: 14px;
-	width: 48px;
-	height: 36px;
+	top: -13px;
+	left: 50%;
+	transform: translateX(-50%);
+	width: 44px;
+	height: 33px;
 	pointer-events: none;
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 36'%3E%3Cg transform='translate(24 34) scale(0.62) rotate(-38)'%3E%3Cpath d='M0 0Q-2 -9 -14 -14Q-8 -21 -16 -31Q-6 -29 0 -47Q5 -31 15 -31Q8 -20 14 -15Q4 -13 0 0Z' fill='%2326784A' stroke='%23061F17' stroke-width='1.6'/%3E%3Cpath d='M0 -3V-40M0 -18L-9 -26M0 -24L9 -29' stroke='%239DBC69' stroke-width='1.4' fill='none'/%3E%3C/g%3E%3Ccircle cx='30' cy='27' r='5' fill='%23A0182D'/%3E%3Ccircle cx='38' cy='31' r='4' fill='%23A0182D'/%3E%3Ccircle cx='24' cy='32' r='3.5' fill='%23B81E36'/%3E%3C/svg%3E");
 	background-repeat: no-repeat;
@@ -530,6 +532,44 @@ html[data-vael-theme='winter-yuletide']
 html[data-vael-theme='winter-yuletide'] [data-vael-part='editor-surface'] :focus-visible {
 	outline-color: color-mix(in srgb, var(--vael-accent-solid) 70%, var(--vael-bg-sunken));
 }
+/* Component pages: paper fields and the paper selected row inside the
+   wood-framed view panel (forms/AI inputs, Lists selected entry). */
+html[data-vael-theme='winter-yuletide']
+	:is([data-vael-part='component-forms'], [data-vael-part='ai-elements'])
+	:is(input, textarea, [data-slot='select-trigger']) {
+	color: var(--vael-bg-sunken);
+	border-color: color-mix(in srgb, var(--vael-accent-solid) 55%, var(--vael-bg-sunken));
+	background: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--vael-text-primary) 94%, var(--vael-accent-text)),
+		color-mix(in srgb, var(--vael-text-primary) 82%, var(--vael-accent-text))
+	);
+	box-shadow: inset 0 1px 3px rgb(0 0 0 / 25%);
+}
+html[data-vael-theme='winter-yuletide']
+	:is([data-vael-part='component-forms'], [data-vael-part='ai-elements'])
+	:is(input, textarea)::placeholder {
+	color: color-mix(in srgb, var(--vael-bg-sunken) 62%, transparent);
+}
+html[data-vael-theme='winter-yuletide'] [data-vael-part='component-lists'] [data-state='selected'] {
+	background: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--vael-text-primary) 94%, var(--vael-accent-text)),
+		color-mix(in srgb, var(--vael-text-primary) 84%, var(--vael-accent-text))
+	);
+}
+html[data-vael-theme='winter-yuletide']
+	[data-vael-part='component-lists']
+	[data-state='selected']
+	:is(td, th, button, p, span) {
+	color: var(--vael-bg-sunken);
+}
+html[data-vael-theme='winter-yuletide']
+	[data-vael-part='component-lists']
+	[data-state='selected']
+	[data-slot='avatar-fallback'] {
+	color: var(--vael-text-primary);
+}
 /* Short screens: shrink the masthead before touching the ribbon or editor. */
 @media (min-width: 768px) and (max-height: 760px) {
 	html[data-vael-theme='winter-yuletide'] [data-vael-part='masthead'] {
@@ -555,12 +595,17 @@ html[data-vael-theme='winter-yuletide'] [data-vael-part='editor-surface'] :focus
 		padding-inline: 0.5rem;
 	}
 	html[data-vael-theme='winter-yuletide'] [data-vael-part='theme-backdrop'] {
-		height: 4.5rem;
+		height: 9rem;
+	}
+	html[data-vael-theme='winter-yuletide'] [data-vael-part='theme-backdrop'] img {
+		object-position: 50% 100%;
 	}
 	html[data-vael-theme='winter-yuletide'] [data-vael-part='masthead'] {
 		grid-template-columns: auto auto 1fr auto;
-		grid-template-rows: 4.5rem;
-		grid-template-areas: 'menu files sign controls';
+		grid-template-rows: 4.5rem 4.5rem;
+		grid-template-areas:
+			'menu files sign controls'
+			'scene scene scene scene';
 		column-gap: 0.5rem;
 	}
 	html[data-vael-theme='winter-yuletide']

@@ -364,72 +364,72 @@
 				</span>
 			</Button>
 
-		<nav aria-label="Primary" class="hidden items-center gap-1 md:flex">
-			<Button
-				variant={pathname === '/' ? 'secondary' : 'ghost'}
-				size="sm"
-				href="/"
-				class="h-11 min-h-11 px-2 lg:px-3"
-				aria-current={pathname === '/' ? 'page' : undefined}
-			>
-				Workspace
-			</Button>
-			<Button
-				variant={pathname === '/logs' ? 'secondary' : 'ghost'}
-				size="sm"
-				href="/logs"
-				class="h-11 min-h-11 px-2 lg:px-3"
-				aria-label="Logs"
-				aria-current={pathname === '/logs' ? 'page' : undefined}
-			>
-				<ScrollText />
-				<span class="hidden lg:inline">Logs</span>
-			</Button>
-			<Button
-				variant={pathname === '/diagnostics' ? 'secondary' : 'ghost'}
-				size="sm"
-				href="/diagnostics"
-				class="h-11 min-h-11 px-2 lg:px-3"
-				aria-label="Diagnostics"
-				aria-current={pathname === '/diagnostics' ? 'page' : undefined}
-			>
-				<Activity />
-				<span class="hidden lg:inline">Diagnostics</span>
-			</Button>
-			<Button
-				variant={pathname === '/chat' ? 'secondary' : 'ghost'}
-				size="sm"
-				href="/chat"
-				class="h-11 min-h-11 px-2 lg:px-3"
-				aria-label="Chat"
-				aria-current={pathname === '/chat' ? 'page' : undefined}
-			>
-				<MessageSquare />
-				<span class="hidden lg:inline">Chat</span>
-			</Button>
-			<Button
-				variant={isComponents ? 'secondary' : 'ghost'}
-				size="sm"
-				href="/components/forms"
-				class="h-11 min-h-11 px-2 lg:px-3"
-				aria-label="Components"
-				aria-current={isComponents ? 'page' : undefined}
-			>
-				<Shapes />
-				<span class="hidden lg:inline">Components</span>
-			</Button>
-			<Button
-				variant={pathname === '/appearance' ? 'secondary' : 'ghost'}
-				size="sm"
-				href="/appearance"
-				class="h-11 min-h-11 px-2 lg:px-3"
-				aria-label="Appearance"
-				aria-current={pathname === '/appearance' ? 'page' : undefined}
-			>
-				<Palette />
-				<span class="hidden lg:inline">Appearance</span>
-			</Button>
-		</nav>
+			<nav aria-label="Primary" class="hidden items-center gap-1 md:flex">
+				<Button
+					variant={pathname === '/' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/"
+					class="h-11 min-h-11 px-2 lg:px-3"
+					aria-current={pathname === '/' ? 'page' : undefined}
+				>
+					Workspace
+				</Button>
+				<Button
+					variant={pathname === '/logs' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/logs"
+					class="h-11 min-h-11 px-2 lg:px-3"
+					aria-label="Logs"
+					aria-current={pathname === '/logs' ? 'page' : undefined}
+				>
+					<ScrollText />
+					<span class="hidden lg:inline">Logs</span>
+				</Button>
+				<Button
+					variant={pathname === '/diagnostics' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/diagnostics"
+					class="h-11 min-h-11 px-2 lg:px-3"
+					aria-label="Diagnostics"
+					aria-current={pathname === '/diagnostics' ? 'page' : undefined}
+				>
+					<Activity />
+					<span class="hidden lg:inline">Diagnostics</span>
+				</Button>
+				<Button
+					variant={pathname === '/chat' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/chat"
+					class="h-11 min-h-11 px-2 lg:px-3"
+					aria-label="Chat"
+					aria-current={pathname === '/chat' ? 'page' : undefined}
+				>
+					<MessageSquare />
+					<span class="hidden lg:inline">Chat</span>
+				</Button>
+				<Button
+					variant={isComponents ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/components/forms"
+					class="h-11 min-h-11 px-2 lg:px-3"
+					aria-label="Components"
+					aria-current={isComponents ? 'page' : undefined}
+				>
+					<Shapes />
+					<span class="hidden lg:inline">Components</span>
+				</Button>
+				<Button
+					variant={pathname === '/appearance' ? 'secondary' : 'ghost'}
+					size="sm"
+					href="/appearance"
+					class="h-11 min-h-11 px-2 lg:px-3"
+					aria-label="Appearance"
+					aria-current={pathname === '/appearance' ? 'page' : undefined}
+				>
+					<Palette />
+					<span class="hidden lg:inline">Appearance</span>
+				</Button>
+			</nav>
 
 			<div class="ml-auto flex items-center gap-2 min-[1100px]:ml-0">
 				<ThemePicker value={themeValue} onChange={handleThemeChange} />

@@ -140,6 +140,9 @@ describe('forms component page', () => {
 			target: { value: 'cobalt' }
 		});
 		await fireEvent.click(await screen.findByText('Midnight Cobalt'));
+		// Staged only until Apply theme commits the one preference.
+		expect(onThemeChange).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getByRole('button', { name: 'Apply theme' }));
 		expect(onThemeChange).toHaveBeenCalledWith('midnight-cobalt');
 		expect(title.value).toBe('Kept across themes');
 	});
@@ -262,6 +265,9 @@ describe('lists component page', () => {
 			target: { value: 'cobalt' }
 		});
 		await fireEvent.click(await screen.findByText('Midnight Cobalt'));
+		// Staged only until Apply theme commits the one preference.
+		expect(onThemeChange).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getByRole('button', { name: 'Apply theme' }));
 		expect(onThemeChange).toHaveBeenCalledWith('midnight-cobalt');
 		const row = screen.getByRole('button', { name: 'View Market morning' }).closest('tr');
 		expect(row?.textContent).toContain('Ready to file');

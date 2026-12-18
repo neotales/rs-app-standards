@@ -235,8 +235,10 @@ describe('personal settings', () => {
 			expect(migrated.displayName, legacyId).toBe('Ada');
 			expect(migrated.density, legacyId).toBe('compact');
 			expect(migrated.motion, legacyId).toBe('allowed');
-			expect(migrated.skin, legacyId).toBe('halloween');
-			expect(migrated.skinMotionAllowed, legacyId).toBe(true);
+			// Legacy skin fields are consumed by the v2 theme migration
+			// and never carried into the sanitized profile.
+			expect('skin' in migrated, legacyId).toBe(false);
+			expect('skinMotionAllowed' in migrated, legacyId).toBe(false);
 		});
 		// Canonical ids and null pass through untouched.
 		expect(sanitizePersonalSettings({ avatarOverride: 'phoenix' }, 'x').avatarOverride).toBe(
@@ -264,10 +266,12 @@ describe('personal settings', () => {
 		expect(loaded.settings.displayName).toBe('Ada');
 		expect(loaded.settings.density).toBe('compact');
 		expect(loaded.settings.motion).toBe('allowed');
-		expect(loaded.settings.skin).toBe('halloween');
-		expect(loaded.settings.skinMotionAllowed).toBe(true);
+		expect('skin' in loaded.settings).toBe(false);
+		expect('skinMotionAllowed' in loaded.settings).toBe(false);
 		// Read-time migration is in memory only: storage still holds the
 		// legacy id until a successful commit (here an unrelated edit).
+		// The retired skin fields drop out on that commit; the v2 theme
+		// migration (prepaint/hydration) already consumed them.
 		const rawBefore = JSON.parse(storedRaw()) as Record<string, unknown>;
 		expect(rawBefore.avatarOverride).toBe('viking-skald');
 		expect(persistPersonalSettings({ ...loaded.settings, motion: 'reduced' })).toBeNull();
@@ -275,7 +279,7 @@ describe('personal settings', () => {
 		expect(rawAfter.avatarOverride).toBe('wandering-bard');
 		expect(rawAfter.motion).toBe('reduced');
 		expect(rawAfter.density).toBe('compact');
-		expect(rawAfter.skin).toBe('halloween');
+		expect(rawAfter.skin).toBeUndefined();
 	});
 
 	it('keeps a migrated override in memory when storage denies the next save', () => {

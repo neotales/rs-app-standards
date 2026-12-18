@@ -343,7 +343,9 @@ describe('sample workspace page', () => {
 		expect(current.getAttribute('aria-pressed')).toBe('true');
 
 		// An unrelated commit (saving the name) persists the canonical id
-		// and preserves the other stored preferences.
+		// and preserves the other stored preferences. The legacy skin
+		// fields drop out of the settings JSON on this commit: the v2
+		// theme migration already consumed them into the theme key.
 		await fireEvent.input(screen.getByLabelText('Display name'), {
 			target: { value: 'Ada L' }
 		});
@@ -353,8 +355,11 @@ describe('sample workspace page', () => {
 		expect(stored.localId).toBe('local-test-id');
 		expect(stored.density).toBe('compact');
 		expect(stored.motion).toBe('allowed');
-		expect(stored.skin).toBe('halloween');
-		expect(stored.skinMotionAllowed).toBe(true);
+		expect(stored.skin).toBeUndefined();
+		expect(stored.skinMotionAllowed).toBeUndefined();
+		expect(localStorage.getItem('app-standards:sample-workspace:theme-preference:v2')).toBe(
+			'halloween'
+		);
 
 		// Reloading keeps the migrated portrait.
 		unmount();
