@@ -16,7 +16,7 @@ Status: **first milestone runnable.** The shared theme library (`app-standards-t
 | Desktop | Rust with Rune, in an isolated workspace | Planned |
 | Mobile | Rust | Planned |
 | Backend | Rust on the foundation -> Vaelx -> Laravel layers below | Runnable here for the local chat sample only (`app-standards-server`, loopback SSE backend on published `laravel-rust` 0.4.0, fake-verified; live OpenCode turn pending); the wider backend stays planned, adapters shipped externally (see Versions) |
-| Web | SvelteKit: Svelte 5, SvelteKit 3, Tailwind v4, shadcn-svelte | Runnable here in `ui/` (sample workspace, file editing, theme switching, and chat wired to the loopback backend; editor saves browser-local) |
+| Web | SvelteKit: Svelte 5, SvelteKit 3, Tailwind v4, shadcn-svelte | Runnable here in `ui/` (sample workspace, file editing, theme switching, a browser-local account/profile menu with persistent personal settings and opt-in skins, and chat wired to the loopback backend; editor saves browser-local) |
 
 ## Spec feedback loop
 

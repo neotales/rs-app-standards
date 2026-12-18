@@ -95,9 +95,16 @@ Body (JSON object; unknown fields are rejected):
 
 | Field | Required | Rules |
 |---|---|---|
-| `conversation` | No (first turn) | Opaque id issued by this server (`chat_` + 32 lowercase hex). Omit to start a new conversation. Provider session ids, model names, and tool settings are never accepted here — sending them is an unknown-field error (400). |
-| `turn_id` | Yes | Client-chosen idempotency key: 1–128 chars from `[A-Za-z0-9._-]`. One `turn_id` is one attempt (see deduplication). |
-| `text` | Yes | Prompt text, non-empty after trimming, at most 8000 bytes. Passed to the provider on stdin, never via shell interpolation. |
+| `conversation` | No (first turn) | Opaque id issued by this server (`chat_` + 32 lowercase hex). Omit to start a new conversation; an explicit JSON `null` is exactly equivalent to omitting it (and only for this field). `""` is present-and-invalid, never coerced to absent. Provider session ids, model names, and tool settings are never accepted here — sending them is an unknown-field error (400). |
+| `turn_id` | Yes | Client-chosen idempotency key: 1–128 chars from `[A-Za-z0-9._-]`. One `turn_id` is one attempt (see deduplication). `null`/non-string is a field error. |
+| `text` | Yes | Prompt text, non-empty after trimming, at most 8000 bytes. Passed to the provider on stdin verbatim (trimming is only the emptiness test; leading/trailing whitespace is preserved), never via shell interpolation. `null`/non-string is a field error. |
+
+Absence and wire rules, stated once: missing vs `null` differ per field
+as tabled above (`conversation` is the only field where `null` ≡
+omitted); nothing is coerced. Unknown keys are rejected per key, as are
+duplicate keys (a duplicate is a field error, never last-wins). Malformed
+JSON and trailing data after the JSON value are rejected with the same
+`400` but no field details (see pre-stream errors).
 
 ### Success response: normalized SSE
 
@@ -107,6 +114,14 @@ separated by blank lines; each block has an `event:` name and one `data:`
 line containing a JSON object. Exactly one terminal event (`done` or
 `error`) ends the turn, then the stream closes. There are no other event
 types and no trailing sentinel event.
+
+Every turn response (fresh or replayed) also carries `X-Trace-Id`:
+the server-generated 32-hex trace id for the request, identical to the
+`trace_id` in every event payload. Inbound `X-Trace-Id`/`traceparent`
+request headers are never honoured or propagated — the trace correlates
+only work this server did. Because the trace is stored inside the
+replayed payloads, a duplicate replay is byte-identical *and* keeps the
+original trace in its payloads and header.
 
 First turn (no `conversation` sent): the new conversation id is in the
 `X-Chat-Conversation` response header and in every event payload, and the
@@ -124,14 +139,14 @@ from script (it is `HttpOnly`) — the browser returns it automatically.
 
 ```text
 event: delta
-data: {"conversation":"chat_…","turn_id":"…","seq":1,"kind":"delta","text":"Hello"}
+data: {"conversation":"chat_…","turn_id":"…","seq":1,"kind":"delta","trace_id":"<32 hex>","text":"Hello"}
 ```
 
 `done` — the turn finished cleanly (provider exit 0 with output seen):
 
 ```text
 event: done
-data: {"conversation":"chat_…","turn_id":"…","seq":3,"kind":"done"}
+data: {"conversation":"chat_…","turn_id":"…","seq":3,"kind":"done","trace_id":"<32 hex>"}
 ```
 
 `error` — the turn failed after streaming had begun. `code` is stable;
@@ -139,13 +154,18 @@ data: {"conversation":"chat_…","turn_id":"…","seq":3,"kind":"done"}
 
 ```text
 event: error
-data: {"conversation":"chat_…","turn_id":"…","seq":2,"kind":"error","code":"timeout","message":"The request timed out."}
+data: {"conversation":"chat_…","turn_id":"…","seq":2,"kind":"error","trace_id":"<32 hex>","code":"timeout","message":"The request timed out."}
 ```
 
 Payload fields: `conversation` (string), `turn_id` (string), `seq` (integer,
 strictly increasing per turn starting at 1 across all event types),
-`kind` (mirrors the SSE event name), plus `text` on `delta` and
-`code`/`message` on `error`. Parse the JSON; do not match on raw text.
+`kind` (mirrors the SSE event name), `trace_id` (string; see above), plus
+`text` on `delta` and `code`/`message` on `error`. Parse the JSON; do not
+match on raw text. Note the two error shapes are related but not
+identical: pre-stream errors nest `code`/`message`/`trace_id` under
+`error` (below), while in-stream `error` events flatten the same fields
+alongside `conversation`/`turn_id`/`seq`/`kind`. Both carry the same
+stable codes; the channel (HTTP response vs SSE event) disambiguates.
 
 ### Cancellation
 
@@ -174,6 +194,25 @@ within a conversation:
 - Rejections that happen **before** a turn is admitted (validation, origin,
   capacity — the JSON errors below) do not consume the `turn_id`; the same
   id may be reused after fixing the request.
+- Retention is bounded: at most 32 turn records per conversation are kept
+  for replay. Past that, the oldest completed/failed record is evicted
+  (an in-flight record is never evicted). An evicted `turn_id` may then be
+  reused as if new — with the same text it re-runs the provider, with
+  different text it is accepted as a fresh turn, not `409 turn_id_reused`.
+
+Retry semantics, per refusal:
+
+- `429 too_many_active_turns` (with `Retry-After: 1`): wait at least the
+  header value, then retry **with the same `turn_id`** (and, for a new
+  conversation, still omitting `conversation` — the refusal created
+  nothing to clean up).
+- `503 conversation_limit` (with `Retry-After: 1`): same retry shape
+  later; no conversation was created.
+- `409 conversation_busy`: the same `turn_id` while its turn runs gets
+  `409` again; after that turn completes, the same submit replays it.
+- `409 turn_failed` / `turn_id_reused`: never retry that `turn_id` as-is;
+  a genuinely new attempt needs a fresh `turn_id` (and the failure stays
+  burned until the record is evicted, per the retention rule above).
 
 ### Pre-stream JSON errors
 
@@ -181,22 +220,63 @@ Anything refused before streaming starts is a JSON response, also for
 `429`/`503`:
 
 ```json
-{"error":{"code":"<stable code>","message":"<generic message>"}}
+{"error":{"code":"<stable code>","message":"<generic message>","trace_id":"<32 lowercase hex>","fields":{"<field>":["<generic message>"]}}}
 ```
+
+`code` is stable and greppable — match on it (and the HTTP status),
+never on `message`, which is generic and never echoes submitted values,
+provider output, or filesystem paths. `trace_id` is generated by the
+server per request and mirrored in the `X-Trace-Id` response header
+(same rules as for streamed turns, above). `fields` appears **only** on
+`400 invalid_request` validation failures and is omitted entirely
+otherwise, so non-validation error bodies keep their original shape.
+
+`fields` maps wire field names to generic messages (`"is required"`,
+`"must be a string"`, `"unknown field"`, `"duplicate field"`,
+`"must not be empty"`, length/charset rules). Unknown keys appear under
+their own (typo'd) name; submitted *values* are never reflected. The map
+is bounded (at most 16 fields, about 4 KiB; oversized or
+control-containing names collapse to `_unknown`). Malformed JSON and
+trailing data carry no `fields` (no field can be trusted); a non-object
+JSON body reports the single field `_body`. Validation stays `400`
+rather than the framework's `422` — that is a deliberate, documented
+divergence to keep the shipped client contract unchanged.
 
 | Status | Code | Meaning |
 |---|---|---|
-| 400 | `invalid_request` | Malformed JSON, unknown fields, missing/wrong-typed fields, invalid `turn_id`, empty/oversized `text`, malformed `conversation` shape. |
-| 403 | `forbidden_origin` | `Host` is not the exact loopback authority (including port), or `Origin` is missing/foreign. (A non-loopback host *name* is refused earlier, by Laravel's `TrustHosts`, with framework 400.) |
+| 400 | `invalid_request` | Malformed JSON (no `fields`), unknown/duplicate fields, missing/wrong-typed fields, invalid `turn_id`, empty/oversized `text`, malformed `conversation` shape — each identifiable failure named in `fields`. Includes framework `TrustHosts` host-name rejections on `/api/*` (see framework exceptions). |
+| 403 | `forbidden_origin` | `Host` is not the exact loopback authority (including port), or `Origin` is missing/foreign. |
 | 403 | `conversation_forbidden` | Conversation exists but the binding cookie is missing or wrong. |
-| 404 | `conversation_not_found` | Well-formed `conversation` id this server did not issue (or has evicted). Unknown ids are never created on demand. |
+| 404 | `conversation_not_found` | Well-formed `conversation` id this server did not issue (or has evicted, including idle-TTL expiry — see limits). Unknown ids are never created on demand. |
 | 404 | `not_found` | Unknown `/api/*` path. |
 | 409 | `turn_id_reused` / `turn_failed` / `conversation_busy` | See deduplication above. |
-| 413 | `payload_too_large` | Body over 32768 bytes (declared length or while reading). |
+| 413 | `payload_too_large` | Body over 32768 bytes (declared length or while reading), or over the framework's 2 MiB default (see framework exceptions) — same envelope either way. |
 | 415 | `unsupported_media_type` | `Content-Type` is not `application/json`. |
-| 429 | `too_many_active_turns` | Global in-flight cap (2) reached. `turn_id` not consumed. |
-| 500 | `provider_unavailable` | Server-side setup failed (e.g. scratch directory could not be prepared). |
-| 503 | `conversation_limit` | Conversation cap (32) reached. |
+| 429 | `too_many_active_turns` | Global in-flight cap (2) reached. `turn_id` not consumed, no conversation created; retry with the same `turn_id` after `Retry-After` seconds. |
+| 500 | `provider_unavailable` | Server-side setup failed (e.g. scratch directory could not be prepared). Pre-stream use of this code; the same code also exists in-stream (below) — the channel distinguishes them. |
+| 503 | `conversation_limit` | Conversation cap (32) reached. No conversation was created; retry after `Retry-After` seconds. |
+
+#### Framework and static error exceptions
+
+Three paths deliberately do **not** use the envelope above; they are
+asserted in the test suite so the exceptions stay explicit:
+
+1. **Framework errors on `/api/*` paths are rewritten into the envelope**
+   (status preserved, fresh server trace generated): Laravel
+   `TrustHosts` rejects a non-loopback host *name* with `400` before any
+   handler runs, and the framework's default 2 MiB body limit rejects
+   with `413` at its routing layer. Both surface as `400
+   invalid_request` / `413 payload_too_large` in the shared shape.
+2. **Framework errors elsewhere keep Laravel's default rendering** — an
+   HTML error page with debug off (or `{"message": …}` JSON when the
+   request expects JSON), with no envelope and no trace id. This covers
+   e.g. a `TrustHosts` `400` on a static path. Unhandled panics and
+   framework timeouts likewise keep the default rendering.
+3. **Static UI misses are plain text**: a missing file with an extension
+   or a traversal attempt is `404` with body exactly `Not found.` and
+   `Content-Type: text/plain; charset=utf-8` (browsers, not API clients).
+   Unknown `/api/*` paths never take this path — they are the JSON
+   `404` above.
 
 ### In-stream error codes (`event: error`)
 
@@ -204,7 +284,7 @@ Anything refused before streaming starts is a JSON response, also for
 |---|---|
 | `timeout` | Provider exceeded the per-turn deadline; the child was killed and reaped. |
 | `provider_error` | Provider emitted an error event, or exited non-zero. Details are never forwarded. |
-| `provider_unavailable` | Provider executable could not be started, or its stdin/stdout could not be used. |
+| `provider_unavailable` | Provider executable could not be started, or its stdin/stdout could not be used. (Same code as the pre-stream `500` for scratch preparation; the channel distinguishes them.) |
 | `malformed_provider_output` | A provider line was not usable (bad JSON, wrong shape, invalid/conflicting session id), or a clean exit produced no output at all. |
 | `output_too_large` | Accumulated assistant text exceeded 65536 bytes; the child was killed. |
 
@@ -212,7 +292,8 @@ Anything refused before streaming starts is a JSON response, also for
 
 `GET /` and `GET /{path}` serve the configured UI directory on the same
 origin. Rules: path traversal is rejected (no file outside the UI tree is
-servable, symlinks included); a missing file with an extension is `404`;
+servable, symlinks included); a missing file with an extension is a
+plain-text `404` (`Not found.`, exception 3 above);
 an unknown extensionless path falls back to `index.html` (SPA routing);
 unknown `/api/*` paths are JSON `404`, never the SPA. `index.html` is
 `Cache-Control: no-cache`; `_app/immutable/` assets are
@@ -230,14 +311,15 @@ unknown `/api/*` paths are JSON `404`, never the SPA. `index.html` is
 | Assistant text per turn | 65536 bytes accumulated |
 | Concurrent turns (global) | 2 |
 | Concurrent turns (per conversation) | 1 |
-| Conversations in memory | 32, idle TTL 3600 s |
-| Turn records retained (replay) | 32 per conversation |
+| Conversations in memory | 32, idle TTL 3600 s (enforced on lookup: an expired id reads as `404 conversation_not_found` and is evicted, never revived; a conversation with a turn running is exempt while busy) |
+| Turn records retained (replay) | 32 per conversation (oldest completed/failed evicted past that; an evicted `turn_id` may be reused as new — see deduplication) |
 | Per-turn deadline | 120 s default (env 1–600) |
 | Server connections | 64 (`SERVER_MAX_CONNECTIONS` equivalent, set in config) |
 
 Bodies over the framework's own 2 MiB default limit are rejected by Laravel
-before the handler runs (framework 413); everything at or under it is
-judged by the handler's stricter 32768-byte cap above.
+before the handler runs; on `/api/*` that `413` is rewritten into the
+shared envelope (exception 1 above). Everything at or under it is judged
+by the handler's stricter 32768-byte cap above.
 
 ## How a turn runs (provider contract)
 
@@ -292,7 +374,9 @@ prompts are never logged anywhere.
   actually resolves deny-all (last-matching-rule-wins) instead of assuming
   the file alone guarantees it. Startup runs no prompt.
 - **Scratch working directory.** One per conversation, under the operator's
-  scratch root, used as the child cwd so OpenCode project discovery finds
+  scratch root. A failure to prepare it is reported on stderr as the I/O
+  error *kind* plus the request trace id only — never the path, the
+  prompt, or the raw error text. The directory is also used as the child cwd so OpenCode project discovery finds
   the seeded agent. This is working-directory isolation, not an operating
   system sandbox: the child still runs as the same user, OpenCode still
   merges global configuration, and permissions are policy enforced by
@@ -362,10 +446,18 @@ rustup run 1.100.0 cargo clippy --workspace --locked --all-targets -- -D warning
 
 Integration tests (`tests/chat_http.rs`) cover: SSE stream shape, session
 continuity and cross-conversation isolation, duplicate replay without
-re-running the provider, `turn_id` conflicts and burned failed ids,
+re-running the provider (byte-identical, original trace stable in
+payloads and header), field-level validation errors without value
+echoing, `null`≡omitted vs `""`-invalid absence semantics, framework
+`400`/`413` envelope rewriting for `/api/*` plus the documented static
+exceptions, idle-TTL expiry on lookup, capacity refusals leaving no
+leaked conversation (`429`/`503` with `Retry-After`), turn-record
+eviction freeing a `turn_id`, `turn_id` conflicts and burned failed ids,
 malformed provider output, provider-error non-leakage, disallowed
 `Host`/`Origin`, unknown-field and oversized-body rejection, cookie
 binding, static serving/traversal/SPA fallback, busy-turn conflicts,
 timeout kill, and cancellation (producer drop) killing and reaping the
-provider process. Unit tests cover the NDJSON parser, the deny-all
-merge check, and the host/origin/percent-decoding matrices.
+provider process. Unit tests (each naming its permitted category in a
+module comment) cover the NDJSON parser, the deny-all merge check, the
+host/origin/percent-decoding matrices, the typed body validator and its
+bounds, and the conversation idle-clock invariants.

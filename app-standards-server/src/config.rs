@@ -65,6 +65,16 @@ pub const DEFAULT_PORT: u16 = 8_000;
 pub const BINDING_COOKIE: &str = "app-standards-chat";
 /// Response header carrying a newly created conversation id.
 pub const CONVERSATION_HEADER: &str = "x-chat-conversation";
+/// Response header carrying the server-generated per-request trace id
+/// (32 lowercase hex characters). The same value appears as `trace_id` in
+/// pre-stream error bodies and in every SSE event payload of a turn.
+pub const TRACE_ID_HEADER: &str = "x-trace-id";
+/// Minimum delay, in seconds (the `Retry-After` header value), a client
+/// must wait before retrying a request refused for capacity (`429`
+/// `too_many_active_turns` / `503` `conversation_limit`). Such refusals
+/// never consume the `turn_id` and never create a conversation, so the
+/// retry may reuse the same `turn_id`.
+pub const RETRY_AFTER_SECS: u64 = 1;
 
 /// Which provider a turn talks to. `Fake` exists for offline tests and the
 /// local smoke run only; the server refuses to start in fake mode unless the
@@ -100,6 +110,10 @@ pub struct ChatConfig {
     pub provider: ProviderKind,
     /// Per-turn provider deadline.
     pub turn_timeout: Duration,
+    /// Idle lifetime of a conversation. The lookup path enforces it: a
+    /// conversation idle longer than this is evicted and reads as not
+    /// found, unless a turn is currently running in it.
+    pub conversation_ttl: Duration,
 }
 
 impl ChatConfig {

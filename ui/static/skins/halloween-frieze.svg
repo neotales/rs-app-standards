@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="32" viewBox="0 0 480 32">
+  <path d="M0 26 Q60 21 120 25 T240 25 T360 25 T480 24 V32 H0 Z" fill="#2E1F2E"/>
+  <!-- crescent moons -->
+  <g fill="#F2B705" stroke="#7A4A00" stroke-width="1">
+    <path d="M42 4 Q31 8 31 15 Q31 22 42 26 Q37 20 38 14 Q39 8 42 4 Z"/>
+    <path d="M162 4 Q151 8 151 15 Q151 22 162 26 Q157 20 158 14 Q159 8 162 4 Z"/>
+    <path d="M282 4 Q271 8 271 15 Q271 22 282 26 Q277 20 278 14 Q279 8 282 4 Z"/>
+    <path d="M402 4 Q391 8 391 15 Q391 22 402 26 Q397 20 398 14 Q399 8 402 4 Z"/>
+  </g>
+  <!-- paper bats -->
+  <g fill="#241A2E" stroke="#120C18" stroke-width=".9" stroke-linejoin="round">
+    <path d="M72 10 Q79 3 85 8 Q91 3 98 10 Q92 8 90 13 Q87 9 85 14 Q83 9 80 13 Q78 8 72 10 Z"/>
+    <path d="M192 9 Q199 2 205 7 Q211 2 218 9 Q212 7 210 12 Q207 8 205 13 Q203 8 200 12 Q198 7 192 9 Z"/>
+    <path d="M312 10 Q319 3 325 8 Q331 3 338 10 Q332 8 330 13 Q327 9 325 14 Q323 9 320 13 Q318 8 312 10 Z"/>
+    <path d="M432 9 Q439 2 445 7 Q451 2 458 9 Q452 7 450 12 Q447 8 445 13 Q443 8 440 12 Q438 7 432 9 Z"/>
+  </g>
+  <g fill="#FFC93C"><circle cx="83" cy="8" r=".9"/><circle cx="88" cy="8" r=".9"/><circle cx="203" cy="7" r=".9"/><circle cx="208" cy="7" r=".9"/><circle cx="323" cy="8" r=".9"/><circle cx="328" cy="8" r=".9"/><circle cx="443" cy="7" r=".9"/><circle cx="448" cy="7" r=".9"/></g>
+  <!-- mini jack-o-lanterns on the ground line -->
+  <g stroke="#2E1F12" stroke-width="1">
+    <ellipse cx="122" cy="22" rx="9" ry="7" fill="#F07D1A"/><path d="M120 16 Q121 13 123 13 L123 17 Z" fill="#4A6B2F"/>
+    <ellipse cx="242" cy="22" rx="9" ry="7" fill="#F07D1A"/><path d="M240 16 Q241 13 243 13 L243 17 Z" fill="#4A6B2F"/>
+    <ellipse cx="362" cy="22" rx="9" ry="7" fill="#F07D1A"/><path d="M360 16 Q361 13 363 13 L363 17 Z" fill="#4A6B2F"/>
+  </g>
+  <g fill="#2A1508"><path d="M118 21 L121 21 L119.5 23 Z"/><path d="M124 21 L127 21 L125.5 23 Z"/><path d="M117 25 Q122 27 128 25 L126 26.5 L123 25.5 L120 26.5 Z"/></g>
+  <g fill="#2A1508"><path d="M238 21 L241 21 L239.5 23 Z"/><path d="M244 21 L247 21 L245.5 23 Z"/><path d="M237 25 Q242 27 248 25 L246 26.5 L243 25.5 L240 26.5 Z"/></g>
+  <g fill="#2A1508"><path d="M358 21 L361 21 L359.5 23 Z"/><path d="M364 21 L367 21 L365.5 23 Z"/><path d="M357 25 Q362 27 368 25 L366 26.5 L363 25.5 L360 26.5 Z"/></g>
+  <!-- fallen leaves -->
+  <g fill="#D95F26"><path d="M20 28 Q25 24 30 28 Q25 31 20 28 Z"/><path d="M185 29 Q190 25 195 29 Q190 32 185 29 Z"/><path d="M305 28 Q310 24 315 28 Q310 31 305 28 Z"/><path d="M425 29 Q430 25 435 29 Q430 32 425 29 Z"/></g>
+  <g fill="#F2B705"><path d="M62 28 L63 30.5 L65.5 31.5 L63 32.5 L62 35 L61 32.5 L58.5 31.5 L61 30.5 Z" transform="translate(0 -3)"/><path d="M182 28 L183 30.5 L185.5 31.5 L183 32.5 L182 35 L181 32.5 L178.5 31.5 L181 30.5 Z" transform="translate(0 -3)"/></g>
+</svg>

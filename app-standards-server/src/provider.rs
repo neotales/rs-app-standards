@@ -171,11 +171,19 @@ pub fn deny_all_effective(agents_json: &str) -> bool {
 
 /// Builds one normalized browser SSE payload object. Field order in the
 /// emitted JSON is not significant; clients must parse JSON, not match text.
+///
+/// Every payload carries the turn's server-generated `trace_id` when the
+/// request has one. The id is baked into the stored payload strings at
+/// send time, so a duplicate replay is byte-identical — including the
+/// trace — and replays must keep building payloads through
+/// `serde_json::Value` exactly like the original send, or key order (and
+/// thus byte-identity) breaks.
 fn event_payload(
     kind: &str,
     conversation_id: &str,
     turn_id: &str,
     seq: u64,
+    trace_id: Option<&str>,
     extra: Value,
 ) -> (String, String) {
     let mut obj = json!({
@@ -187,6 +195,9 @@ fn event_payload(
     .expect("object literal")
     .clone();
     obj.insert("kind".to_owned(), Value::String(kind.to_owned()));
+    if let Some(trace_id) = trace_id {
+        obj.insert("trace_id".to_owned(), Value::String(trace_id.to_owned()));
+    }
     if let Value::Object(extra) = extra {
         obj.extend(extra);
     }
@@ -228,19 +239,35 @@ async fn drain_stderr(mut stderr: tokio::process::ChildStderr) {
     }
 }
 
+/// The owned inputs of one admitted turn: everything the producer needs
+/// that the handler already validated. Bundled so [`run_turn`] stays a
+/// four-argument call; the browser supplies none of these values.
+pub struct TurnRun {
+    /// Browser-facing conversation id the events are addressed to.
+    pub conversation_id: String,
+    /// The admitted turn's client-chosen idempotency key.
+    pub turn_id: String,
+    /// Prompt text, verbatim as validated.
+    pub prompt: String,
+    /// Per-conversation scratch working directory for the child.
+    pub workdir: std::path::PathBuf,
+    /// This request's server-generated trace id, baked into every
+    /// event payload (and therefore stable across replay).
+    pub trace_id: Option<String>,
+}
+
 /// Runs one admitted turn to completion, sending normalized SSE events
 /// through `sse`. The [`TurnGuard`] is consumed here: every exit path marks
 /// the turn (`complete`/`fail`) before dropping the guard, and the guard's
 /// drop is the safety net when the client disconnects mid-await.
-pub async fn run_turn(
-    state: Arc<ServiceState>,
-    guard: TurnGuard,
-    conversation_id: String,
-    turn_id: String,
-    prompt: String,
-    workdir: std::path::PathBuf,
-    sse: Sender,
-) {
+pub async fn run_turn(state: Arc<ServiceState>, guard: TurnGuard, run: TurnRun, sse: Sender) {
+    let TurnRun {
+        conversation_id,
+        turn_id,
+        prompt,
+        workdir,
+        trace_id,
+    } = run;
     let config = state.config.clone();
     let prior_session = {
         // Re-read through shared state: the handler already validated the
@@ -260,7 +287,14 @@ pub async fn run_turn(
     macro_rules! send_event {
         ($kind:expr, $extra:expr) => {{
             seq += 1;
-            let (name, data) = event_payload($kind, &conversation_id, &turn_id, seq, $extra);
+            let (name, data) = event_payload(
+                $kind,
+                &conversation_id,
+                &turn_id,
+                seq,
+                trace_id.as_deref(),
+                $extra,
+            );
             let is_terminal = name == "done" || name == "error";
             if !is_terminal {
                 events.push((name.clone(), data.clone()));
@@ -415,7 +449,14 @@ pub async fn run_turn(
     match status {
         Some(s) if s.success() && (saw_text || saw_finish) => {
             seq += 1;
-            let (_name, data) = event_payload("done", &conversation_id, &turn_id, seq, json!({}));
+            let (_name, data) = event_payload(
+                "done",
+                &conversation_id,
+                &turn_id,
+                seq,
+                trace_id.as_deref(),
+                json!({}),
+            );
             events.push(("done".to_owned(), data.clone()));
             guard.complete(events);
             let _ = sse
@@ -444,6 +485,11 @@ pub async fn run_turn(
 
 #[cfg(test)]
 mod tests {
+    // Unit tests, permitted case (§ Testing: integration first): exact
+    // assertions on the NDJSON parser and the deny-all merge check —
+    // pure functions whose branches are only verbosely reachable through
+    // a full turn. Streaming behaviour is covered in `tests/chat_http.rs`.
+
     use super::*;
 
     #[test]

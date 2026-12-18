@@ -1,0 +1,144 @@
+{
+	"schema_version": 1,
+	"title": "app-standards local avatar portraits (curated)",
+	"license": {
+		"name": "MIT",
+		"copyright": "Copyright (c) 2026 Vaelhall contributors",
+		"note": "Preserved and redrawn portraits derive from the Vaelhall avatar data under the MIT License; see LICENSE-MIT.txt. New class portraits are original and released under the same MIT terms here.",
+		"file": "LICENSE-MIT.txt"
+	},
+	"avatars": [
+		{
+			"id": "viking-shieldmaiden",
+			"name": "Shieldmaiden",
+			"category": "Vikings",
+			"file": "avatars/viking-shieldmaiden.svg"
+		},
+		{
+			"id": "viking-skald",
+			"name": "Hall Skald",
+			"category": "Vikings",
+			"file": "avatars/viking-skald.svg"
+		},
+		{
+			"id": "viking-jarl",
+			"name": "Hall Jarl",
+			"category": "Vikings",
+			"file": "avatars/viking-jarl.svg"
+		},
+		{
+			"id": "valkyrie-warden",
+			"name": "Valkyrie Warden",
+			"category": "Vikings",
+			"file": "avatars/valkyrie-warden.svg"
+		},
+		{
+			"id": "forge-bot",
+			"name": "Forge Bot",
+			"category": "Robots & Gnomes",
+			"file": "avatars/forge-bot.svg"
+		},
+		{
+			"id": "sprite-bot",
+			"name": "Sprite Bot",
+			"category": "Robots & Gnomes",
+			"file": "avatars/sprite-bot.svg"
+		},
+		{
+			"id": "crimson-gnome",
+			"name": "Crimson Forge Gnome",
+			"category": "Robots & Gnomes",
+			"file": "avatars/crimson-gnome.svg"
+		},
+		{
+			"id": "emerald-gnome",
+			"name": "Moss Tinker Gnome",
+			"category": "Robots & Gnomes",
+			"file": "avatars/emerald-gnome.svg"
+		},
+		{
+			"id": "ember-dragon",
+			"name": "Ember Dragon",
+			"category": "Mythical",
+			"file": "avatars/ember-dragon.svg"
+		},
+		{
+			"id": "arcane-owl",
+			"name": "Arcane Owl",
+			"category": "Mythical",
+			"file": "avatars/arcane-owl.svg"
+		},
+		{
+			"id": "ember-kitsune",
+			"name": "Ember Kitsune",
+			"category": "Mythical",
+			"file": "avatars/ember-kitsune.svg"
+		},
+		{
+			"id": "clockwork-griffin",
+			"name": "Clockwork Griffin",
+			"category": "Mythical",
+			"file": "avatars/clockwork-griffin.svg"
+		},
+		{
+			"id": "rune-golem",
+			"name": "Rune Golem",
+			"category": "Mythical",
+			"file": "avatars/rune-golem.svg"
+		},
+		{
+			"id": "moon-phoenix",
+			"name": "Moon Phoenix",
+			"category": "Mythical",
+			"file": "avatars/moon-phoenix.svg"
+		},
+		{
+			"id": "timber-wolf",
+			"name": "Frost Timber Wolf",
+			"category": "Mythical",
+			"file": "avatars/timber-wolf.svg"
+		},
+		{
+			"id": "rune-raven",
+			"name": "Hall Raven",
+			"category": "Mythical",
+			"file": "avatars/rune-raven.svg"
+		},
+		{
+			"id": "black-mage",
+			"name": "Black Mage",
+			"category": "Classes",
+			"file": "avatars/black-mage.svg"
+		},
+		{
+			"id": "white-mage",
+			"name": "White Mage",
+			"category": "Classes",
+			"file": "avatars/white-mage.svg"
+		},
+		{
+			"id": "forest-ranger",
+			"name": "Forest Ranger",
+			"category": "Classes",
+			"file": "avatars/forest-ranger.svg"
+		},
+		{
+			"id": "oath-knight",
+			"name": "Oath Knight",
+			"category": "Classes",
+			"file": "avatars/oath-knight.svg"
+		},
+		{
+			"id": "shadow-rogue",
+			"name": "Shadow Rogue",
+			"category": "Classes",
+			"file": "avatars/shadow-rogue.svg"
+		},
+		{
+			"id": "dawn-healer",
+			"name": "Dawn Healer",
+			"category": "Classes",
+			"file": "avatars/dawn-healer.svg"
+		}
+	]
+}

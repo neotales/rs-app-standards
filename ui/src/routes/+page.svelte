@@ -1,4 +1,8 @@
 <script lang="ts">
+	import { PersonalSettingsController } from '#lib/account/controller.svelte.js';
+	import { effectiveSkin, shouldLoadSkinArt, type SkinEnvironment } from '#lib/account/skins.js';
+	import AccountMenu from '#lib/components/account/AccountMenu.svelte';
+	import SkinArt from '#lib/components/account/SkinArt.svelte';
 	import { ChatController } from '#lib/chat/controller.svelte.js';
 	import ChatPane from '#lib/components/chat/ChatPane.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -52,6 +56,61 @@
 	let resetToken = $state(0);
 	/** Chat state lives here so the pane can close/reopen without losing it. */
 	const chat = new ChatController();
+	/**
+	 * Browser-local profile/settings state. Loaded in onMount (like the
+	 * theme preference) so first render agrees between server and client;
+	 * changes only set root attributes, so drafts/caret are preserved.
+	 */
+	const account = new PersonalSettingsController();
+	/** Forced-colors mode suppresses skins entirely (checked in onMount). */
+	let forcedColors = $state(false);
+	/** Save-Data / effective-connection / reduced-data facts for the art gate. */
+	let skinEnv = $state<SkinEnvironment>({});
+
+	/**
+	 * Read the environment facts that gate skin art. Unknowns (no
+	 * connection API, no media query support) count as allowing art.
+	 */
+	function readSkinEnv(): SkinEnvironment {
+		const connection = (
+			navigator as Navigator & {
+				connection?: { saveData?: boolean; effectiveType?: string };
+			}
+		).connection;
+		let reducedData = false;
+		try {
+			reducedData = window.matchMedia('(prefers-reduced-data: reduce)').matches;
+		} catch {
+			reducedData = false;
+		}
+		return {
+			saveData: connection?.saveData ?? false,
+			effectiveType: connection?.effectiveType,
+			reducedData
+		};
+	}
+
+	const skinSuppressed = $derived(forcedColors || themeValue.startsWith('high-contrast'));
+	const currentSkin = $derived(
+		effectiveSkin(account.settings.skin, {
+			...skinEnv,
+			forcedColors,
+			highContrastTheme: themeValue.startsWith('high-contrast')
+		})
+	);
+	const skinArtEnabled = $derived(
+		shouldLoadSkinArt(account.settings.skin, {
+			...skinEnv,
+			forcedColors,
+			highContrastTheme: themeValue.startsWith('high-contrast')
+		})
+	);
+
+	// Keep the root skin attribute in sync with suppression (theme or
+	// forced-colors changes) without touching the stored preference.
+	$effect(() => {
+		account.setSkinSuppressed(skinSuppressed);
+	});
 	let chatOpen = $state(false);
 	let chatToggleElement = $state<HTMLButtonElement | null>(null);
 
@@ -84,6 +143,22 @@
 		const preference = readThemePreference();
 		themeValue = preference;
 		applyThemePreference(preference, document.documentElement);
+		account.load();
+
+		skinEnv = readSkinEnv();
+		const forcedQuery = window.matchMedia('(forced-colors: active)');
+		const reducedDataQuery = window.matchMedia('(prefers-reduced-data: reduce)');
+		forcedColors = forcedQuery.matches;
+		const syncSkinEnv = () => {
+			forcedColors = forcedQuery.matches;
+			skinEnv = readSkinEnv();
+		};
+		forcedQuery.addEventListener('change', syncSkinEnv);
+		reducedDataQuery.addEventListener('change', syncSkinEnv);
+		return () => {
+			forcedQuery.removeEventListener('change', syncSkinEnv);
+			reducedDataQuery.removeEventListener('change', syncSkinEnv);
+		};
 	});
 
 	/**
@@ -183,7 +258,11 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div data-vael-part="shell" class="flex h-dvh flex-col bg-background text-foreground">
+<div
+	data-vael-part="shell"
+	data-vael-skin={currentSkin}
+	class="flex h-dvh flex-col bg-background text-foreground"
+>
 	<header data-vael-part="app-header" class="hairline-b flex h-12 shrink-0 items-center gap-3 px-3">
 		<Button
 			variant="ghost"
@@ -195,7 +274,7 @@
 			<PanelLeft />
 		</Button>
 
-		<p class="shrink-0 text-sm whitespace-nowrap">
+		<p class="min-w-0 truncate text-sm whitespace-nowrap">
 			<span class="font-semibold">fieldnotes</span>
 			<span class="hidden text-muted-foreground min-[520px]:inline"> sample workspace</span>
 		</p>
@@ -217,8 +296,11 @@
 				<span class="hidden min-[520px]:inline">Chat</span>
 			</Button>
 			<ThemePicker bind:value={themeValue} onChange={handleThemeChange} />
+			<AccountMenu controller={account} {themeValue} onThemeChange={handleThemeChange} />
 		</div>
 	</header>
+
+	<SkinArt skin={currentSkin} variant="frieze" artEnabled={skinArtEnabled} class="h-8 w-full" />
 
 	<div class="flex min-h-0 flex-1">
 		<aside class="hairline-r hidden w-[260px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] md:flex">
@@ -230,6 +312,12 @@
 				{hits}
 				onOpenFile={openFile}
 				onJump={jumpToHit}
+			/>
+			<SkinArt
+				skin={currentSkin}
+				variant="vignette"
+				artEnabled={skinArtEnabled}
+				class="h-24 w-full"
 			/>
 		</aside>
 
@@ -248,6 +336,12 @@
 						{hits}
 						onOpenFile={openFile}
 						onJump={jumpToHit}
+					/>
+					<SkinArt
+						skin={currentSkin}
+						variant="vignette"
+						artEnabled={skinArtEnabled}
+						class="h-24 w-full"
 					/>
 				</div>
 			</Sheet.Content>
@@ -292,6 +386,13 @@
 		<span aria-live="polite">
 			{dirtyPaths.has(activePath) ? 'Unsaved changes' : 'Saved'}
 		</span>
+		<SkinArt
+			skin={currentSkin}
+			variant="vignette"
+			part="skin-footer-art"
+			artEnabled={skinArtEnabled}
+			class="hidden h-7 w-20 shrink-0 min-[900px]:block"
+		/>
 		<span class="ml-auto hidden sm:block">
 			{dirtyPaths.size === 0
 				? 'All files saved'

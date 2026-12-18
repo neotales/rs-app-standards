@@ -107,6 +107,8 @@ describe('sample workspace page', () => {
 		expect(part('navigator')).toBeTruthy();
 		expect(part('editor')?.contains(editor())).toBe(true);
 		expect(part('status')?.textContent).toContain('Ln 1');
+		expect(part('account-trigger')).toBeTruthy();
+		expect(part('skin-frieze')).toBeNull();
 		expect(part('appearance-dialog')).toBeNull();
 	});
 
@@ -147,6 +149,170 @@ describe('sample workspace page', () => {
 		const picker = screen.getByRole('combobox', { name: /Editor engine:/ });
 		expect(picker.textContent).toContain('Plain text');
 		expect(screen.getByText('Editor', { selector: 'label' })).toBeTruthy();
+	});
+
+	it('shows a 44px top-right account trigger with a 32px local avatar', () => {
+		render(Page);
+		const trigger = screen.getByRole('button', { name: /Account menu for Local user/ });
+		expect(trigger.getAttribute('data-vael-part')).toBe('account-trigger');
+		const avatar = trigger.querySelector('[data-vael-avatar]');
+		expect(avatar).toBeTruthy();
+		const image = trigger.querySelector('img');
+		expect(image?.getAttribute('width')).toBe('32');
+		expect(image?.getAttribute('height')).toBe('32');
+		expect(image?.getAttribute('src')).toMatch(/^\/avatars\/[a-z-]+\.svg$/);
+	});
+
+	it('edits the profile name and portrait and persists them', async () => {
+		localStorage.setItem(
+			'app-standards:sample-workspace:personal-settings:v1',
+			JSON.stringify({
+				version: 1,
+				localId: 'local-test-id',
+				displayName: 'Local user',
+				avatarOverride: null,
+				density: 'comfortable',
+				motion: 'system'
+			})
+		);
+		render(Page);
+		await fireEvent.input(editor(), { target: { value: 'draft kept across profile\n' } });
+
+		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Profile/ }));
+		const dialog = document.querySelector('[data-vael-part="profile-dialog"]');
+		expect(dialog).toBeTruthy();
+		expect(screen.getByRole('heading', { name: 'Profile' })).toBeTruthy();
+
+		await fireEvent.input(screen.getByLabelText('Display name'), {
+			target: { value: 'Ada Lovelace' }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+
+		await fireEvent.click(screen.getByRole('button', { name: /Account menu for Ada Lovelace/ }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Profile/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /Use portrait Ember Dragon/ }));
+
+		const stored = JSON.parse(
+			localStorage.getItem('app-standards:sample-workspace:personal-settings:v1') ?? '{}'
+		) as Record<string, unknown>;
+		expect(stored.displayName).toBe('Ada Lovelace');
+		expect(stored.avatarOverride).toBe('ember-dragon');
+		expect(editor().value).toBe('draft kept across profile\n');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Reset to assigned portrait' }));
+		const afterReset = JSON.parse(
+			localStorage.getItem('app-standards:sample-workspace:personal-settings:v1') ?? '{}'
+		) as Record<string, unknown>;
+		expect(afterReset.avatarOverride).toBeNull();
+	});
+
+	it('opens personal settings and applies density without touching drafts', async () => {
+		render(Page);
+		await fireEvent.input(editor(), { target: { value: 'draft kept across settings\n' } });
+
+		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Personal settings/ }));
+		const sheet = document.querySelector('[data-vael-part="personal-settings"]');
+		expect(sheet).toBeTruthy();
+		expect(screen.getByRole('heading', { name: 'Personal settings' })).toBeTruthy();
+		expect(screen.getByText('Appearance', { selector: 'h3' })).toBeTruthy();
+
+		await fireEvent.click(screen.getByRole('radio', { name: 'Compact' }));
+		expect(document.documentElement.getAttribute('data-vael-density')).toBe('compact');
+		const stored = JSON.parse(
+			localStorage.getItem('app-standards:sample-workspace:personal-settings:v1') ?? '{}'
+		) as Record<string, unknown>;
+		expect(stored.density).toBe('compact');
+		expect(editor().value).toBe('draft kept across settings\n');
+	});
+
+	it('defaults to the professional skin with no skin art', () => {
+		const { container } = render(Page);
+		const shell = container.querySelector('[data-vael-part="shell"]');
+		expect(shell?.getAttribute('data-vael-skin')).toBe('professional');
+		expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
+	});
+
+	it('chooses a skin independently of theme, loads only its art, and keeps drafts', async () => {
+		const { container, unmount } = render(Page);
+		await fireEvent.input(editor(), { target: { value: 'draft kept across skins\n' } });
+
+		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Personal settings/ }));
+		await fireEvent.click(await screen.findByRole('radio', { name: 'Winter Yuletide' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Allow skin motion' }));
+
+		const shell = container.querySelector('[data-vael-part="shell"]');
+		expect(shell?.getAttribute('data-vael-skin')).toBe('winter-yuletide');
+		expect(document.documentElement.getAttribute('data-vael-skin')).toBe('winter-yuletide');
+		expect(document.documentElement.getAttribute('data-vael-skin-motion')).toBe('allowed');
+		const frieze = container.querySelector('[data-vael-part="skin-frieze"]');
+		expect(frieze?.getAttribute('style')).toContain('/skins/winter-yuletide-frieze.svg');
+		const vignettes = container.querySelectorAll('img[src="/skins/winter-yuletide-vignette.svg"]');
+		expect(vignettes.length).toBeGreaterThan(0);
+		// Only the selected skin's art is in the DOM (and therefore requested).
+		expect(container.querySelector('img[src*="halloween"]')).toBeNull();
+		expect(container.querySelector('img[src*="storybook"]')).toBeNull();
+		expect(editor().value).toBe('draft kept across skins\n');
+
+		const stored = JSON.parse(
+			localStorage.getItem('app-standards:sample-workspace:personal-settings:v1') ?? '{}'
+		) as Record<string, unknown>;
+		expect(stored.skin).toBe('winter-yuletide');
+		expect(stored.skinMotionAllowed).toBe(true);
+
+		unmount();
+		const again = render(Page);
+		expect(
+			again.container.querySelector('[data-vael-part="shell"]')?.getAttribute('data-vael-skin')
+		).toBe('winter-yuletide');
+	});
+
+	it('suppresses skins entirely under a high-contrast theme', () => {
+		localStorage.setItem(
+			'app-standards:sample-workspace:theme-preference:v1',
+			'high-contrast-dark'
+		);
+		localStorage.setItem(
+			'app-standards:sample-workspace:personal-settings:v1',
+			JSON.stringify({
+				version: 1,
+				localId: 'local-test-id',
+				displayName: 'Local user',
+				avatarOverride: null,
+				density: 'comfortable',
+				motion: 'system',
+				skin: 'halloween',
+				skinMotionAllowed: true
+			})
+		);
+		const { container } = render(Page);
+		expect(
+			container.querySelector('[data-vael-part="shell"]')?.getAttribute('data-vael-skin')
+		).toBe('professional');
+		expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
+		expect(document.documentElement.getAttribute('data-vael-theme')).toBe('high-contrast-dark');
+	});
+
+	it('labels the application defaults preview as local-only with no permissions', async () => {
+		render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Preview local defaults/ }));
+		expect(document.querySelector('[data-vael-part="application-defaults-dialog"]')).toBeTruthy();
+		expect(screen.getByRole('heading', { name: /Application defaults/ })).toBeTruthy();
+		expect(screen.getByText(/grants no administrator access/)).toBeTruthy();
+	});
+
+	it('profile dialog has no axe violations when open', async () => {
+		render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Profile/ }));
+		expect(await screen.findByLabelText('Display name')).toBeTruthy();
+		const dialog = document.querySelector('[data-vael-part="profile-dialog"]');
+		expect(dialog).toBeTruthy();
+		const results = await axe(dialog as HTMLElement);
+		expect(results.violations).toEqual([]);
 	});
 
 	it('asks before discarding unsaved edits on reset', async () => {

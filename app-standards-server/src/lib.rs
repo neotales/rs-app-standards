@@ -10,11 +10,13 @@
 //! Built directly on the published `laravel-rust` 0.4.0 with default
 //! features disabled. No database, no SQLx, no sibling Vaelx adapters.
 
+pub mod api;
 pub mod config;
 pub mod handlers;
 pub mod provider;
 pub mod security;
 pub mod state;
+pub mod validation;
 
 use std::sync::Arc;
 
@@ -43,6 +45,16 @@ pub fn build_app_builder(
 ) -> laravel::foundation::ApplicationBuilder {
     let port = config.port;
     Application::configure()
+        .with_errors(|errors, _config| {
+            // Rewrite framework-rendered 400/413s for `/api/*` requests
+            // (TrustHosts host rejection, the default 2 MiB body limit)
+            // into the shared JSON envelope, so pre-stream API clients
+            // only ever parse one error shape. Everything else keeps
+            // Laravel's default rendering (documented exceptions).
+            errors.respond(|response, _error, request| {
+                crate::api::rewrite_framework_api_error(response, request)
+            });
+        })
         .replace_env(Env::from_process())
         .with_config(move |config, _env| {
             config.server.host = "127.0.0.1".to_owned();

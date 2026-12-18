@@ -1,0 +1,175 @@
+<script lang="ts">
+	import type { PersonalSettingsController } from '#lib/account/controller.svelte.js';
+	import ThemePicker from '#lib/components/workspace/ThemePicker.svelte';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { SKIN_OPTIONS, type SkinId } from '#lib/account/skins.js';
+	import {
+		DENSITY_OPTIONS,
+		MOTION_OPTIONS,
+		type DensityPreference,
+		type MotionPreference
+	} from '#lib/account/settings.js';
+	import { themeOption } from '#lib/theme.js';
+
+	interface Props {
+		/** Whether the settings sheet is open. */
+		open?: boolean;
+		/** Shared personal-settings state owned by the page. */
+		controller: PersonalSettingsController;
+		/** Current theme preference, edited through the appearance picker. */
+		themeValue?: string;
+		/** Called when the appearance picker chooses a theme. */
+		onThemeChange?: (value: string) => void;
+	}
+
+	let {
+		open = $bindable(false),
+		controller,
+		themeValue = 'system',
+		onThemeChange
+	}: Props = $props();
+</script>
+
+<Sheet.Root bind:open>
+	<Sheet.Content
+		side="right"
+		data-vael-part="personal-settings"
+		class="w-[92vw] max-w-[400px] gap-0 p-0"
+	>
+		<Sheet.Header class="hairline-b shrink-0 px-4 py-3 pr-12">
+			<Sheet.Title>Personal settings</Sheet.Title>
+			<Sheet.Description>
+				Appearance, skin, density, and motion for this local profile. Stored only in this browser;
+				changes apply at once and keep your editor and chat drafts untouched.
+			</Sheet.Description>
+		</Sheet.Header>
+
+		<div class="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-4">
+			{#if controller.storageError !== null}
+				<p
+					role="alert"
+					data-vael-part="status-alert"
+					class="rounded-md bg-[var(--vael-status-danger-tint)] px-3 py-2 text-sm text-[var(--vael-status-danger)]"
+				>
+					{controller.storageError}
+				</p>
+			{/if}
+
+			<section aria-labelledby="personal-settings-appearance" class="space-y-2">
+				<h3 id="personal-settings-appearance" class="text-sm font-semibold">Appearance</h3>
+				<p class="text-sm text-muted-foreground">
+					Colour theme: <span class="font-medium text-foreground">
+						{themeOption(themeValue).label}
+					</span>
+				</p>
+				<ThemePicker value={themeValue} onChange={onThemeChange} />
+				<p class="text-xs text-muted-foreground">
+					Opens the searchable theme picker. System follows your device colour scheme.
+				</p>
+			</section>
+
+			<section aria-labelledby="personal-settings-skin" class="space-y-2">
+				<h3 id="personal-settings-skin" class="text-sm font-semibold">Skin</h3>
+				<p class="text-sm text-muted-foreground">
+					Decorative structure and art, independent of your colour theme above. Professional is the
+					default and shows no art.
+				</p>
+				<RadioGroup.Root
+					aria-labelledby="personal-settings-skin"
+					value={controller.settings.skin}
+					onValueChange={(value: string) => controller.setSkin(value as SkinId)}
+					class="gap-1"
+				>
+					{#each SKIN_OPTIONS as option (option.id)}
+						<div class="flex min-h-11 items-center gap-3">
+							<RadioGroup.Item
+								id="skin-{option.id}"
+								value={option.id}
+								aria-label={option.label}
+								class="size-5 shrink-0"
+							/>
+							<label for="skin-{option.id}" class="min-h-11 flex-1 content-center">
+								<span class="block text-sm">{option.label}</span>
+								<span class="block text-xs text-muted-foreground">{option.description}</span>
+							</label>
+						</div>
+					{/each}
+				</RadioGroup.Root>
+				<div class="flex min-h-11 items-center gap-3">
+					<Switch
+						id="skin-motion-allowed"
+						checked={controller.settings.skinMotionAllowed}
+						onCheckedChange={(checked: boolean) => controller.setSkinMotionAllowed(checked)}
+						aria-label="Allow skin motion"
+					/>
+					<label for="skin-motion-allowed" class="min-h-11 flex-1 content-center text-sm">
+						Allow skin motion
+					</label>
+				</div>
+				<p class="text-xs text-muted-foreground">
+					Off by default. Animated skin art (Winter Yuletide snow) also requires your Motion setting
+					not to be Reduced and your system setting to allow motion. Art is skipped on Save-Data and
+					slow connections, and skins turn off entirely in high-contrast themes and forced-colors
+					mode.
+				</p>
+			</section>
+
+			<section aria-labelledby="personal-settings-density" class="space-y-2">
+				<h3 id="personal-settings-density" class="text-sm font-semibold">Density</h3>
+				<RadioGroup.Root
+					aria-labelledby="personal-settings-density"
+					value={controller.settings.density}
+					onValueChange={(value: string) => controller.setDensity(value as DensityPreference)}
+					class="gap-1"
+				>
+					{#each DENSITY_OPTIONS as option (option.value)}
+						<div class="flex min-h-11 items-center gap-3">
+							<RadioGroup.Item
+								id="density-{option.value}"
+								value={option.value}
+								aria-label={option.label}
+								class="size-5 shrink-0"
+							/>
+							<label for="density-{option.value}" class="min-h-11 flex-1 content-center text-sm">
+								{option.label}
+							</label>
+						</div>
+					{/each}
+				</RadioGroup.Root>
+				<p class="text-xs text-muted-foreground">
+					Compact tightens spacing on fine pointers. Touch targets stay at least 44px.
+				</p>
+			</section>
+
+			<section aria-labelledby="personal-settings-motion" class="space-y-2">
+				<h3 id="personal-settings-motion" class="text-sm font-semibold">Motion</h3>
+				<RadioGroup.Root
+					aria-labelledby="personal-settings-motion"
+					value={controller.settings.motion}
+					onValueChange={(value: string) => controller.setMotion(value as MotionPreference)}
+					class="gap-1"
+				>
+					{#each MOTION_OPTIONS as option (option.value)}
+						<div class="flex min-h-11 items-center gap-3">
+							<RadioGroup.Item
+								id="motion-{option.value}"
+								value={option.value}
+								aria-label={option.label}
+								class="size-5 shrink-0"
+							/>
+							<label for="motion-{option.value}" class="min-h-11 flex-1 content-center text-sm">
+								{option.label}
+							</label>
+						</div>
+					{/each}
+				</RadioGroup.Root>
+				<p class="text-xs text-muted-foreground">
+					Reduced turns animation off here. Allow motion still respects your system reduced-motion
+					setting.
+				</p>
+			</section>
+		</div>
+	</Sheet.Content>
+</Sheet.Root>

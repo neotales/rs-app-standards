@@ -1,6 +1,6 @@
 # Third-party notices
 
-This app renders icons from `@lucide/svelte` 1.94.0 (Lucide). Lucide is
+This app renders icons from `@lucide/svelte` 1.93.0 (Lucide). Lucide is
 ISC-licensed; a subset of its icons is derived from the Feather project
 and is MIT-licensed by its original author. Both notices are reproduced
 below, as required for distribution. Among the icons this app uses,

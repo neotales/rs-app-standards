@@ -63,6 +63,29 @@
 		font-family: var(--vael-font-sans);
 	}
 
+	/*
+	 * Personal density (data-vael-density on <html>): compact tightens
+	 * navigator row spacing on fine pointers only. Coarse-pointer
+	 * targets keep their 44px minimums from the components themselves;
+	 * density never shrinks them.
+	 */
+	@media (pointer: fine) {
+		:root[data-vael-density='compact'] [data-vael-part='navigator'] li > button {
+			padding-top: 0.125rem;
+			padding-bottom: 0.125rem;
+		}
+	}
+
+	/* Personal motion "reduced" turns transitions/animations off here. */
+	:root[data-vael-motion='reduced'] *,
+	:root[data-vael-motion='reduced'] *::before,
+	:root[data-vael-motion='reduced'] *::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		scroll-behavior: auto !important;
+		transition-duration: 0.01ms !important;
+	}
+
 	/* Theme and skin motion is opt-in only under no-preference. */
 	@media (prefers-reduced-motion: reduce) {
 		*,
@@ -92,5 +115,108 @@
 
 	.hairline-t {
 		border-top: var(--vael-border-width) var(--vael-border-style) var(--vael-border-subtle);
+	}
+}
+
+/*
+ * Skin structure (Layer 1). Keyed on html[data-vael-skin], which the
+ * page reports as `professional` under high-contrast themes and forced
+ * colors, so those modes always fall back to plain borders. Each skin
+ * changes border style/width/colour on the documented shell hooks
+ * (app-header, navigator, editor, chat, status) -- visually distinct
+ * structure with no layout shift beyond the reserved art slots, and no
+ * colour-theme change. Unlayered on purpose: these rules must win over
+ * the hairline utilities above.
+ */
+html[data-vael-skin='winter-yuletide'] [data-vael-part='app-header'] {
+	border-bottom: 3px solid var(--vael-status-success);
+}
+html[data-vael-skin='winter-yuletide'] [data-vael-part='status'] {
+	border-top: 3px solid var(--vael-status-success);
+}
+html[data-vael-skin='winter-yuletide'] [data-vael-part='navigator'] {
+	border-right: 3px solid var(--vael-status-success);
+}
+html[data-vael-skin='winter-yuletide'] [data-vael-part='chat'] {
+	border-left: 3px solid var(--vael-status-success);
+}
+
+html[data-vael-skin='halloween'] [data-vael-part='app-header'] {
+	border-bottom: 4px double var(--vael-status-warn);
+}
+html[data-vael-skin='halloween'] [data-vael-part='status'] {
+	border-top: 4px double var(--vael-status-warn);
+}
+html[data-vael-skin='halloween'] [data-vael-part='editor'] {
+	outline: 1px solid var(--vael-status-warn);
+	outline-offset: -1px;
+}
+
+html[data-vael-skin='st-patricks'] [data-vael-part='app-header'] {
+	border-bottom: 3px dashed var(--vael-status-success);
+}
+html[data-vael-skin='st-patricks'] [data-vael-part='status'] {
+	border-top: 3px dashed var(--vael-status-success);
+}
+html[data-vael-skin='st-patricks'] [data-vael-part='chat'] {
+	border-left: 3px dashed var(--vael-status-success);
+}
+
+html[data-vael-skin='storybook'] [data-vael-part='app-header'] {
+	border-bottom: 3px double var(--vael-border-strong);
+}
+html[data-vael-skin='storybook'] [data-vael-part='status'] {
+	border-top: 3px double var(--vael-border-strong);
+}
+html[data-vael-skin='storybook'] [data-vael-part='editor'],
+html[data-vael-skin='storybook'] [data-vael-part='appearance-dialog'],
+html[data-vael-skin='storybook'] [data-vael-part='profile-dialog'] {
+	outline: 1px solid var(--vael-border-strong);
+	outline-offset: -4px;
+}
+
+html[data-vael-skin='pixel-chronicle'] [data-vael-part='app-header'] {
+	border-bottom: 3px solid var(--vael-accent-text);
+}
+html[data-vael-skin='pixel-chronicle'] [data-vael-part='status'] {
+	border-top: 3px solid var(--vael-accent-text);
+}
+html[data-vael-skin='pixel-chronicle'] [data-vael-part='editor'],
+html[data-vael-skin='pixel-chronicle'] [data-vael-part='appearance-dialog'],
+html[data-vael-skin='pixel-chronicle'] [data-vael-part='profile-dialog'] {
+	border: 3px solid var(--vael-accent-text);
+	outline: 1px solid var(--vael-accent-text);
+	outline-offset: -6px;
+}
+
+/* Forced colors suppress skin art (structure already falls back). */
+@media (forced-colors: active) {
+	[data-vael-skin-art] {
+		display: none !important;
+	}
+}
+
+/*
+ * Winter Yuletide snow drift: slow, subtle, no flashing. Only under
+ * no-preference reduced motion, the user's skin-motion switch on, and
+ * their motion preference not reduced. The global reduced-motion rule
+ * above also kills it under `reduce`.
+ */
+@media (prefers-reduced-motion: no-preference) {
+	:root[data-vael-skin='winter-yuletide'][data-vael-skin-motion='allowed']:not(
+			[data-vael-motion='reduced']
+		)
+		[data-vael-part='skin-vignette']
+		img {
+		animation: vael-skin-snow 26s ease-in-out infinite alternate;
+	}
+}
+
+@keyframes vael-skin-snow {
+	from {
+		transform: translateY(-2px) scale(1.06);
+	}
+	to {
+		transform: translateY(2px) scale(1.06);
 	}
 }
