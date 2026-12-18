@@ -11,6 +11,7 @@
 		type EditorEngineId,
 		type EditorHandle
 	} from '#lib/editor/types.js';
+	import { editorPaletteCssVariables, type EditorPalette } from '#lib/editor/theme.js';
 	import { onDestroy, onMount, tick } from 'svelte';
 
 	interface Props {
@@ -22,6 +23,13 @@
 		caretLine: number;
 		/** Incremented by the parent to request an undo-clearing reset. */
 		resetToken?: number;
+		/**
+		 * Effective editor palette, or null to follow the application
+		 * tokens. Independent of the application theme and skin;
+		 * changing it restyles the editor in place (drafts, caret,
+		 * selection, focus, and undo are preserved, never remounted).
+		 */
+		editorPalette?: EditorPalette | null;
 		/** Engine-agnostic handle for caret jumps (search, file open). */
 		handle?: EditorHandle | null;
 		onContent: (content: string, caretOffset: number) => void;
@@ -36,6 +44,7 @@
 		dirty,
 		caretLine,
 		resetToken = 0,
+		editorPalette = null,
 		handle = $bindable(null),
 		onContent,
 		onCaret,
@@ -68,6 +77,20 @@
 	let prevSync: { path: string; content: string; token: number } | null = null;
 
 	const lineNumbers = $derived(content.split('\n'));
+
+	/**
+	 * Palette variables scoped to the editor surface. CodeMirror and
+	 * the textarea fallback read them (falling back to the
+	 * application tokens when no palette is active); Monaco reads
+	 * the same effective palette through `setPalette`.
+	 */
+	const paletteStyle = $derived(
+		editorPalette
+			? Object.entries(editorPaletteCssVariables(editorPalette))
+					.map(([name, value]) => `${name}:${value}`)
+					.join(';')
+			: ''
+	);
 
 	function reportContent(text: string, caretOffset: number): void {
 		lastEngineText = text;
@@ -119,6 +142,10 @@
 		async resetDocument() {
 			await tick();
 		},
+		setPalette() {
+			// The textarea surface reads the palette CSS variables
+			// scoped by this component, so there is nothing to do.
+		},
 		async flush() {
 			await tick();
 		},
@@ -150,6 +177,9 @@
 			return enqueue(async () => {
 				await active?.resetDocument(p, c);
 			});
+		},
+		setPalette(palette) {
+			active?.setPalette(palette);
 		},
 		async flush() {
 			await opChain;
@@ -211,7 +241,8 @@
 				content,
 				caretOffset: caret,
 				finePointer,
-				callbacks: { onContent: reportContent, onCaret: reportCaret }
+				callbacks: { onContent: reportContent, onCaret: reportCaret },
+				palette: editorPalette
 			});
 			await engine.ready;
 			active = engine;
@@ -222,11 +253,15 @@
 				path,
 				content,
 				caretOffset: caret,
-				callbacks: { onContent: reportContent, onCaret: reportCaret }
+				callbacks: { onContent: reportContent, onCaret: reportCaret },
+				palette: editorPalette
 			});
 			await engine.ready;
 			active = engine;
 		}
+		// A palette change that raced the mount syncs onto the new
+		// engine here; re-applying the same palette is harmless.
+		active.setPalette(editorPalette);
 		pickerValue = kind;
 		lastEngineText = content;
 		applyPendingJump();
@@ -304,6 +339,18 @@
 				await active?.setDocument(currentPath, currentContent);
 			});
 		}
+	});
+
+	// Palette switches restyle the live engine in place. The CSS
+	// variables above drive CodeMirror/textarea; Monaco redefines
+	// its theme. Neither remounts, so drafts, caret, selection,
+	// focus, and undo survive. The prop is read into a local first:
+	// with `active` still null on the first run, an optional-chain
+	// call would short-circuit without evaluating its argument,
+	// leaving the effect with no dependency on the palette.
+	$effect(() => {
+		const palette = editorPalette;
+		active?.setPalette(palette);
 	});
 
 	onMount(() => {
@@ -444,13 +491,17 @@
 
 	<div
 		bind:this={surfaceElement}
+		data-vael-part="editor-surface"
+		data-editor-palette={editorPalette?.id ?? 'follow'}
 		class="flex min-h-0 flex-1 bg-[var(--vael-bg-surface)] focus-within:ring-2 focus-within:ring-[var(--vael-focus-ring)] focus-within:ring-inset"
+		style="{paletteStyle}background-color: var(--vael-editor-background, var(--vael-bg-surface)); color: var(--vael-editor-foreground, var(--vael-text-primary))"
 	>
 		{#if engineKind === 'textarea'}
 			<div
 				bind:this={gutterElement}
 				aria-hidden="true"
 				class="hairline-r w-12 shrink-0 overflow-hidden bg-[var(--vael-bg-sunken)] py-3 select-none"
+				style="background-color: var(--vael-editor-gutter-background, var(--vael-bg-sunken)); color: var(--vael-editor-gutter-foreground, var(--vael-text-muted))"
 			>
 				{#each lineNumbers as _line, index (index)}
 					<div
@@ -471,7 +522,7 @@
 				autocomplete="off"
 				autocapitalize="off"
 				class="min-w-0 flex-1 resize-none overflow-auto bg-transparent px-4 py-3 font-mono text-[13px] leading-6 whitespace-pre text-foreground outline-none"
-				style="caret-color: var(--vael-text-primary)"
+				style="caret-color: var(--vael-editor-caret, var(--vael-accent-text)); color: var(--vael-editor-foreground, var(--vael-text-primary))"
 				oninput={handleInput}
 				onclick={handleCaret}
 				onkeyup={handleCaret}

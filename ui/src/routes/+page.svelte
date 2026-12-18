@@ -16,12 +16,20 @@
 	import Navigator from '#lib/components/workspace/Navigator.svelte';
 	import ThemePicker from '#lib/components/workspace/ThemePicker.svelte';
 	import {
+		SYSTEM_THEME_IDS,
 		THEME_OPTIONS,
 		applyThemePreference,
 		readThemePreference,
 		storeThemePreference,
 		type ThemePreference
 	} from '#lib/theme.js';
+	import {
+		isEditorPalettePreference,
+		readEditorPalettePreference,
+		resolveEffectiveEditorPalette,
+		storeEditorPalettePreference,
+		type EditorPalettePreference
+	} from '#lib/editor/theme.js';
 	import { SAMPLE_FILES } from '#lib/workspace/files.js';
 	import { lineColumnAt, searchContents, type SearchHit } from '#lib/workspace/search.js';
 	import { loadSavedFiles, persistSavedFile } from '#lib/workspace/storage.js';
@@ -54,6 +62,10 @@
 	let caretOffset = $state(0);
 	let query = $state('');
 	let themeValue = $state<string>('system');
+	/** Editor palette preference (`follow` or a palette id); loaded in onMount. */
+	let editorPaletteValue = $state<EditorPalettePreference>('follow');
+	/** Live system colour scheme, for resolving the `system` app theme in JS. */
+	let systemPrefersDark = $state(false);
 	let storageError = $state<string | null>(browser ? loadSavedFiles().error : null);
 	let sheetOpen = $state(false);
 	let editorHandle = $state<import('#lib/editor/types.js').EditorHandle | null>(null);
@@ -122,6 +134,24 @@
 	$effect(() => {
 		account.setSkinSuppressed(skinSuppressed);
 	});
+
+	/**
+	 * The editor palette the editor actually renders. Independent
+	 * of the app theme and skin; a high-contrast app theme or
+	 * forced colors force the application editor colours while
+	 * keeping the stored choice (see `editor/theme.ts`).
+	 */
+	const resolvedAppThemeId = $derived(
+		themeValue === 'system'
+			? systemPrefersDark
+				? SYSTEM_THEME_IDS.dark
+				: SYSTEM_THEME_IDS.light
+			: themeValue
+	);
+	const effectiveEditorPalette = $derived(
+		resolveEffectiveEditorPalette(editorPaletteValue, resolvedAppThemeId, forcedColors)
+	);
+	const editorPaletteForEditor = $derived(effectiveEditorPalette.palette);
 	let chatOpen = $state(false);
 	let chatToggleElement = $state<HTMLButtonElement | null>(null);
 	let logsOpen = $state(false);
@@ -158,6 +188,7 @@
 		const preference = readThemePreference();
 		themeValue = preference;
 		applyThemePreference(preference, document.documentElement);
+		editorPaletteValue = readEditorPalettePreference();
 		account.load();
 
 		skinEnv = readSkinEnv();
@@ -170,7 +201,14 @@
 		};
 		forcedQuery.addEventListener('change', syncSkinEnv);
 		reducedDataQuery.addEventListener('change', syncSkinEnv);
+		const colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+		systemPrefersDark = colorSchemeQuery.matches;
+		const syncColorScheme = () => {
+			systemPrefersDark = colorSchemeQuery.matches;
+		};
+		colorSchemeQuery.addEventListener('change', syncColorScheme);
 		return () => {
+			colorSchemeQuery.removeEventListener('change', syncColorScheme);
 			forcedQuery.removeEventListener('change', syncSkinEnv);
 			reducedDataQuery.removeEventListener('change', syncSkinEnv);
 		};
@@ -232,6 +270,18 @@
 		await tick();
 		await editorHandle?.flush();
 		await placeCaret(0);
+	}
+
+	/**
+	 * Choose an editor palette. Only the editor surface restyles
+	 * (CSS variables / a Monaco theme redefinition): the app theme
+	 * and skin attributes, engine choice, drafts, caret, selection,
+	 * focus, and undo are all untouched.
+	 */
+	function handleEditorPaletteChange(value: string): void {
+		if (!isEditorPalettePreference(value)) return;
+		editorPaletteValue = value;
+		storeEditorPalettePreference(value);
 	}
 
 	function handleThemeChange(value: string): void {
@@ -373,7 +423,15 @@
 				<span class="hidden min-[520px]:inline">Diagnostics</span>
 			</Button>
 			<ThemePicker bind:value={themeValue} onChange={handleThemeChange} />
-			<AccountMenu controller={account} {themeValue} onThemeChange={handleThemeChange} />
+			<AccountMenu
+				controller={account}
+				{themeValue}
+				onThemeChange={handleThemeChange}
+				{editorPaletteValue}
+				onEditorPaletteChange={handleEditorPaletteChange}
+				editorPaletteEffective={editorPaletteForEditor}
+				editorPaletteForcedReason={effectiveEditorPalette.forcedReason}
+			/>
 		</div>
 	</header>
 
@@ -443,6 +501,7 @@
 					dirty={dirtyPaths.has(activePath)}
 					caretLine={caret.line}
 					{resetToken}
+					editorPalette={editorPaletteForEditor}
 					bind:handle={editorHandle}
 					onContent={handleContent}
 					onCaret={handleCaret}

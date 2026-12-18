@@ -76,6 +76,15 @@
 		}
 	}
 
+	/*
+	 * Textarea fallback selection follows the editor palette
+	 * variable scoped on the editor surface (application tint when
+	 * following). Rich engines set their own selection colours.
+	 */
+	[data-vael-part='editor-surface'] textarea::selection {
+		background-color: var(--vael-editor-selection-background, var(--vael-accent-tint));
+	}
+
 	/* Personal motion "reduced" turns transitions/animations off here. */
 	:root[data-vael-motion='reduced'] *,
 	:root[data-vael-motion='reduced'] *::before,

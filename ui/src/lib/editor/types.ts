@@ -16,7 +16,13 @@
  * fallback when an engine cannot load and for no-JS/jsdom contexts.
  * Undo history does not transfer across engines; switching engines
  * preserves document, caret, and focus only.
+ *
+ * Editor palettes (`theme.ts`) are independent of the application
+ * themes: either engine can be restyled live through
+ * `setPalette` without remounting, so drafts, caret, selection,
+ * focus, and undo all survive a palette change.
  */
+import type { EditorPalette } from './theme.js';
 
 /** Which editor surface is active. */
 export type EditorEngineId = 'codemirror' | 'monaco' | 'textarea';
@@ -34,6 +40,12 @@ export interface EditorHandle {
 	getSelection(): { start: number; end: number };
 	setDocument(path: string, content: string): Promise<void>;
 	resetDocument(path: string, content: string): Promise<void>;
+	/**
+	 * Apply an editor palette (or `null` to follow the application
+	 * tokens) without remounting: document, caret, selection, focus,
+	 * and undo history are all preserved.
+	 */
+	setPalette(palette: EditorPalette | null): void;
 	flush(): Promise<void>;
 	destroy(): void;
 }

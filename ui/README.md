@@ -41,6 +41,11 @@ pnpm test       # vitest (unit, component, axe, zero-cyan)
   engines keeps the document, caret, and focus; undo history does not
   transfer. Theme switches restyle either editor from the same
   `--vael-*` tokens (syntax colours included) without remounting.
+  Independent editor palettes (Personal settings → Editor palette,
+  beside Appearance) restyle syntax, gutter, active line, selection,
+  caret, and find-match in both engines the same way — see
+  [Editor palettes](#editor-palettes-independent-of-the-app-themes)
+  below.
 - Shared offline schema intelligence for `config/workspace.json` and
   `config/workspace.yaml`: one bundled JSON Schema drives completions,
   hover descriptions, and diagnostics (syntax errors included) in both
@@ -69,7 +74,9 @@ pnpm test       # vitest (unit, component, axe, zero-cyan)
   immediately, and Reset returns to the portrait deterministically
   assigned from the opaque stable local profile id (same id, same
   portrait, offline). **Personal settings** (sheet) covers appearance
-  (the shared theme picker above), density (Comfortable/Compact — compact
+  (the shared theme picker above), the editor palette (its own
+  searchable picker with a live sample, see below), density
+  (Comfortable/Compact — compact
   only tightens spacing on fine pointers; coarse-pointer targets stay at
   least 44px), and motion (system/reduced/allowed; reduced turns
   animation off, and allowed still respects the OS reduced-motion
@@ -158,6 +165,61 @@ built on the Dialog + Command primitives; keyboard users can search,
 arrow through the list, and confirm with Enter, while Esc closes without
 changing anything.
 
+### Editor palettes (independent of the app themes)
+
+The editor syntax colours are a separate, typed registry
+(`src/lib/editor/palettes.json` with `src/lib/editor/theme.ts`),
+independent of the 31-token application schema above: each preset
+carries its own editor background, foreground, surface, gutter,
+active-line, selection, caret, and find-match colours plus syntax
+roles (property, string, number, literal, keyword, type, variable,
+operator, punctuation, comment, error). **Personal settings →
+Editor palette** (beside Appearance) is a searchable shadcn-svelte
+Dialog + Command picker — the same primitives as the appearance
+picker — with a live sample rendered from the exact tokens the
+engines use (JSON and YAML lines on the active line, with a
+selection and gutter), named swatches, 44px rows, and the
+highlighted palette's attribution under the sample. **Follow
+application** (the default) renders the app `--vael-*` colours in
+both engines; a high-contrast app theme and forced-colors mode
+force those same application colours whatever palette is chosen,
+and the stored choice applies again once the override lifts.
+
+Switching palettes never remounts an editor: CodeMirror and the
+textarea fallback read `--vael-editor-*` variables scoped to the
+editor surface element (`data-vael-part="editor-surface"`, with
+application-token fallbacks), and Monaco redefines its theme from
+the shared registry. Drafts, caret, selection, focus, scroll,
+undo history, the engine choice, and the app skin are all
+preserved. Monaco still loads only on explicit choice with a fine
+pointer — palettes add no load path on touch.
+
+The fifteen presets are: **Originals** — Violet Oasis (original:
+midnight violet ink, warm scarlet/coral, royal blue, gold strings;
+created for this app from a publicly described mood only, with no
+third-party theme file, name, or mapping copied) and the
+GitHub-inspired Light Plus / Dark Plus (originals, not Primer or
+GitHub themes and not affiliated with GitHub); **Dark adaptations**
+— Tokyo Night, Monokai, Catppuccin Frappé, Catppuccin Mocha,
+Dracula, GitHub Dark, VS Code Dark Modern, VS Code Dark+;
+**Light adaptations** — Catppuccin Latte, GitHub Light, VS Code
+Light Modern, VS Code Light+. Adaptations reuse MIT-licensed
+upstream palettes only (no VSIX packages, no brand assets):
+Tokyo Night (Copyright © 2018–present Enkia), Monokai and the
+VS Code defaults (Copyright © 2015–present Microsoft
+Corporation), Catppuccin (Copyright © 2021 Catppuccin), Dracula
+(Copyright © 2016 Dracula Theme), and GitHub/Primer (Copyright
+© 2020 Primer); each registry entry carries its notice and the
+picker shows it. Every adapted colour is shifted out of the
+banned cyan hue band and adjusted so all text tokens reach at
+least 4.5:1 on the editor background, the active line, and the
+selection colour — enforced by `tests/editor-palettes.test.ts`
+(which also checks the HSL and OKLCH hue guards, find-match and
+gutter contrast, and that the core JSON/YAML roles stay visibly
+distinct). The palette JSON is runtime data, so it sits beside
+the engines rather than in the generated application stylesheet;
+no Rust theme files change.
+
 ### Shell hooks (`data-vael-part`)
 
 Stable hooks on the app shell for skins and other presentational styling
@@ -170,6 +232,10 @@ reported as `data-vael-skin` on the shell and on `<html>`):
 | `app-header`                  | Header bar                                               |
 | `navigator`                   | Files/search navigator (one per rendered instance)       |
 | `editor`                      | Editor toolbar + editing surface                         |
+| `editor-surface`              | Editing surface carrying the editor palette variables    |
+| `editor-palette-trigger`      | Editor palette picker trigger in personal settings       |
+| `editor-palette-dialog`       | Editor palette picker dialog                             |
+| `editor-palette-sample`       | Live editor palette sample (settings sheet and picker)   |
 | `chat`                        | Chat pane                                                |
 | `logs`                        | Log dock below the editor                                |
 | `status`                      | Status bar (caret line, save state)                      |

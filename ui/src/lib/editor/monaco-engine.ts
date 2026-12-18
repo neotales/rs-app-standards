@@ -13,8 +13,12 @@
  * in-process services as CodeMirror (see `monaco-adapter.ts`);
  * Monaco's built-in worker-based JSON features are switched off so
  * markers, suggestions, and hovers have a single source. Theming
- * resolves `--vael-*` token values at runtime via `getComputedStyle`
- * and re-applies on theme attribute changes without remounting.
+ * either follows the application (`--vael-*` values resolved at
+ * runtime via `getComputedStyle`, re-applied on theme attribute
+ * changes) or uses an independent editor palette from the shared
+ * registry (`theme.ts`), applied by redefining the Monaco theme.
+ * Both paths only redefine the theme, so document, caret,
+ * selection, focus, and undo survive every switch.
  * Per-path models are cached (text, caret, and undo survive file
  * switches within this engine); `resetDocument` swaps in a fresh
  * model so discarded edits cannot be undone back.
@@ -24,11 +28,23 @@ import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 import JsonWorker from 'monaco-editor/language/json/json.worker?worker';
 import { bindMonacoValidation, registerMonacoSchemaProviders } from './monaco-adapter.js';
 import { documentUriForPath, schemaFormatForPath } from './schema.js';
+import { editorPaletteMonacoTheme, type EditorPalette } from './theme.js';
 import type { SchemaProviders } from './schema-service.js';
 import { clampOffset, type EditorCallbacks, type EditorHandle } from './types.js';
 
-const THEME_NAME = 'vael-workspace';
 const MARKER_OWNER = 'workspace-schema';
+
+/**
+ * Theme names are unique per effective palette (and per follow
+ * re-application): Monaco ignores a `setTheme` call naming the
+ * theme an editor already uses, even after `defineTheme` replaced
+ * its data under that name, so a live palette switch must present
+ * a new theme name to take effect without remounting.
+ */
+let followThemeSerial = 0;
+function themeNameFor(palette: EditorPalette | null): string {
+	return palette ? `vael-workspace-${palette.id}` : `vael-workspace-follow-${++followThemeSerial}`;
+}
 
 let environmentInstalled = false;
 let providersRegistered = false;
@@ -109,12 +125,13 @@ function isDarkNow(): boolean {
 }
 
 /** (Re)define the workspace Monaco theme from current `--vael-*` values. */
-function applyMonacoTheme(): void {
+function applyFollowMonacoTheme(themeName: string): void {
 	const dark = isDarkNow();
 	const background = toHexColor(cssVar('--vael-bg-surface'), 'rgb(31, 31, 36)');
 	const sunken = toHexColor(cssVar('--vael-bg-sunken'), 'rgb(19, 19, 22)');
 	const elevated = toHexColor(cssVar('--vael-bg-elevated'), 'rgb(38, 38, 44)');
 	const foreground = toHexColor(cssVar('--vael-text-primary'), 'rgb(245, 245, 247)');
+	const secondary = toHexColor(cssVar('--vael-text-secondary'), 'rgb(203, 203, 214)');
 	const muted = toHexColor(cssVar('--vael-text-muted'), 'rgb(163, 163, 173)');
 	const selection = toHexColor(cssVar('--vael-accent-tint'), 'rgb(43, 27, 77)');
 	const cursor = toHexColor(cssVar('--vael-accent-text'), 'rgb(192, 132, 252)');
@@ -123,16 +140,38 @@ function applyMonacoTheme(): void {
 	const chart2 = toHexColor(cssVar('--vael-chart-2'), 'rgb(74, 222, 128)');
 	const chart3 = toHexColor(cssVar('--vael-chart-3'), 'rgb(165, 180, 252)');
 	const chart5 = toHexColor(cssVar('--vael-chart-5'), 'rgb(192, 132, 252)');
-	monaco.editor.defineTheme(THEME_NAME, {
+	monaco.editor.defineTheme(themeName, {
 		base: dark ? 'vs-dark' : 'vs',
 		inherit: true,
 		// Token rule colours are bare hex (no leading '#') in Monaco.
+		// Roles mirror the CodeMirror follow colours: JSON keys and
+		// YAML keys use the foreground (property) colour, JSON
+		// literals use the keyword colour, and YAML tags use chart 3.
 		rules: [
+			{ token: 'string.key', foreground: foreground.slice(1) },
+			{ token: 'string.value', foreground: chart2.slice(1) },
 			{ token: 'string', foreground: chart2.slice(1) },
+			{ token: 'string.escape', foreground: chart2.slice(1) },
 			{ token: 'number', foreground: chart1.slice(1) },
+			{ token: 'keyword.json', foreground: chart5.slice(1) },
 			{ token: 'keyword', foreground: chart5.slice(1) },
-			{ token: 'type', foreground: chart3.slice(1) },
-			{ token: 'comment', foreground: muted.slice(1), fontStyle: 'italic' }
+			{ token: 'type', foreground: foreground.slice(1) },
+			{ token: 'tag', foreground: chart3.slice(1) },
+			{ token: 'namespace', foreground: chart3.slice(1) },
+			{ token: 'operators', foreground: secondary.slice(1) },
+			{ token: 'operator', foreground: secondary.slice(1) },
+			{ token: 'delimiter', foreground: muted.slice(1) },
+			{ token: 'variable', foreground: foreground.slice(1) },
+			{ token: 'meta', foreground: chart5.slice(1) },
+			{ token: 'comment', foreground: muted.slice(1), fontStyle: 'italic' },
+			// Exact JSON/YAML scopes: the base themes define these
+			// tokens explicitly, and the longest scope match wins.
+			{ token: 'string.key.json', foreground: foreground.slice(1) },
+			{ token: 'string.value.json', foreground: chart2.slice(1) },
+			{ token: 'number.json', foreground: chart1.slice(1) },
+			{ token: 'string.yaml', foreground: chart2.slice(1) },
+			{ token: 'type.yaml', foreground: foreground.slice(1) },
+			{ token: 'keyword.yaml', foreground: chart5.slice(1) }
 		],
 		colors: {
 			'editor.background': background,
@@ -157,7 +196,26 @@ function applyMonacoTheme(): void {
 			'editorGutter.background': sunken
 		}
 	});
-	monaco.editor.setTheme(THEME_NAME);
+	monaco.editor.setTheme(themeName);
+}
+
+/**
+ * (Re)define and apply the workspace Monaco theme for an
+ * effective palette: a registered palette builds its theme from
+ * the shared registry, null follows the application tokens.
+ * Redefining a theme never remounts the editor. Returns the
+ * theme name applied, for editor creation.
+ */
+
+function applyMonacoTheme(palette: EditorPalette | null): string {
+	const themeName = themeNameFor(palette);
+	if (palette === null) {
+		applyFollowMonacoTheme(themeName);
+		return themeName;
+	}
+	monaco.editor.defineTheme(themeName, editorPaletteMonacoTheme(palette));
+	monaco.editor.setTheme(themeName);
+	return themeName;
 }
 
 function languageIdFor(path: string): string {
@@ -175,6 +233,8 @@ export interface MonacoEngineOptions {
 	content: string;
 	caretOffset: number;
 	callbacks: EditorCallbacks;
+	/** Effective editor palette, or null to follow the application tokens. */
+	palette?: EditorPalette | null;
 }
 
 interface ModelEntry {
@@ -191,6 +251,7 @@ export class MonacoEngine implements EditorHandle {
 	#path: string;
 	#caretOffset: number;
 	#callbacks: EditorCallbacks;
+	#palette: EditorPalette | null;
 	#editor: monaco.editor.IStandaloneCodeEditor | null = null;
 	#models = new Map<string, ModelEntry>();
 	#providers: SchemaProviders | null = null;
@@ -210,18 +271,22 @@ export class MonacoEngine implements EditorHandle {
 		this.#path = options.path;
 		this.#caretOffset = options.caretOffset;
 		this.#callbacks = options.callbacks;
+		this.#palette = options.palette ?? null;
 		this.ready = this.#init(options.content);
 	}
 
 	async #init(content: string): Promise<void> {
 		installWorkerEnvironment();
 		disableBuiltinJsonFeatures();
-		applyMonacoTheme();
+		const initialTheme = applyMonacoTheme(this.#palette);
 		const entry = await this.#modelFor(this.#path, content);
 		if (this.#destroyed) return;
 		this.#editor = monaco.editor.create(this.#host, {
 			model: entry.model,
-			theme: THEME_NAME,
+			// A palette switch that raced the mount may already
+			// have defined a newer theme; creating with the theme
+			// applied above is corrected by that switch's setTheme.
+			theme: initialTheme,
 			automaticLayout: true,
 			minimap: { enabled: false },
 			scrollBeyondLastLine: false,
@@ -253,7 +318,12 @@ export class MonacoEngine implements EditorHandle {
 			this.#callbacks.onCaret(offset);
 		});
 		this.#observer = new MutationObserver(() => {
-			if (!this.#destroyed) applyMonacoTheme();
+			// Application theme changes only restyle a following
+			// editor. With a palette chosen, the page resolves
+			// high-contrast/forced overrides to follow and calls
+			// setPalette(null); ordinary app theme changes must
+			// not wash the palette out.
+			if (!this.#destroyed && this.#palette === null) applyMonacoTheme(null);
 		});
 		this.#observer.observe(document.documentElement, {
 			attributes: true,
@@ -261,8 +331,12 @@ export class MonacoEngine implements EditorHandle {
 		});
 		this.#mediaQuery = window.matchMedia?.('(prefers-color-scheme: dark)') ?? null;
 		this.#mediaListener = () => {
-			if (!this.#destroyed && !document.documentElement.hasAttribute('data-theme')) {
-				applyMonacoTheme();
+			if (
+				!this.#destroyed &&
+				this.#palette === null &&
+				!document.documentElement.hasAttribute('data-theme')
+			) {
+				applyMonacoTheme(null);
 			}
 		};
 		this.#mediaQuery?.addEventListener?.('change', this.#mediaListener);
@@ -359,6 +433,18 @@ export class MonacoEngine implements EditorHandle {
 			start: model.getOffsetAt(selection.getStartPosition()),
 			end: model.getOffsetAt(selection.getEndPosition())
 		};
+	}
+
+	/**
+	 * Apply an editor palette (or follow the application tokens)
+	 * by redefining the Monaco theme. The editor, its model, caret,
+	 * selection, focus, and undo history are untouched. Safe to
+	 * call before the editor finishes mounting: the new theme is
+	 * defined now and the editor is created with it.
+	 */
+	setPalette(palette: EditorPalette | null): void {
+		this.#palette = palette;
+		if (!this.#destroyed) applyMonacoTheme(palette);
 	}
 
 	setDocument(path: string, content: string): Promise<void> {

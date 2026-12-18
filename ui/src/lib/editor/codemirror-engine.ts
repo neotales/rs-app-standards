@@ -6,9 +6,12 @@
  * Per-path `EditorState`s are cached for the session, so switching
  * files preserves text, caret, scroll, and undo within this engine;
  * `resetDocument` builds a fresh state so discarded edits cannot be
- * resurrected by undo. Theming is entirely via `--vael-*` CSS
- * variables (including the syntax `HighlightStyle`), so a theme
- * switch is an attribute-only change and never remounts the editor.
+ * resurrected by undo. Theming is entirely via CSS variables
+ * scoped to the editor surface element (including the syntax
+ * `HighlightStyle`): each editor-token variable falls back to the
+ * matching application `--vael-*` token, so an application theme
+ * switch and an editor palette switch are both attribute/style
+ * changes that never remount the editor.
  *
  * Schema intelligence is wired per document: only files the shared
  * schema covers get completions, hover, and linting, through the
@@ -27,24 +30,47 @@ import { EditorView, highlightActiveLine, keymap, lineNumbers } from '@codemirro
 import { codemirrorSchemaExtensions } from './codemirror-adapter.js';
 import { documentUriForPath, schemaFormatForPath } from './schema.js';
 import type { SchemaProvider, SchemaProviders } from './schema-service.js';
+import { editorPaletteCssVar, type EditorPalette, type EditorPaletteTokenName } from './theme.js';
 import { clampOffset, type EditorCallbacks, type EditorHandle } from './types.js';
 
-/** Syntax colours bound to shared theme tokens (live across themes). */
+/**
+ * An editor-token colour: the palette variable scoped to the
+ * editor surface, falling back to an application token when no
+ * palette is active (the follow-application colours).
+ */
+function editorColor(token: EditorPaletteTokenName, fallback: string): string {
+	return `var(${editorPaletteCssVar(token)}, ${fallback})`;
+}
+
+/**
+ * Syntax colours bound to editor tokens (live across palettes and
+ * application themes). Booleans, nulls, and atoms share the
+ * literal role, which is distinct from keywords in both JSON and
+ * YAML; YAML keys use the property role here just as JSON keys do.
+ */
 const vaelHighlightStyle = HighlightStyle.define([
-	{ tag: tags.propertyName, color: 'var(--vael-text-primary)' },
-	{ tag: tags.name, color: 'var(--vael-text-primary)' },
-	{ tag: tags.string, color: 'var(--vael-chart-2)' },
-	{ tag: tags.special(tags.string), color: 'var(--vael-chart-2)' },
-	{ tag: tags.number, color: 'var(--vael-chart-1)' },
-	{ tag: tags.atom, color: 'var(--vael-chart-1)' },
-	{ tag: tags.bool, color: 'var(--vael-chart-5)' },
-	{ tag: tags.null, color: 'var(--vael-chart-5)' },
-	{ tag: tags.keyword, color: 'var(--vael-chart-5)' },
-	{ tag: tags.typeName, color: 'var(--vael-chart-3)' },
-	{ tag: tags.link, color: 'var(--vael-chart-3)' },
-	{ tag: tags.punctuation, color: 'var(--vael-text-muted)' },
-	{ tag: tags.operator, color: 'var(--vael-text-secondary)' },
-	{ tag: tags.comment, color: 'var(--vael-text-muted)', fontStyle: 'italic' }
+	{ tag: tags.propertyName, color: editorColor('property', 'var(--vael-text-primary)') },
+	{ tag: tags.name, color: editorColor('variable', 'var(--vael-text-primary)') },
+	{ tag: tags.variableName, color: editorColor('variable', 'var(--vael-text-primary)') },
+	{ tag: tags.string, color: editorColor('string', 'var(--vael-chart-2)') },
+	{ tag: tags.special(tags.string), color: editorColor('string', 'var(--vael-chart-2)') },
+	{ tag: tags.number, color: editorColor('number', 'var(--vael-chart-1)') },
+	{ tag: tags.atom, color: editorColor('literal', 'var(--vael-chart-5)') },
+	{ tag: tags.bool, color: editorColor('literal', 'var(--vael-chart-5)') },
+	{ tag: tags.null, color: editorColor('literal', 'var(--vael-chart-5)') },
+	{ tag: tags.keyword, color: editorColor('keyword', 'var(--vael-chart-5)') },
+	{ tag: tags.meta, color: editorColor('keyword', 'var(--vael-chart-5)') },
+	{ tag: tags.typeName, color: editorColor('type', 'var(--vael-chart-3)') },
+	{ tag: tags.tagName, color: editorColor('type', 'var(--vael-chart-3)') },
+	{ tag: tags.annotation, color: editorColor('type', 'var(--vael-chart-3)') },
+	{ tag: tags.link, color: editorColor('type', 'var(--vael-chart-3)') },
+	{ tag: tags.punctuation, color: editorColor('punctuation', 'var(--vael-text-muted)') },
+	{ tag: tags.operator, color: editorColor('operator', 'var(--vael-text-secondary)') },
+	{
+		tag: tags.comment,
+		color: editorColor('comment', 'var(--vael-text-muted)'),
+		fontStyle: 'italic'
+	}
 ]);
 
 function isDarkAtMount(): boolean {
@@ -61,6 +87,13 @@ export interface CodemirrorEngineOptions {
 	caretOffset: number;
 	finePointer: boolean;
 	callbacks: EditorCallbacks;
+	/**
+	 * Effective editor palette, or null to follow the application
+	 * tokens. Rendering reads the palette through CSS variables on
+	 * the editor surface, so this is kept for the dark/light base
+	 * flag; `setPalette` updates the variables' owner, not the view.
+	 */
+	palette?: EditorPalette | null;
 }
 
 /** CodeMirror-backed `EditorHandle` with per-path state caching. */
@@ -73,6 +106,7 @@ export class CodemirrorEngine implements EditorHandle {
 	#caretOffset: number;
 	#finePointer: boolean;
 	#callbacks: EditorCallbacks;
+	#palette: EditorPalette | null;
 	#view: EditorView | null = null;
 	#states = new Map<string, EditorState>();
 	#providers: SchemaProviders | null = null;
@@ -88,6 +122,7 @@ export class CodemirrorEngine implements EditorHandle {
 		this.#caretOffset = options.caretOffset;
 		this.#finePointer = options.finePointer;
 		this.#callbacks = options.callbacks;
+		this.#palette = options.palette ?? null;
 		this.ready = this.#init(options.content);
 	}
 
@@ -143,45 +178,58 @@ export class CodemirrorEngine implements EditorHandle {
 			EditorView.theme(
 				{
 					'&': {
-						backgroundColor: 'var(--vael-bg-surface)',
-						color: 'var(--vael-text-primary)',
+						backgroundColor: editorColor('background', 'var(--vael-bg-surface)'),
+						color: editorColor('foreground', 'var(--vael-text-primary)'),
 						height: '100%',
 						fontSize: '13px'
 					},
 					'.cm-content': {
-						caretColor: 'var(--vael-accent-text)',
+						caretColor: editorColor('caret', 'var(--vael-accent-text)'),
 						fontFamily: 'var(--vael-font-mono)',
 						lineHeight: '24px',
 						padding: '12px 16px'
 					},
 					'.cm-scroller': { fontFamily: 'var(--vael-font-mono)' },
 					'.cm-gutters': {
-						backgroundColor: 'var(--vael-bg-sunken)',
-						color: 'var(--vael-text-muted)',
+						backgroundColor: editorColor('gutterBackground', 'var(--vael-bg-sunken)'),
+						color: editorColor('gutterForeground', 'var(--vael-text-muted)'),
 						borderRight: '1px solid var(--vael-border-subtle)'
 					},
-					'.cm-activeLineGutter': { color: 'var(--vael-text-primary)' },
+					'.cm-activeLineGutter': {
+						color: editorColor('foreground', 'var(--vael-text-primary)')
+					},
 					'.cm-activeLine': {
-						backgroundColor: 'color-mix(in srgb, var(--vael-accent-tint) 30%, transparent)'
+						backgroundColor: editorColor(
+							'activeLineBackground',
+							'color-mix(in srgb, var(--vael-accent-tint) 30%, transparent)'
+						)
 					},
 					'.cm-selectionBackground, &.cm-focused .cm-selectionBackground, .cm-content ::selection':
-						{ backgroundColor: 'var(--vael-accent-tint)' },
-					'.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--vael-accent-text)' },
+						{ backgroundColor: editorColor('selectionBackground', 'var(--vael-accent-tint)') },
+					'.cm-cursor, .cm-dropCursor': {
+						borderLeftColor: editorColor('caret', 'var(--vael-accent-text)')
+					},
 					'.cm-tooltip': {
-						backgroundColor: 'var(--vael-bg-elevated)',
+						backgroundColor: editorColor('surface', 'var(--vael-bg-elevated)'),
 						border: '1px solid var(--vael-border-default)',
-						color: 'var(--vael-text-primary)'
+						color: editorColor('foreground', 'var(--vael-text-primary)')
 					},
 					'.cm-tooltip-autocomplete > ul > li[aria-selected="true"]': {
-						backgroundColor: 'var(--vael-accent-tint)',
-						color: 'var(--vael-text-primary)'
+						backgroundColor: editorColor('selectionBackground', 'var(--vael-accent-tint)'),
+						color: editorColor('foreground', 'var(--vael-text-primary)')
 					},
 					'.cm-tooltip-lint': { padding: '6px 8px' },
-					'.cm-lintRange': { textDecoration: 'underline wavy var(--vael-status-warn)' },
-					'.cm-lintRange-error': { textDecorationColor: 'var(--vael-status-danger)' },
-					'.cm-lintRange-warning': { textDecorationColor: 'var(--vael-status-warn)' }
+					'.cm-lintRange': {
+						textDecoration: `underline wavy ${editorColor('number', 'var(--vael-status-warn)')}`
+					},
+					'.cm-lintRange-error': {
+						textDecorationColor: editorColor('error', 'var(--vael-status-danger)')
+					},
+					'.cm-lintRange-warning': {
+						textDecorationColor: editorColor('number', 'var(--vael-status-warn)')
+					}
 				},
-				{ dark: isDarkAtMount() }
+				{ dark: this.#palette ? this.#palette.mode === 'dark' : isDarkAtMount() }
 			),
 			EditorView.updateListener.of((update) => {
 				if (this.#destroyed || this.#suppress) return;
@@ -252,6 +300,17 @@ export class CodemirrorEngine implements EditorHandle {
 		const range = this.#view?.state.selection.main;
 		if (!range) return { start: this.#caretOffset, end: this.#caretOffset };
 		return { start: range.from, end: range.to };
+	}
+
+	/**
+	 * Record the effective palette. CodeMirror colours are CSS
+	 * variables scoped to the editor surface element, which the
+	 * editor component owns, so applying a palette is a style
+	 * change there — this view (document, caret, selection, undo)
+	 * is never remounted or reconfigured.
+	 */
+	setPalette(palette: EditorPalette | null): void {
+		this.#palette = palette;
 	}
 
 	setDocument(path: string, content: string): Promise<void> {

@@ -383,6 +383,98 @@ describe('sample workspace page', () => {
 		expect(editor().value).toBe('draft kept across metrics\n');
 	});
 
+	it('chooses an editor palette in personal settings and keeps drafts, theme, and skin', async () => {
+		const { container, unmount } = render(Page);
+		await fireEvent.input(editor(), { target: { value: 'draft kept across editor palettes\n' } });
+
+		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Personal settings/ }));
+		const sheet = document.querySelector('[data-vael-part="personal-settings"]');
+		expect(sheet).toBeTruthy();
+		expect(screen.getByText('Editor palette', { selector: 'h3' })).toBeTruthy();
+		const sample = document.querySelector('[data-vael-part="editor-palette-sample"]');
+		expect(sample).toBeTruthy();
+		expect(sample?.querySelector('[data-editor-token="string"]')).toBeTruthy();
+
+		await fireEvent.click(screen.getByRole('button', { name: /Editor palette:/ }));
+		const dialog = document.querySelector('[data-vael-part="editor-palette-dialog"]');
+		expect(dialog).toBeTruthy();
+		await fireEvent.input(screen.getByLabelText('Search editor palettes'), {
+			target: { value: 'dracula' }
+		});
+		const attribution = document.querySelector('[data-vael-part="editor-palette-attribution"]');
+		expect(attribution?.textContent).toContain('Dracula Theme');
+		await fireEvent.click(await screen.findByText('Dracula', { selector: 'span' }));
+
+		expect(localStorage.getItem('app-standards:sample-workspace:editor-palette:v1')).toBe(
+			'dracula'
+		);
+		await vi.waitFor(() => {
+			expect(
+				container.querySelector('[data-editor-palette="dracula"]'),
+				'editor surface follows the chosen palette'
+			).toBeTruthy();
+		});
+		// Dracula string colour, straight from the registry token.
+		const stringSpan = document.querySelector(
+			'[data-vael-part="editor-palette-sample"] [data-editor-token="string"]'
+		) as HTMLElement | null;
+		expect(stringSpan?.style.color).toBe('rgb(241, 250, 140)');
+		// Draft, app theme, and skin are untouched by the palette change.
+		expect(editor().value).toBe('draft kept across editor palettes\n');
+		expect(document.documentElement.hasAttribute('data-vael-theme')).toBe(false);
+		expect(document.documentElement.getAttribute('data-vael-skin')).toBe('professional');
+
+		unmount();
+		const again = render(Page);
+		await vi.waitFor(() => {
+			expect(
+				again.container.querySelector('[data-editor-palette="dracula"]'),
+				'palette preference persists across renders'
+			).toBeTruthy();
+		});
+	});
+
+	it('forces application editor colours under a high-contrast theme but keeps the choice', async () => {
+		localStorage.setItem(
+			'app-standards:sample-workspace:theme-preference:v1',
+			'high-contrast-dark'
+		);
+		localStorage.setItem('app-standards:sample-workspace:editor-palette:v1', 'dracula');
+		const { container } = render(Page);
+		await vi.waitFor(() => {
+			expect(
+				container.querySelector('[data-editor-palette="follow"]'),
+				'high-contrast forces the application editor colours'
+			).toBeTruthy();
+		});
+		// The stored choice itself is not rewritten.
+		expect(localStorage.getItem('app-standards:sample-workspace:editor-palette:v1')).toBe(
+			'dracula'
+		);
+
+		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Personal settings/ }));
+		expect(screen.getByText(/high-contrast app theme is in use/i)).toBeTruthy();
+		const stringSpan = document.querySelector(
+			'[data-vael-part="editor-palette-sample"] [data-editor-token="string"]'
+		) as HTMLElement | null;
+		// The sample shows the application colours, not the overridden palette.
+		expect(stringSpan?.style.color).not.toBe('rgb(241, 250, 140)');
+	});
+
+	it('editor palette picker has no axe violations when open', async () => {
+		render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Personal settings/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /Editor palette:/ }));
+		expect(await screen.findByLabelText('Search editor palettes')).toBeTruthy();
+		const dialog = document.querySelector('[data-vael-part="editor-palette-dialog"]');
+		expect(dialog).toBeTruthy();
+		const results = await axe(dialog as HTMLElement);
+		expect(results.violations).toEqual([]);
+	});
+
 	it('asks before discarding unsaved edits on reset', async () => {
 		render(Page);
 		await fireEvent.input(editor(), { target: { value: 'discard me\n' } });

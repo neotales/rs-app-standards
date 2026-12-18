@@ -15,9 +15,25 @@
 		themeValue?: string;
 		/** Called when the appearance picker chooses a theme. */
 		onThemeChange?: (value: string) => void;
+		/** Current editor palette preference, passed through to personal settings. */
+		editorPaletteValue?: string;
+		/** Called when the editor palette picker chooses a palette. */
+		onEditorPaletteChange?: (value: string) => void;
+		/** Palette the editor actually renders now, or null when following the app colours. */
+		editorPaletteEffective?: import('#lib/editor/theme.js').EditorPalette | null;
+		/** Why a chosen palette is overridden, or null when none is. */
+		editorPaletteForcedReason?: import('#lib/editor/theme.js').EditorPaletteOverrideReason | null;
 	}
 
-	let { controller, themeValue = 'system', onThemeChange }: Props = $props();
+	let {
+		controller,
+		themeValue = 'system',
+		onThemeChange,
+		editorPaletteValue = 'follow',
+		onEditorPaletteChange,
+		editorPaletteEffective = null,
+		editorPaletteForcedReason = null
+	}: Props = $props();
 
 	let profileOpen = $state(false);
 	let settingsOpen = $state(false);
@@ -60,7 +76,7 @@
 				<Settings aria-hidden="true" />
 				<span>Personal settings</span>
 				<span class="ml-auto text-xs text-muted-foreground">
-					Appearance · skin · density · motion
+					Appearance · editor palette · skin · density · motion
 				</span>
 			</DropdownMenu.Item>
 		</DropdownMenu.Group>
@@ -76,5 +92,14 @@
 </DropdownMenu.Root>
 
 <ProfileDialog bind:open={profileOpen} {controller} />
-<PersonalSettingsSheet bind:open={settingsOpen} {controller} {themeValue} {onThemeChange} />
+<PersonalSettingsSheet
+	bind:open={settingsOpen}
+	{controller}
+	{themeValue}
+	{onThemeChange}
+	{editorPaletteValue}
+	{onEditorPaletteChange}
+	{editorPaletteEffective}
+	{editorPaletteForcedReason}
+/>
 <ApplicationDefaultsDialog bind:open={defaultsOpen} {controller} {themeValue} />

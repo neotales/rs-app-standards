@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { PersonalSettingsController } from '#lib/account/controller.svelte.js';
 	import ThemePicker from '#lib/components/workspace/ThemePicker.svelte';
+	import EditorPalettePicker from '#lib/components/workspace/EditorPalettePicker.svelte';
+	import EditorPaletteSample from '#lib/components/workspace/EditorPaletteSample.svelte';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -12,6 +14,12 @@
 		type MotionPreference
 	} from '#lib/account/settings.js';
 	import { themeOption } from '#lib/theme.js';
+	import {
+		editorPaletteOption,
+		editorSampleTokens,
+		type EditorPalette,
+		type EditorPaletteOverrideReason
+	} from '#lib/editor/theme.js';
 
 	interface Props {
 		/** Whether the settings sheet is open. */
@@ -22,13 +30,25 @@
 		themeValue?: string;
 		/** Called when the appearance picker chooses a theme. */
 		onThemeChange?: (value: string) => void;
+		/** Current editor palette preference (`follow` or a palette id). */
+		editorPaletteValue?: string;
+		/** Called when the editor palette picker chooses a palette. */
+		onEditorPaletteChange?: (value: string) => void;
+		/** Palette the editor actually renders now, or null when following the app colours. */
+		editorPaletteEffective?: EditorPalette | null;
+		/** Why a chosen palette is overridden, or null when none is. */
+		editorPaletteForcedReason?: EditorPaletteOverrideReason | null;
 	}
 
 	let {
 		open = $bindable(false),
 		controller,
 		themeValue = 'system',
-		onThemeChange
+		onThemeChange,
+		editorPaletteValue = 'follow',
+		onEditorPaletteChange,
+		editorPaletteEffective = null,
+		editorPaletteForcedReason = null
 	}: Props = $props();
 </script>
 
@@ -41,8 +61,8 @@
 		<Sheet.Header class="hairline-b shrink-0 px-4 py-3 pr-12">
 			<Sheet.Title>Personal settings</Sheet.Title>
 			<Sheet.Description>
-				Appearance, skin, density, and motion for this local profile. Stored only in this browser;
-				changes apply at once and keep your editor and chat drafts untouched.
+				Appearance, editor palette, skin, density, and motion for this local profile. Stored only in
+				this browser; changes apply at once and keep your editor and chat drafts untouched.
 			</Sheet.Description>
 		</Sheet.Header>
 
@@ -68,6 +88,33 @@
 				<p class="text-xs text-muted-foreground">
 					Opens the searchable theme picker. System follows your device colour scheme.
 				</p>
+			</section>
+
+			<section aria-labelledby="personal-settings-editor-palette" class="space-y-2">
+				<h3 id="personal-settings-editor-palette" class="text-sm font-semibold">Editor palette</h3>
+				<p class="text-sm text-muted-foreground">
+					Palette: <span class="font-medium text-foreground">
+						{editorPaletteOption(editorPaletteValue).label}
+					</span>
+				</p>
+				<EditorPalettePicker
+					value={editorPaletteValue}
+					onChange={onEditorPaletteChange}
+					forcedReason={editorPaletteForcedReason}
+				/>
+				<EditorPaletteSample tokens={editorSampleTokens(editorPaletteEffective)} />
+				{#if editorPaletteForcedReason}
+					<p class="text-xs text-muted-foreground">
+						{editorPaletteForcedReason === 'forced-colors'
+							? 'Forced colours are in use, so the editor follows the application colours. Your choice is kept.'
+							: 'A high-contrast app theme is in use, so the editor follows the application colours. Your choice is kept.'}
+					</p>
+				{:else}
+					<p class="text-xs text-muted-foreground">
+						Syntax colours only, for both editor engines. Independent of the app colour theme and
+						skin above; drafts, caret, selection, and undo are kept.
+					</p>
+				{/if}
 			</section>
 
 			<section aria-labelledby="personal-settings-skin" class="space-y-2">
