@@ -1,27 +1,22 @@
 <script lang="ts">
 	import { PersonalSettingsController } from '#lib/account/controller.svelte.js';
-	import {
-		SKIN_OPTIONS,
-		effectiveSkin,
-		shouldLoadSkinArt,
-		skinOption,
-		type SkinId
-	} from '#lib/account/skins.js';
-	import SkinArt from '#lib/components/account/SkinArt.svelte';
+	import ThemeArt from '#lib/components/app/ThemeArt.svelte';
 	import EditorPalettePicker from '#lib/components/workspace/EditorPalettePicker.svelte';
 	import EditorPaletteSample from '#lib/components/workspace/EditorPaletteSample.svelte';
 	import ThemePicker from '#lib/components/workspace/ThemePicker.svelte';
-	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import {
 		THEME_OPTIONS,
 		applyThemePreference,
 		storeThemePreference,
+		themeOption,
 		type ThemePreference
 	} from '#lib/theme.js';
+	import { expressiveThemeId, shouldLoadThemeArt } from '#lib/theme-scenes.js';
 	import {
 		editorPaletteOption,
 		editorSampleTokens,
 		isEditorPalettePreference,
+		resolveEffectiveEditorPaletteForTheme,
 		storeEditorPalettePreference,
 		type EditorPalette,
 		type EditorPaletteOverrideReason,
@@ -68,23 +63,15 @@
 	const editorPaletteEffective = $derived(
 		editorPaletteEffectiveProp ??
 			shell?.editorPaletteEffective ??
-			editorPaletteOption(localPalette).palette
+			resolveEffectiveEditorPaletteForTheme(localPalette, themeValue).palette
 	);
 	const editorPaletteForcedReason = $derived(
 		editorPaletteForcedReasonProp ?? shell?.editorPaletteForcedReason ?? null
 	);
-	const skinArtSkin = $derived(
-		shell?.skin ??
-			effectiveSkin(account.settings.skin, {
-				highContrastTheme: themeValue.startsWith('high-contrast')
-			})
-	);
-	const skinArtEnabled = $derived(
-		shell?.skinArtEnabled ??
-			shouldLoadSkinArt(account.settings.skin, {
-				highContrastTheme: themeValue.startsWith('high-contrast')
-			})
-	);
+	// Art follows the one whole-theme choice: the expressive theme the
+	// preference selects, fetched only when the data-saving gates allow.
+	const artThemeId = $derived(shell?.expressiveThemeId ?? expressiveThemeId(themeValue));
+	const artEnabled = $derived(shell?.themeArtEnabled ?? shouldLoadThemeArt(themeValue, {}));
 
 	onMount(() => {
 		// Standalone rendering (tests) has no shell to load settings.
@@ -125,7 +112,7 @@
 
 <div class="min-h-0 flex-1 overflow-y-auto px-4 py-6">
 	<div
-		class="mx-auto grid w-full max-w-5xl gap-x-8 gap-y-6 [grid-template-areas:'head'_'theme'_'style'_'preview'_'palette'] lg:grid-cols-[minmax(0,1fr)_360px] lg:[grid-template-areas:'head_head'_'theme_preview'_'style_preview'_'palette_preview']"
+		class="mx-auto grid w-full max-w-5xl gap-x-8 gap-y-6 [grid-template-areas:'head'_'theme'_'preview'_'palette'] lg:grid-cols-[minmax(0,1fr)_360px] lg:[grid-template-areas:'head_head'_'theme_preview'_'palette_preview']"
 	>
 		<div class="space-y-2 [grid-area:head]">
 			<h1 class="text-xl leading-7 font-semibold">Appearance</h1>
@@ -144,50 +131,21 @@
 		</div>
 
 		<section aria-labelledby="appearance-theme-heading" class="space-y-2 [grid-area:theme]">
-			<h2 id="appearance-theme-heading" class="text-base leading-6 font-semibold">Colour theme</h2>
-			<ThemePicker value={themeValue} onChange={handleThemeChange} />
-		</section>
-
-		<section aria-labelledby="appearance-skin-heading" class="space-y-2 [grid-area:style]">
-			<h2 id="appearance-skin-heading" class="text-base leading-6 font-semibold">Visual style</h2>
+			<h2 id="appearance-theme-heading" class="text-base leading-6 font-semibold">Theme</h2>
 			<p class="text-sm text-muted-foreground">
-				A complete optional environment around your work. Your colour theme and editor choices stay
-				as they are.
+				One whole choice: colour, structure, and artwork follow together. System follows your device
+				colour scheme.
 			</p>
-			<RadioGroup.Root
-				aria-labelledby="appearance-skin-heading"
-				value={account.settings.skin}
-				onValueChange={(value: string) => account.setSkin(value as SkinId)}
-				class="gap-1"
-			>
-				{#each SKIN_OPTIONS as option (option.id)}
-					<div class="flex min-h-11 items-center gap-3">
-						<RadioGroup.Item
-							id="appearance-skin-{option.id}"
-							value={option.id}
-							aria-label={option.label}
-							class="size-5 shrink-0"
-						/>
-						<label for="appearance-skin-{option.id}" class="min-h-11 flex-1 content-center">
-							<span class="block text-sm">{option.label}</span>
-							<span class="block text-xs text-muted-foreground">{option.description}</span>
-						</label>
-					</div>
-				{/each}
-			</RadioGroup.Root>
+			<ThemePicker value={themeValue} onChange={handleThemeChange} />
 			<p class="text-xs text-muted-foreground">
-				Skin art is static and is skipped on Save-Data and slow connections; skins turn off entirely
-				in high-contrast themes and forced-colors mode. Density and motion remain in Personal
-				settings.
+				Artwork is static and is skipped on Save-Data, reduced-data, and slow connections; your
+				theme colours stay either way. Density and motion remain in Personal settings.
 			</p>
 		</section>
 
-		<aside
-			aria-label="Visual style preview"
-			class="self-start [grid-area:preview] lg:sticky lg:top-6"
-		>
+		<aside aria-label="Theme preview" class="self-start [grid-area:preview] lg:sticky lg:top-6">
 			<div
-				data-vael-part="skin-preview"
+				data-vael-part="theme-preview"
 				class="space-y-3 rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-surface)] p-3"
 			>
 				<div
@@ -201,11 +159,11 @@
 						<span class="h-2 w-10 rounded-full bg-[var(--vael-bg-sunken)]"></span>
 					</span>
 				</div>
-				{#if skinArtEnabled}
-					<SkinArt
-						skin={skinArtSkin}
+				{#if artEnabled}
+					<ThemeArt
+						themeId={artThemeId}
 						variant="panorama"
-						artEnabled={skinArtEnabled}
+						{artEnabled}
 						class="aspect-[1440/420] w-full rounded-[var(--vael-radius-sm)]"
 					/>
 				{:else}
@@ -217,16 +175,16 @@
 					</div>
 				{/if}
 				<div class="flex items-center gap-3 border-t border-[var(--vael-border-subtle)] pt-3">
-					<SkinArt
-						skin={skinArtSkin}
+					<ThemeArt
+						themeId={artThemeId}
 						variant="companion"
-						artEnabled={skinArtEnabled}
+						{artEnabled}
 						class="hidden h-14 w-14 shrink-0 rounded-[var(--vael-radius-sm)] sm:block"
 					/>
 					<div class="min-w-0">
-						<p class="text-sm font-medium">{skinOption(skinArtSkin).label} preview</p>
+						<p class="text-sm font-medium">{themeOption(themeValue).label} preview</p>
 						<p class="text-xs text-muted-foreground">
-							The actual shell structure, with this style applied.
+							The actual shell structure, with this theme applied.
 						</p>
 					</div>
 				</div>
@@ -259,8 +217,8 @@
 				</p>
 			{:else}
 				<p class="text-xs text-muted-foreground">
-					Syntax colours only, for both editor engines. Independent of the app colour theme and
-					skin; drafts, caret, selection, and undo are kept.
+					Syntax colours only, for both editor engines. Independent of the whole theme above;
+					drafts, caret, selection, and undo are kept.
 				</p>
 			{/if}
 		</section>

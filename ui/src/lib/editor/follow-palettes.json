@@ -1,0 +1,36 @@
+{
+	"version": 1,
+	"byTheme": {
+		"winter-yuletide": {
+			"id": "christmas-paper-follow",
+			"label": "Christmas paper (follow)",
+			"mode": "light",
+			"group": "light",
+			"origin": "original",
+			"attribution": "Follow-colour paper recipe for the Christmas whole theme: candlelit paper surfaces with cranberry, green, indigo, and plum syntax colours, derived from the Christmas design token targets. Applies automatically when following the application theme; never a stored preset.",
+			"tokens": {
+				"background": "#FFF4D7",
+				"foreground": "#39231C",
+				"surface": "#FFF8DD",
+				"gutterBackground": "#EED5A6",
+				"gutterForeground": "#62432D",
+				"activeLineBackground": "#F5D48D",
+				"selectionBackground": "#EBC97E",
+				"caret": "#8B1530",
+				"findMatchBackground": "#E7A958",
+				"findMatchForeground": "#39231C",
+				"comment": "#6B4E35",
+				"punctuation": "#62432D",
+				"property": "#39231C",
+				"string": "#236036",
+				"number": "#6E4503",
+				"literal": "#78397A",
+				"keyword": "#A21D35",
+				"type": "#314E82",
+				"variable": "#39231C",
+				"operator": "#62432D",
+				"error": "#8B1530"
+			}
+		}
+	}
+}

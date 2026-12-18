@@ -1,5 +1,4 @@
 import { avatarById, resolveAvatar, type AvatarPortrait } from './avatars.js';
-import { isSkinId, type SkinId } from './skins.js';
 import {
 	applyPersonalSettings,
 	defaultPersonalSettings,
@@ -23,8 +22,7 @@ import {
  * change keeps applying for this tab.
  */
 /** Setting keys a commit can report (never the values themselves). */
-export type PersonalSettingKey =
-	'display_name' | 'avatar' | 'density' | 'motion' | 'skin' | 'skin_motion';
+export type PersonalSettingKey = 'display_name' | 'avatar' | 'density' | 'motion';
 
 interface PersonalSettingsControllerOptions {
 	/**
@@ -39,7 +37,6 @@ export class PersonalSettingsController {
 	settings = $state<PersonalSettings>(defaultPersonalSettings('local-pending'));
 	/** Last storage problem to show in dialogs, or null when clean. */
 	storageError = $state<string | null>(null);
-	#skinSuppressed = false;
 	#onCommit?: (key: PersonalSettingKey) => void;
 
 	constructor(options: PersonalSettingsControllerOptions = {}) {
@@ -94,26 +91,6 @@ export class PersonalSettingsController {
 		this.#commit({ ...this.settings, motion }, 'motion');
 	}
 
-	/** Set the decorative skin, ignoring unknown ids. */
-	setSkin(skin: SkinId): void {
-		if (!isSkinId(skin)) return;
-		this.#commit({ ...this.settings, skin }, 'skin');
-	}
-
-	/** Allow or disallow animated skin art (still OS/motion gated in CSS). */
-	setSkinMotionAllowed(allowed: boolean): void {
-		this.#commit({ ...this.settings, skinMotionAllowed: allowed }, 'skin_motion');
-	}
-
-	/**
-	 * Suppress skins entirely (high-contrast theme or forced colors).
-	 * Re-applies attributes only; the stored preference is untouched.
-	 */
-	setSkinSuppressed(suppressed: boolean): void {
-		this.#skinSuppressed = suppressed;
-		this.#apply();
-	}
-
 	#commit(next: PersonalSettings, key?: PersonalSettingKey): void {
 		this.settings = next;
 		this.storageError = persistPersonalSettings(next);
@@ -123,7 +100,7 @@ export class PersonalSettingsController {
 
 	#apply(): void {
 		if (typeof document !== 'undefined') {
-			applyPersonalSettings(this.settings, document.documentElement, this.#skinSuppressed);
+			applyPersonalSettings(this.settings, document.documentElement);
 		}
 	}
 }

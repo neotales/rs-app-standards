@@ -1,17 +1,29 @@
 /**
- * Theme preference handling for the shared Astra themes.
+ * Whole-theme preference handling for the shared Astra themes.
  *
  * Picker metadata (options, groups, labels, order, swatches, the `system`
- * fallback pair, and the storage key) comes from the generated
+ * fallback pair, the v2 storage key and legacy v1 keys, and the legacy-skin
+ * migration table) comes from the generated
  * `app-standards-themes/src/builtins/picker.json`, which the Rust registry
  * in `app-standards-themes` produces and drift-checks (`themes picker` /
  * `themes check`). Nothing theme-specific is hand-listed in this app.
  *
- * A preference is either `system` or one built-in theme id. `system` is a
- * preference, never a theme id: applying it removes both data attributes so
- * the bare stylesheet block (plus its `prefers-color-scheme` fallback)
- * resolves the theme. Named themes set `data-vael-theme` and `data-theme`
- * to the pair the generated stylesheet selectors expect.
+ * One preference owns the whole appearance: either `system` or one
+ * built-in theme id (the fourteen ordinary themes plus the six expressive
+ * whole themes). `system` is a preference, never a theme id: applying it
+ * removes both data attributes so the bare stylesheet block (plus its
+ * `prefers-color-scheme` fallback) resolves the theme. Named themes set
+ * `data-vael-theme` and `data-theme` to the pair the generated stylesheet
+ * selectors expect, and every structure/art rule keys on that same pair.
+ *
+ * First upgrade from the v1 colour + independent-skin split is resolved
+ * here and in the generated prepaint script through the same generated
+ * rules (`resolveWholeThemePreference`): a present v2 choice always wins
+ * (including `system`); otherwise a high-contrast legacy theme beats a
+ * legacy skin; otherwise a valid legacy skin migrates to its whole theme;
+ * otherwise the legacy colour — or `system` — is preserved. Hydration
+ * never overwrites the prepaint result with a competing mapping, and a
+ * retired skin can never reapply after migration.
  *
  * Applying a theme only touches attributes on the root element, so editor
  * focus, selection, scroll, and drafts are untouched — switching themes
@@ -54,7 +66,10 @@ interface RawPickerEntry {
 interface PickerMetadata {
 	version: number;
 	storageKey: string;
+	legacyStorageKey: string;
+	personalSettingsStorageKey: string;
 	system: { preference: string; dark: string; light: string };
+	migration: { legacySkins: Record<string, string>; highContrastThemeIds: string[] };
 	groups: { id: string; label: string; order: number }[];
 	prepaintModes: Record<string, string>;
 	themes: RawPickerEntry[];
@@ -73,8 +88,20 @@ const picker = {
 	}))
 };
 
-/** Storage key shared with the generated prepaint script. */
+/** Storage key shared with the generated prepaint script (format v2). */
 export const THEME_STORAGE_KEY: string = picker.storageKey;
+
+/** Legacy v1 colour-theme storage key, read only during migration. */
+export const THEME_LEGACY_STORAGE_KEY: string = picker.legacyStorageKey;
+
+/** Personal-settings storage key whose legacy `skin` field migration reads. */
+export const PERSONAL_SETTINGS_STORAGE_KEY: string = picker.personalSettingsStorageKey;
+
+/** Legacy v1 skin ID to whole-theme ID map, from the generated metadata. */
+export const LEGACY_SKIN_MIGRATION: Readonly<Record<string, string>> = picker.migration.legacySkins;
+
+/** High-contrast theme IDs that take precedence over a legacy skin. */
+export const HIGH_CONTRAST_THEME_IDS: readonly string[] = picker.migration.highContrastThemeIds;
 
 /** Fallback pair the `system` preference resolves to, per colour scheme. */
 export const SYSTEM_THEME_IDS = picker.system;
@@ -117,11 +144,73 @@ export function isThemePreference(value: unknown): value is ThemePreference {
 	return typeof value === 'string' && THEME_OPTIONS.some((option) => option.value === value);
 }
 
-/** Read the stored preference, defaulting to `system`. Never throws. */
+/**
+ * Resolve the effective whole-theme preference from stored values,
+ * mirroring the generated prepaint script exactly: a present v2 value
+ * always wins (`system` and present-but-invalid values resolve to
+ * `system` without consulting legacy data); otherwise a valid
+ * high-contrast legacy theme wins over a legacy skin; otherwise a legacy
+ * skin migrates through `LEGACY_SKIN_MIGRATION`; otherwise the valid
+ * legacy colour preference is preserved, falling back to `system`.
+ */
+export function resolveWholeThemePreference(
+	storedV2: string | null,
+	legacyTheme: string | null,
+	legacySkin: string | null
+): ThemePreference {
+	if (storedV2 !== null) {
+		return isThemePreference(storedV2) ? storedV2 : picker.system.preference;
+	}
+	if (
+		legacyTheme !== null &&
+		HIGH_CONTRAST_THEME_IDS.includes(legacyTheme) &&
+		isThemePreference(legacyTheme)
+	) {
+		return legacyTheme;
+	}
+	if (legacySkin !== null) {
+		const mapped = LEGACY_SKIN_MIGRATION[legacySkin];
+		if (mapped !== undefined && isThemePreference(mapped)) return mapped;
+	}
+	if (legacyTheme !== null && isThemePreference(legacyTheme)) return legacyTheme;
+	return picker.system.preference;
+}
+
+/**
+ * Read the stored preference, migrating legacy v1 data on first upgrade
+ * through the same rules the generated prepaint script already applied
+ * before first paint (`resolveWholeThemePreference`). The resolved value
+ * is written to the v2 key best-effort when no v2 value was present, so a
+ * denied write never blocks the live resolution and migration retries on
+ * the next load. Legacy keys are read, never rewritten. Never throws.
+ */
 export function readThemePreference(): ThemePreference {
 	try {
-		const stored = localStorage.getItem(THEME_STORAGE_KEY);
-		return isThemePreference(stored) ? stored : picker.system.preference;
+		const storedV2 = localStorage.getItem(THEME_STORAGE_KEY);
+		if (storedV2 !== null) return resolveWholeThemePreference(storedV2, null, null);
+		const legacyTheme = localStorage.getItem(THEME_LEGACY_STORAGE_KEY);
+		let legacySkin: string | null = null;
+		try {
+			const raw = localStorage.getItem(PERSONAL_SETTINGS_STORAGE_KEY);
+			const parsed: unknown = raw === null ? null : JSON.parse(raw);
+			if (
+				parsed !== null &&
+				typeof parsed === 'object' &&
+				!Array.isArray(parsed) &&
+				typeof (parsed as { skin?: unknown }).skin === 'string'
+			) {
+				legacySkin = (parsed as { skin: string }).skin;
+			}
+		} catch {
+			// Malformed personal-settings JSON simply yields no legacy skin.
+		}
+		const resolved = resolveWholeThemePreference(null, legacyTheme, legacySkin);
+		try {
+			localStorage.setItem(THEME_STORAGE_KEY, resolved);
+		} catch {
+			// Denied write: this tab still resolves and paints correctly.
+		}
+		return resolved;
 	} catch {
 		return picker.system.preference;
 	}

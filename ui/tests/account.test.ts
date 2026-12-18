@@ -120,8 +120,10 @@ describe('personal settings', () => {
 				avatarOverride: 'not-a-portrait',
 				density: 'roomy',
 				motion: 'sometimes',
-				skin: 'neon-glow',
-				skinMotionAllowed: 'yes'
+				// Legacy v1 skin fields are consumed by theme migration
+				// and never carried into the sanitized profile.
+				skin: 'halloween',
+				skinMotionAllowed: true
 			},
 			'fallback-id'
 		);
@@ -131,10 +133,9 @@ describe('personal settings', () => {
 			displayName: 'Ada',
 			avatarOverride: null,
 			density: 'comfortable',
-			motion: 'system',
-			skin: 'professional',
-			skinMotionAllowed: false
+			motion: 'system'
 		});
+		expect('skin' in clean).toBe(false);
 		expect(sanitizePersonalSettings(null, 'fallback-id').localId).toBe('fallback-id');
 		expect(sanitizePersonalSettings('junk', 'fallback-id').displayName).toBe('Local user');
 	});
@@ -178,22 +179,20 @@ describe('personal settings', () => {
 		);
 	});
 
-	it('applies density, motion, and skin as root attributes only', () => {
+	it('applies density and motion as root attributes only, never theme attributes', () => {
 		const root = document.createElement('html');
 		const settings = {
 			...defaultPersonalSettings('local-x'),
 			density: 'compact' as const,
-			motion: 'reduced' as const,
-			skin: 'winter-yuletide' as const,
-			skinMotionAllowed: true
+			motion: 'reduced' as const
 		};
 		applyPersonalSettings(settings, root);
 		expect(root.getAttribute('data-vael-density')).toBe('compact');
 		expect(root.getAttribute('data-vael-motion')).toBe('reduced');
-		expect(root.getAttribute('data-vael-skin')).toBe('winter-yuletide');
-		expect(root.getAttribute('data-vael-skin-motion')).toBe('allowed');
-		// Suppressed skins (high-contrast / forced colors) report professional.
-		applyPersonalSettings(settings, root, true);
-		expect(root.getAttribute('data-vael-skin')).toBe('professional');
+		// The whole-theme preference owns data-vael-theme/data-theme;
+		// personal settings never set a skin or theme attribute.
+		expect(root.hasAttribute('data-vael-theme')).toBe(false);
+		expect(root.hasAttribute('data-vael-skin')).toBe(false);
+		expect(root.hasAttribute('data-vael-skin-motion')).toBe(false);
 	});
 });

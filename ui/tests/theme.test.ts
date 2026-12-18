@@ -2,17 +2,23 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+	HIGH_CONTRAST_THEME_IDS,
+	LEGACY_SKIN_MIGRATION,
+	PERSONAL_SETTINGS_STORAGE_KEY,
 	SYSTEM_THEME_IDS,
 	THEME_GROUPS,
+	THEME_LEGACY_STORAGE_KEY,
 	THEME_OPTIONS,
 	THEME_PICKER_SECTIONS,
 	THEME_STORAGE_KEY,
 	applyThemePreference,
 	isThemePreference,
 	readThemePreference,
+	resolveWholeThemePreference,
 	storeThemePreference,
 	themeOption
 } from '#lib/theme.js';
+import { vi } from 'vitest';
 
 describe('theme preferences', () => {
 	afterEach(() => localStorage.clear());
@@ -33,17 +39,24 @@ describe('theme preferences', () => {
 			'obsidian-amethyst',
 			'alabaster-amethyst',
 			'high-contrast-dark',
-			'high-contrast-light'
+			'high-contrast-light',
+			'winter-yuletide',
+			'halloween',
+			'st-patricks',
+			'spring-easter',
+			'storybook',
+			'pixel-chronicle'
 		]);
 	});
 
-	it('groups named themes as VaelJS, Bright, Muted, Classic, and Contrast', () => {
+	it('groups named themes as VaelJS, Bright, Muted, Classic, Contrast, and Expressive', () => {
 		expect(THEME_GROUPS.map((group) => group.label)).toEqual([
 			'VaelJS',
 			'Bright',
 			'Muted',
 			'Classic',
-			'Contrast'
+			'Contrast',
+			'Expressive'
 		]);
 		expect(THEME_PICKER_SECTIONS.map((section) => [section.id, section.options.length])).toEqual([
 			['system', 1],
@@ -51,7 +64,8 @@ describe('theme preferences', () => {
 			['bright', 2],
 			['muted', 4],
 			['classic', 2],
-			['contrast', 2]
+			['contrast', 2],
+			['expressive', 6]
 		]);
 		for (const section of THEME_PICKER_SECTIONS.slice(1)) {
 			for (const option of section.options) {
@@ -107,7 +121,11 @@ describe('theme preferences', () => {
 	});
 
 	it('persists the preference and defaults unknown values to system', () => {
-		expect(THEME_STORAGE_KEY).toBe('app-standards:sample-workspace:theme-preference:v1');
+		expect(THEME_STORAGE_KEY).toBe('app-standards:sample-workspace:theme-preference:v2');
+		expect(THEME_LEGACY_STORAGE_KEY).toBe('app-standards:sample-workspace:theme-preference:v1');
+		expect(PERSONAL_SETTINGS_STORAGE_KEY).toBe(
+			'app-standards:sample-workspace:personal-settings:v1'
+		);
 		expect(readThemePreference()).toBe('system');
 		storeThemePreference('high-contrast-light');
 		expect(readThemePreference()).toBe('high-contrast-light');
@@ -131,5 +149,187 @@ describe('theme preferences', () => {
 		for (const option of THEME_OPTIONS) {
 			expect(template).not.toContain(option.value);
 		}
+		expect(shipped).toContain(THEME_STORAGE_KEY);
+		expect(shipped).toContain(THEME_LEGACY_STORAGE_KEY);
+		expect(shipped).toContain(PERSONAL_SETTINGS_STORAGE_KEY);
+	});
+});
+
+describe('whole-theme v1 migration', () => {
+	afterEach(() => {
+		localStorage.clear();
+		vi.restoreAllMocks();
+	});
+
+	it('resolves precedence: v2 wins, then high contrast, then skin, then legacy colour', () => {
+		expect(HIGH_CONTRAST_THEME_IDS).toEqual(['high-contrast-dark', 'high-contrast-light']);
+		// A present v2 choice always wins, including system and invalid values.
+		expect(resolveWholeThemePreference('jade-scroll', 'obsidian-amethyst', 'halloween')).toBe(
+			'jade-scroll'
+		);
+		expect(resolveWholeThemePreference('system', 'obsidian-amethyst', 'winter-yuletide')).toBe(
+			'system'
+		);
+		expect(resolveWholeThemePreference('bogus', 'halloween', 'halloween')).toBe('system');
+		// High contrast is retained over a legacy skin.
+		expect(resolveWholeThemePreference(null, 'high-contrast-dark', 'halloween')).toBe(
+			'high-contrast-dark'
+		);
+		expect(resolveWholeThemePreference(null, 'high-contrast-light', 'winter-yuletide')).toBe(
+			'high-contrast-light'
+		);
+		// Every legacy skin migrates to its whole theme over a stored colour.
+		for (const [skin, themeId] of Object.entries(LEGACY_SKIN_MIGRATION)) {
+			expect(resolveWholeThemePreference(null, 'obsidian-amethyst', skin), skin).toBe(themeId);
+			expect(resolveWholeThemePreference(null, null, skin), `${skin} alone`).toBe(themeId);
+			expect(resolveWholeThemePreference(null, 'system', skin), `${skin} over system`).toBe(
+				themeId
+			);
+		}
+		// Professional, missing, or unknown skins preserve the legacy colour.
+		expect(resolveWholeThemePreference(null, 'alabaster-cobalt', 'professional')).toBe(
+			'alabaster-cobalt'
+		);
+		expect(resolveWholeThemePreference(null, 'alabaster-cobalt', null)).toBe('alabaster-cobalt');
+		expect(resolveWholeThemePreference(null, 'alabaster-cobalt', 'bogus-skin')).toBe(
+			'alabaster-cobalt'
+		);
+		expect(resolveWholeThemePreference(null, 'system', 'professional')).toBe('system');
+		expect(resolveWholeThemePreference(null, null, null)).toBe('system');
+		expect(resolveWholeThemePreference(null, 'bogus', 'bogus-skin')).toBe('system');
+		expect(Object.keys(LEGACY_SKIN_MIGRATION).sort()).toEqual([
+			'halloween',
+			'pixel-chronicle',
+			'spring-easter',
+			'st-patricks',
+			'storybook',
+			'winter-yuletide'
+		]);
+		expect(LEGACY_SKIN_MIGRATION['professional']).toBeUndefined();
+	});
+
+	/** Execute the shipped generated prepaint script against fake storage. */
+	function runPrepaint(
+		store: Record<string, string>,
+		options: { denyGet?: boolean; denySet?: boolean } = {}
+	): { attrs: Record<string, string>; store: Record<string, string> } {
+		const shipped = readFileSync(join(process.cwd(), 'static/theme-prepaint.js'), 'utf8');
+		const attrs: Record<string, string> = {};
+		const fakeStorage = {
+			getItem(key: string): string | null {
+				if (options.denyGet) throw new Error('denied');
+				return key in store ? store[key] : null;
+			},
+			setItem(key: string, value: string): void {
+				if (options.denySet) throw new Error('denied');
+				store[key] = value;
+			}
+		};
+		const fakeDocument = {
+			documentElement: {
+				setAttribute(name: string, value: string): void {
+					attrs[name] = value;
+				}
+			}
+		};
+		new Function('localStorage', 'document', shipped)(fakeStorage, fakeDocument);
+		return { attrs, store };
+	}
+
+	const settingsWithSkin = (skin: string): string =>
+		JSON.stringify({
+			version: 1,
+			localId: 'local-test-id',
+			displayName: 'Ada',
+			avatarOverride: null,
+			density: 'compact',
+			motion: 'reduced',
+			skin,
+			skinMotionAllowed: true
+		});
+
+	it('executes the generated prepaint: skin migrates, writes v2, leaves settings untouched', () => {
+		const store: Record<string, string> = {
+			[THEME_LEGACY_STORAGE_KEY]: 'obsidian-amethyst',
+			[PERSONAL_SETTINGS_STORAGE_KEY]: settingsWithSkin('winter-yuletide')
+		};
+		const { attrs } = runPrepaint(store);
+		expect(attrs).toEqual({
+			'data-vael-theme': 'winter-yuletide',
+			'data-theme': 'dark'
+		});
+		expect(store[THEME_STORAGE_KEY]).toBe('winter-yuletide');
+		const settings = JSON.parse(store[PERSONAL_SETTINGS_STORAGE_KEY]) as Record<string, unknown>;
+		expect(settings.displayName).toBe('Ada');
+		expect(settings.density).toBe('compact');
+		expect(settings.motion).toBe('reduced');
+		expect(settings.localId).toBe('local-test-id');
+	});
+
+	it('executes the generated prepaint: HC precedence, v2 wins, corrupt and denied storage', () => {
+		let result = runPrepaint({
+			[THEME_LEGACY_STORAGE_KEY]: 'high-contrast-light',
+			[PERSONAL_SETTINGS_STORAGE_KEY]: settingsWithSkin('halloween')
+		});
+		expect(result.attrs).toEqual({
+			'data-vael-theme': 'high-contrast-light',
+			'data-theme': 'light'
+		});
+		expect(result.store[THEME_STORAGE_KEY]).toBe('high-contrast-light');
+
+		result = runPrepaint({
+			[THEME_STORAGE_KEY]: 'system',
+			[PERSONAL_SETTINGS_STORAGE_KEY]: settingsWithSkin('halloween')
+		});
+		expect(result.attrs).toEqual({});
+
+		result = runPrepaint({
+			[THEME_LEGACY_STORAGE_KEY]: 'bogus',
+			[PERSONAL_SETTINGS_STORAGE_KEY]: '{corrupt json'
+		});
+		expect(result.attrs).toEqual({});
+		expect(result.store[THEME_STORAGE_KEY]).toBe('system');
+
+		// Denied write: migrated theme still paints this load.
+		result = runPrepaint(
+			{
+				[THEME_LEGACY_STORAGE_KEY]: 'obsidian-amethyst',
+				[PERSONAL_SETTINGS_STORAGE_KEY]: settingsWithSkin('storybook')
+			},
+			{ denySet: true }
+		);
+		expect(result.attrs['data-vael-theme']).toBe('storybook');
+
+		// Denied read: no throw, system paint.
+		result = runPrepaint({ [THEME_STORAGE_KEY]: 'halloween' }, { denyGet: true });
+		expect(result.attrs).toEqual({});
+	});
+
+	it('hydration resolves exactly what the prepaint painted and never reapplies a stale skin', () => {
+		localStorage.setItem(THEME_LEGACY_STORAGE_KEY, 'obsidian-amethyst');
+		localStorage.setItem(PERSONAL_SETTINGS_STORAGE_KEY, settingsWithSkin('spring-easter'));
+		const { attrs, store } = runPrepaint({
+			[THEME_LEGACY_STORAGE_KEY]: 'obsidian-amethyst',
+			[PERSONAL_SETTINGS_STORAGE_KEY]: settingsWithSkin('spring-easter')
+		});
+		expect(attrs['data-vael-theme']).toBe('spring-easter');
+		expect(store[THEME_STORAGE_KEY]).toBe('spring-easter');
+		// Hydration in the real jsdom storage agrees with the prepaint.
+		expect(readThemePreference()).toBe('spring-easter');
+		expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('spring-easter');
+		// A later explicit system choice blocks any stale skin forever.
+		storeThemePreference('system');
+		expect(readThemePreference()).toBe('system');
+		localStorage.setItem(PERSONAL_SETTINGS_STORAGE_KEY, settingsWithSkin('halloween'));
+		expect(readThemePreference()).toBe('system');
+	});
+
+	it('hydration tolerates denied writes while resolving the migrated theme', () => {
+		localStorage.setItem(THEME_LEGACY_STORAGE_KEY, 'obsidian-amethyst');
+		localStorage.setItem(PERSONAL_SETTINGS_STORAGE_KEY, settingsWithSkin('pixel-chronicle'));
+		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new Error('quota exceeded');
+		});
+		expect(readThemePreference()).toBe('pixel-chronicle');
 	});
 });

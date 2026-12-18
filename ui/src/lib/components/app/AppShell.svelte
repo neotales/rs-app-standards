@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { PersonalSettingsController } from '#lib/account/controller.svelte.js';
-	import { effectiveSkin, shouldLoadSkinArt, type SkinEnvironment } from '#lib/account/skins.js';
+	import {
+		effectiveThemeArtId,
+		expressiveThemeId,
+		shouldLoadThemeArt,
+		type ThemeArtEnvironment
+	} from '#lib/theme-scenes.js';
 	import { ActivityController } from '#lib/activity/controller.svelte.js';
 	import { capability, type BackendMode } from '#lib/capability.js';
 	import { ChatController } from '#lib/chat/controller.svelte.js';
@@ -8,7 +13,8 @@
 	import { LogsController } from '#lib/logs/controller.svelte.js';
 	import { MetricsController } from '#lib/metrics/controller.svelte.js';
 	import AccountMenu from '#lib/components/account/AccountMenu.svelte';
-	import SkinArt from '#lib/components/account/SkinArt.svelte';
+	import ThemeArt from '#lib/components/app/ThemeArt.svelte';
+	import ThemePicker from '#lib/components/workspace/ThemePicker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import Editor from '#lib/components/workspace/Editor.svelte';
@@ -24,7 +30,7 @@
 	import {
 		isEditorPalettePreference,
 		readEditorPalettePreference,
-		resolveEffectiveEditorPalette,
+		resolveEffectiveEditorPaletteForTheme,
 		storeEditorPalettePreference,
 		type EditorPalettePreference
 	} from '#lib/editor/theme.js';
@@ -102,18 +108,18 @@
 	let systemPrefersDark = $state(false);
 	let navigatorSheetOpen = $state(false);
 	let navSheetOpen = $state(false);
-	/** Forced-colors mode suppresses skins entirely (checked in onMount). */
+	/** Forced-colors mode suppresses theme art entirely (checked in onMount). */
 	let forcedColors = $state(false);
 	/** Save-Data / effective-connection / reduced-data facts for the art gate. */
-	let skinEnv = $state<SkinEnvironment>({});
+	let themeArtEnv = $state<ThemeArtEnvironment>({});
 
 	const isWorkspace = $derived(pathname === '/');
 
 	/**
-	 * Read the environment facts that gate skin art. Unknowns (no
+	 * Read the environment facts that gate theme art. Unknowns (no
 	 * connection API, no media query support) count as allowing art.
 	 */
-	function readSkinEnv(): SkinEnvironment {
+	function readThemeArtEnv(): ThemeArtEnvironment {
 		const connection = (
 			navigator as Navigator & {
 				connection?: { saveData?: boolean; effectiveType?: string };
@@ -132,33 +138,22 @@
 		};
 	}
 
-	const skinSuppressed = $derived(forcedColors || themeValue.startsWith('high-contrast'));
-	const currentSkin = $derived(
-		effectiveSkin(account.settings.skin, {
-			...skinEnv,
-			forcedColors,
-			highContrastTheme: themeValue.startsWith('high-contrast')
-		})
+	// Structure and art derive solely from the one whole-theme
+	// preference: an expressive preference frames the shell even when
+	// data-saving gates suppress the pictures (structure stays, colours
+	// stay); ordinary, high-contrast, and system preferences are plain.
+	const expressiveId = $derived(expressiveThemeId(themeValue));
+	const artThemeId = $derived(effectiveThemeArtId(themeValue, { ...themeArtEnv, forcedColors }));
+	const themeArtEnabled = $derived(
+		shouldLoadThemeArt(themeValue, { ...themeArtEnv, forcedColors })
 	);
-	const skinArtEnabled = $derived(
-		shouldLoadSkinArt(account.settings.skin, {
-			...skinEnv,
-			forcedColors,
-			highContrastTheme: themeValue.startsWith('high-contrast')
-		})
-	);
-
-	// Keep the root skin attribute in sync with suppression (theme or
-	// forced-colors changes) without touching the stored preference.
-	$effect(() => {
-		account.setSkinSuppressed(skinSuppressed);
-	});
 
 	/**
 	 * The editor palette the editor actually renders. Independent
-	 * of the app theme and skin; a high-contrast app theme or
-	 * forced colors force the application editor colours while
-	 * keeping the stored choice (see `editor/theme.ts`).
+	 * of the app theme; a high-contrast app theme or forced colors
+	 * force the application editor colours while keeping the stored
+	 * choice, and follow uses the app theme's own follow recipe when
+	 * it defines one (see `editor/theme.ts`).
 	 */
 	const resolvedAppThemeId = $derived(
 		themeValue === 'system'
@@ -168,7 +163,7 @@
 			: themeValue
 	);
 	const effectiveEditorPalette = $derived(
-		resolveEffectiveEditorPalette(editorPaletteValue, resolvedAppThemeId, forcedColors)
+		resolveEffectiveEditorPaletteForTheme(editorPaletteValue, resolvedAppThemeId, forcedColors)
 	);
 	const editorPaletteForEditor = $derived(effectiveEditorPalette.palette);
 
@@ -203,16 +198,16 @@
 		editorPaletteValue = readEditorPalettePreference();
 		account.load();
 
-		skinEnv = readSkinEnv();
+		themeArtEnv = readThemeArtEnv();
 		const forcedQuery = window.matchMedia('(forced-colors: active)');
 		const reducedDataQuery = window.matchMedia('(prefers-reduced-data: reduce)');
 		forcedColors = forcedQuery.matches;
-		const syncSkinEnv = () => {
+		const syncThemeArtEnv = () => {
 			forcedColors = forcedQuery.matches;
-			skinEnv = readSkinEnv();
+			themeArtEnv = readThemeArtEnv();
 		};
-		forcedQuery.addEventListener('change', syncSkinEnv);
-		reducedDataQuery.addEventListener('change', syncSkinEnv);
+		forcedQuery.addEventListener('change', syncThemeArtEnv);
+		reducedDataQuery.addEventListener('change', syncThemeArtEnv);
 		const colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
 		systemPrefersDark = colorSchemeQuery.matches;
 		const syncColorScheme = () => {
@@ -221,8 +216,8 @@
 		colorSchemeQuery.addEventListener('change', syncColorScheme);
 		return () => {
 			colorSchemeQuery.removeEventListener('change', syncColorScheme);
-			forcedQuery.removeEventListener('change', syncSkinEnv);
-			reducedDataQuery.removeEventListener('change', syncSkinEnv);
+			forcedQuery.removeEventListener('change', syncThemeArtEnv);
+			reducedDataQuery.removeEventListener('change', syncThemeArtEnv);
 		};
 	});
 
@@ -239,8 +234,8 @@
 	/**
 	 * Choose an editor palette. Only the editor surface restyles
 	 * (CSS variables / a Monaco theme redefinition): the app theme
-	 * and skin attributes, engine choice, drafts, caret, selection,
-	 * focus, and undo are all untouched.
+	 * attributes, engine choice, drafts, caret, selection, focus,
+	 * and undo are all untouched.
 	 */
 	function handleEditorPaletteChange(value: string): void {
 		if (!isEditorPalettePreference(value)) return;
@@ -303,11 +298,11 @@
 		get editorPaletteForcedReason() {
 			return effectiveEditorPalette.forcedReason;
 		},
-		get skin() {
-			return currentSkin;
+		get expressiveThemeId() {
+			return artThemeId;
 		},
-		get skinArtEnabled() {
-			return skinArtEnabled;
+		get themeArtEnabled() {
+			return themeArtEnabled;
 		},
 		onThemeChange: handleThemeChange,
 		onEditorPaletteChange: handleEditorPaletteChange,
@@ -318,15 +313,17 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div
-	data-vael-part="shell"
-	data-vael-skin={currentSkin}
-	class="relative flex h-dvh flex-col bg-background text-foreground"
->
+<div data-vael-part="shell" class="relative flex h-dvh flex-col bg-background text-foreground">
 	<header
 		data-vael-part="app-header"
 		class="hairline-b relative flex h-12 shrink-0 items-center gap-2 px-3"
 	>
+		<ThemeArt
+			themeId={artThemeId}
+			variant="backdrop"
+			artEnabled={themeArtEnabled}
+			class="absolute inset-0"
+		/>
 		<Button
 			variant="ghost"
 			size="icon-sm"
@@ -349,7 +346,7 @@
 		{/if}
 
 		<Button variant="ghost" size="sm" href="/" class="h-11 min-h-11 shrink-0 px-2">
-			<span class="text-sm whitespace-nowrap">
+			<span data-vael-part="brand-sign" class="text-sm whitespace-nowrap">
 				<span class="font-semibold">fieldnotes</span>
 				<span class="hidden text-muted-foreground lg:inline"> sample workspace</span>
 			</span>
@@ -417,6 +414,7 @@
 		</p>
 
 		<div class="ml-auto flex items-center gap-2 min-[1100px]:ml-0">
+			<ThemePicker value={themeValue} onChange={handleThemeChange} />
 			<AccountMenu
 				controller={account}
 				{themeValue}
@@ -500,13 +498,13 @@
 	</Sheet.Root>
 
 	<div
-		class={currentSkin === 'professional'
+		class={expressiveId === null
 			? 'relative flex min-h-0 flex-1'
 			: 'relative flex min-h-0 flex-1 gap-2 p-2 sm:gap-3 sm:p-3'}
 	>
 		<div
 			class={isWorkspace
-				? currentSkin === 'professional'
+				? expressiveId === null
 					? 'flex min-h-0 min-w-0 flex-1'
 					: 'flex min-h-0 min-w-0 flex-1 gap-2 sm:gap-3'
 				: 'hidden'}
@@ -515,7 +513,7 @@
 		>
 			<aside
 				data-vael-part="navigator-panel"
-				class={currentSkin === 'professional'
+				class={expressiveId === null
 					? 'hairline-r hidden w-[260px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] md:flex'
 					: 'hidden w-[260px] shrink-0 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-sunken)] md:flex'}
 			>
@@ -528,10 +526,10 @@
 					onOpenFile={openFile}
 					onJump={jumpToHit}
 				/>
-				<SkinArt
-					skin={currentSkin}
+				<ThemeArt
+					themeId={artThemeId}
 					variant="rail"
-					artEnabled={skinArtEnabled}
+					artEnabled={themeArtEnabled}
 					class="h-[clamp(64px,16dvh,128px)] w-full shrink-0"
 				/>
 			</aside>
@@ -552,10 +550,10 @@
 							onOpenFile={openFile}
 							onJump={jumpToHit}
 						/>
-						<SkinArt
-							skin={currentSkin}
+						<ThemeArt
+							themeId={artThemeId}
 							variant="rail"
-							artEnabled={skinArtEnabled}
+							artEnabled={themeArtEnabled}
 							class="h-[clamp(64px,16dvh,128px)] w-full shrink-0"
 						/>
 					</div>
@@ -564,7 +562,7 @@
 
 			<main
 				data-vael-part="work-panel"
-				class={currentSkin === 'professional'
+				class={expressiveId === null
 					? 'flex min-w-0 flex-1 flex-col'
 					: 'flex min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-surface)]'}
 			>
@@ -601,7 +599,7 @@
 		>
 			<div
 				data-vael-part="view-panel"
-				class={currentSkin === 'professional'
+				class={expressiveId === null
 					? 'flex min-h-0 flex-1 flex-col bg-[var(--vael-bg-canvas)]'
 					: 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-canvas)]'}
 			>

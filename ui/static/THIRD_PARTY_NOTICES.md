@@ -12,6 +12,11 @@ This app also ships adapted editor colour palettes (see
 in full in the last section below, once per distinct licence text and named
 for every palette it covers.
 
+The Christmas whole theme displays its masthead sign in Berkshire Swash
+(Astigmatic), shipped locally as `fonts/BerkshireSwash.woff2` under the SIL
+Open Font License 1.1; the full licence text ships alongside it as
+`fonts/OFL-BerkshireSwash.txt` and is summarised at the end of this file.
+
 ## Lucide — ISC License
 
 Copyright (c) 2026 Lucide Icons and Contributors
@@ -116,3 +121,16 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Berkshire Swash — SIL Open Font License 1.1
+
+Copyright (c) 2012 by Brian J. Bonislawsky DBA Astigmatic (AOETI)
+(astigma@astigmatic.com), with Reserved Font Names "Berkshire Swash".
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+The full licence text is shipped with the font as
+`fonts/OFL-BerkshireSwash.txt`. In summary: the font may be used, studied,
+copied, merged, embedded, bundled, and redistributed freely under the OFL,
+provided copies include the copyright notice and licence, derivative works
+also stay under the OFL, and the Reserved Font Names are not used by
+derivative works.

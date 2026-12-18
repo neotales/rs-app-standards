@@ -6,7 +6,7 @@
  * an editor palette carries its own editor surfaces (background,
  * gutter, active line, selection, caret, find-match) and its own
  * syntax token colours, so choosing one never changes the
- * application theme, skin, density, or motion. The palette data
+ * application theme, density, or motion. The palette data
  * lives in `palettes.json` next to this module; every colour there
  * is validated by `tests/editor-palettes.test.ts` for the
  * zero-cyan hue guard (HSL and OKLCH bands) and for text contrast
@@ -23,9 +23,15 @@
  * and undo history are therefore preserved.
  *
  * Two overrides force the application colours whatever the chosen
- * palette is, mirroring how skins are suppressed: a high-contrast
- * application theme, and forced-colors mode. The stored preference
- * is kept untouched and applies again once the override lifts.
+ * palette is, mirroring how whole-theme art is suppressed: a
+ * high-contrast application theme, and forced-colors mode. The stored
+ * preference is kept untouched and applies again once the override lifts.
+ *
+ * Follow is theme-aware: most application themes resolve follow through
+ * the live `--vael-*` tokens, but a whole theme may define its own
+ * follow recipe in `follow-palettes.json` (Christmas follows to a
+ * candlelit paper editor in both engines). An explicit palette choice
+ * is never repainted by the follow recipe.
  *
  * Origination is recorded per palette. Adaptations reuse MIT
  * licensed upstream palettes with the attribution carried in the
@@ -35,6 +41,7 @@
  * mapping.
  */
 import palettesData from './palettes.json';
+import followPalettesData from './follow-palettes.json';
 
 /** One editor colour role, shared by both engines and the sample. */
 export type EditorPaletteTokenName =
@@ -126,6 +133,26 @@ export type EditorPalettePreference = string;
 export const EDITOR_PALETTE_STORAGE_KEY = 'app-standards:sample-workspace:editor-palette:v1';
 
 const rawPalettes = palettesData as unknown as { version: number; palettes: RawPaletteEntry[] };
+
+const rawFollowPalettes = followPalettesData as unknown as {
+	version: number;
+	byTheme: Record<string, RawPaletteEntry>;
+};
+
+/**
+ * Per-theme follow recipes keyed by application theme ID. These are
+ * derived colours for the follow preference only — never stored presets
+ * and never picker options.
+ */
+export const FOLLOW_EDITOR_PALETTES_BY_THEME: Readonly<Record<string, EditorPalette>> =
+	rawFollowPalettes.byTheme;
+
+/** The follow recipe a whole theme defines for itself, if any. */
+export function followEditorPaletteForTheme(
+	themeId: string | null | undefined
+): EditorPalette | undefined {
+	return themeId ? FOLLOW_EDITOR_PALETTES_BY_THEME[themeId] : undefined;
+}
 
 /** All registered editor palettes, in picker order. */
 export const EDITOR_PALETTES: readonly EditorPalette[] = rawPalettes.palettes;
@@ -335,6 +362,25 @@ export function resolveEffectiveEditorPalette(
 	if (forcedColors) return { palette: null, forcedReason: 'forced-colors' };
 	if (isHighContrastAppTheme(appThemeId)) return { palette: null, forcedReason: 'high-contrast' };
 	return { palette, forcedReason: null };
+}
+
+/**
+ * The palette an editor renders for a stored preference under a given
+ * application theme, including the theme's own follow recipe: an
+ * explicit palette always wins; high-contrast and forced-colors force
+ * the application tokens; otherwise follow resolves to the theme's
+ * follow recipe when it defines one (Christmas paper), else to the
+ * live application tokens (`palette: null`).
+ */
+export function resolveEffectiveEditorPaletteForTheme(
+	preference: EditorPalettePreference,
+	appThemeId: string | null | undefined,
+	forcedColors = false
+): EffectiveEditorPalette {
+	const resolved = resolveEffectiveEditorPalette(preference, appThemeId, forcedColors);
+	if (resolved.palette !== null || resolved.forcedReason !== null || forcedColors) return resolved;
+	const follow = followEditorPaletteForTheme(appThemeId);
+	return follow ? { palette: follow, forcedReason: null } : resolved;
 }
 
 /** CSS custom property name an editor token is scoped under on the editor surface. */

@@ -77,7 +77,7 @@
 		<Dialog.Header class="shrink-0 px-4 pt-4 pr-14 pb-2">
 			<Dialog.Title>Editor palette</Dialog.Title>
 			<Dialog.Description>
-				Syntax colours for CodeMirror and Monaco, independent of the app colour theme and skin.
+				Syntax colours for CodeMirror and Monaco, independent of the whole theme.
 			</Dialog.Description>
 		</Dialog.Header>
 		<Command.Root bind:value={highlighted} label="Editor palettes" class="min-h-0 bg-transparent">

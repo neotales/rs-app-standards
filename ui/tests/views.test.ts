@@ -134,11 +134,15 @@ describe('static-mode views', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
 		await rerender({ pathname: '/appearance', mode: 'static' });
-		await fireEvent.click(screen.getByRole('button', { name: /Appearance:/ }));
+		// Scope to the view's own picker: the header carries the same
+		// trigger, and both drive the one shell-owned preference.
+		const panel = container.querySelector('[data-vael-part="view-panel"]') as HTMLElement;
+		await fireEvent.click(within(panel).getByRole('button', { name: /Appearance:/ }));
 		await fireEvent.input(screen.getByLabelText('Search themes'), {
 			target: { value: 'cobalt' }
 		});
 		await fireEvent.click(await screen.findByText('Midnight Cobalt'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Apply theme' }));
 		expect(document.documentElement.getAttribute('data-vael-theme')).toBe('midnight-cobalt');
 
 		await rerender({ pathname: '/logs', mode: 'static' });
@@ -252,22 +256,27 @@ describe('static-mode views', () => {
 		expect(screen.getByText(/2 files have unsaved changes/)).toBeTruthy();
 	});
 
-	it('appearance view drives the existing pickers and skin controls', async () => {
+	it('appearance view drives the one whole-theme picker with no independent skin control', async () => {
 		const account = new PersonalSettingsController();
 		account.load();
 		const onThemeChange = vi.fn();
 		render(AppearanceRoute, { props: { account, onThemeChange } });
 		expect(screen.getByRole('heading', { name: 'Appearance', level: 1 })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: 'Theme', level: 2 })).toBeTruthy();
+		// The retired independent skin chooser is gone from this surface.
+		expect(screen.queryByText('Visual style')).toBeNull();
+		expect(screen.queryByRole('radio', { name: /Winter Yuletide/ })).toBeNull();
+		expect(screen.queryByRole('radio', { name: /Halloween/ })).toBeNull();
 
 		await fireEvent.click(screen.getByRole('button', { name: /Appearance:/ }));
 		await fireEvent.input(screen.getByLabelText('Search themes'), {
 			target: { value: 'cobalt' }
 		});
 		await fireEvent.click(await screen.findByText('Midnight Cobalt'));
+		// Staged only: nothing commits until Apply theme.
+		expect(onThemeChange).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getByRole('button', { name: 'Apply theme' }));
 		expect(onThemeChange).toHaveBeenCalledWith('midnight-cobalt');
-
-		await fireEvent.click(screen.getByRole('radio', { name: /Winter Yuletide/ }));
-		expect(account.settings.skin).toBe('winter-yuletide');
 	});
 
 	it('mobile navigation sheet lists every view link', async () => {

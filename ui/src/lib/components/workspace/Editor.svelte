@@ -25,9 +25,9 @@
 		resetToken?: number;
 		/**
 		 * Effective editor palette, or null to follow the application
-		 * tokens. Independent of the application theme and skin;
-		 * changing it restyles the editor in place (drafts, caret,
-		 * selection, focus, and undo are preserved, never remounted).
+		 * tokens. Independent of the application theme; changing it
+		 * restyles the editor in place (drafts, caret, selection,
+		 * focus, and undo are preserved, never remounted).
 		 */
 		editorPalette?: EditorPalette | null;
 		/** Engine-agnostic handle for caret jumps (search, file open). */

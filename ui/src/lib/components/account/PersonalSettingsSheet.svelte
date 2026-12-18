@@ -5,7 +5,6 @@
 	import EditorPaletteSample from '#lib/components/workspace/EditorPaletteSample.svelte';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
-	import { SKIN_OPTIONS, type SkinId } from '#lib/account/skins.js';
 	import {
 		DENSITY_OPTIONS,
 		MOTION_OPTIONS,
@@ -60,8 +59,8 @@
 		<Sheet.Header class="hairline-b shrink-0 px-4 py-3 pr-12">
 			<Sheet.Title>Personal settings</Sheet.Title>
 			<Sheet.Description>
-				Appearance, editor palette, skin, density, and motion for this local profile. Stored only in
-				this browser; changes apply at once and keep your editor and chat drafts untouched.
+				Theme, editor palette, density, and motion for this local profile. Stored only in this
+				browser; changes apply at once and keep your editor and chat drafts untouched.
 			</Sheet.Description>
 		</Sheet.Header>
 
@@ -77,15 +76,15 @@
 			{/if}
 
 			<section aria-labelledby="personal-settings-appearance" class="space-y-2">
-				<h3 id="personal-settings-appearance" class="text-sm font-semibold">Appearance</h3>
+				<h3 id="personal-settings-appearance" class="text-sm font-semibold">Theme</h3>
 				<p class="text-sm text-muted-foreground">
-					Colour theme: <span class="font-medium text-foreground">
+					Whole theme: <span class="font-medium text-foreground">
 						{themeOption(themeValue).label}
 					</span>
 				</p>
 				<ThemePicker value={themeValue} onChange={onThemeChange} />
 				<p class="text-xs text-muted-foreground">
-					Opens the searchable theme picker. System follows your device colour scheme.
+					One choice owns colour, structure, and artwork. System follows your device colour scheme.
 				</p>
 			</section>
 
@@ -110,44 +109,10 @@
 					</p>
 				{:else}
 					<p class="text-xs text-muted-foreground">
-						Syntax colours only, for both editor engines. Independent of the app colour theme and
-						skin above; drafts, caret, selection, and undo are kept.
+						Syntax colours only, for both editor engines. Independent of the whole theme above;
+						drafts, caret, selection, and undo are kept.
 					</p>
 				{/if}
-			</section>
-
-			<section aria-labelledby="personal-settings-skin" class="space-y-2">
-				<h3 id="personal-settings-skin" class="text-sm font-semibold">Visual style</h3>
-				<p class="text-sm text-muted-foreground">
-					Decorative structure and art, independent of your colour theme above. Professional is the
-					default and shows no art.
-				</p>
-				<RadioGroup.Root
-					aria-labelledby="personal-settings-skin"
-					value={controller.settings.skin}
-					onValueChange={(value: string) => controller.setSkin(value as SkinId)}
-					class="gap-1"
-				>
-					{#each SKIN_OPTIONS as option (option.id)}
-						<div class="flex min-h-11 items-center gap-3">
-							<RadioGroup.Item
-								id="skin-{option.id}"
-								value={option.id}
-								aria-label={option.label}
-								class="size-5 shrink-0"
-							/>
-							<label for="skin-{option.id}" class="min-h-11 flex-1 content-center">
-								<span class="block text-sm">{option.label}</span>
-								<span class="block text-xs text-muted-foreground">{option.description}</span>
-							</label>
-						</div>
-					{/each}
-				</RadioGroup.Root>
-				<p class="text-xs text-muted-foreground">
-					Skin art is static and is skipped on Save-Data and slow connections; skins turn off
-					entirely in high-contrast themes and forced-colors mode. The full environment controls
-					live on the Appearance view.
-				</p>
 			</section>
 
 			<section aria-labelledby="personal-settings-density" class="space-y-2">

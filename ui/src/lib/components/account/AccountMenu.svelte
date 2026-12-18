@@ -78,7 +78,7 @@
 				<Settings aria-hidden="true" />
 				<span>Personal settings</span>
 				<span class="ml-auto text-xs text-muted-foreground">
-					Appearance · editor palette · skin · density · motion
+					Theme · editor palette · density · motion
 				</span>
 			</DropdownMenu.Item>
 		</DropdownMenu.Group>

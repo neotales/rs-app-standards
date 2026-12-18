@@ -2,6 +2,20 @@
 @import '../../app-standards-themes/src/builtins/generated.css';
 
 /*
+ * Berkshire Swash (Astigmatic, SIL Open Font License 1.1 — see
+ * static/fonts/OFL-BerkshireSwash.txt) ships locally for the
+ * Christmas masthead sign and picker title only; no other theme
+ * requests it, and blocked fonts fall back to Georgia serif.
+ */
+@font-face {
+	font-family: 'Berkshire Swash';
+	src: url('/fonts/BerkshireSwash.woff2') format('woff2');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+
+/*
  * shadcn-svelte semantic tokens, bound to the shared --vael-* theme
  * tokens. There is no starter palette here: every colour below comes
  * from the generated Astra sheet imported above, and switching the
@@ -95,7 +109,7 @@
 		transition-duration: 0.01ms !important;
 	}
 
-	/* Theme and skin motion is opt-in only under no-preference. */
+	/* Theme motion is opt-in only under no-preference. */
 	@media (prefers-reduced-motion: reduce) {
 		*,
 		*::before,
@@ -128,91 +142,220 @@
 }
 
 /*
- * Skin environments (Layer 1 structure). Keyed on html[data-vael-skin],
- * which the shell reports as `professional` under high-contrast themes
- * and forced colors, so those modes always fall back to plain borders.
- * Each expressive skin restyles navigation, headings, panels, control
- * shapes, selection, and focus motifs on the shared --vael-* tokens —
- * no palette is forked, and the colour theme / editor choices are
- * untouched. Identity is carried by geometry, not artwork: the active
- * file marker has a distinct silhouette per skin, echoed at the editor
- * toolbar joint and on the current route, so the six skins stay
- * distinguishable with the artwork covered. Panels are border-box, so
- * varying border width changes border thickness only; outer boxes stay
- * put. Per-skin blocks are delimited by marker comments;
- * tests/skins.test.ts gzip-measures each block against the 6 KiB Layer 1
- * budget. Unlayered on purpose: these rules must win over utilities.
+ * Whole-theme structure (Layer 1). Keyed solely on
+ * html[data-vael-theme='<id>'] — the one preference the generated
+ * prepaint script and `lib/theme.ts` apply — so structure can never
+ * drift into a mismatched pairing with colour or art. Ordinary
+ * themes, the `system` fallback pair, and both high-contrast themes
+ * keep the plain structure below; each expressive theme restyles
+ * navigation, headings, panels, control shapes, selection, and focus
+ * motifs on its own shared --vael-* tokens. Identity is carried by
+ * geometry, not artwork, so every theme stays distinguishable with
+ * the artwork covered or gated off. Per-theme blocks are delimited
+ * by marker comments; tests/theme-art.test.ts gzip-measures each
+ * block against the 6 KiB Layer 1 budget. Unlayered on purpose:
+ * these rules must win over utilities.
  */
 
-/* ==== skin: winter-yuletide ==== */
-html[data-vael-skin='winter-yuletide'] [data-vael-part='app-header'] {
-	border-bottom: 2px solid var(--vael-accent-text);
+/* ==== theme: winter-yuletide ==== */
+/*
+ * Christmas at the lodge (Astra): a snow-capped hanging sign over a
+ * snowy masthead backdrop, a stitched cranberry ribbon as the route
+ * bar with a paper tab for the current route, fir panels framed in
+ * brass, holly at the panel joints, a woven status strip, and the
+ * paper editor that Follow resolves to (see editor follow palettes).
+ * Fir, paper, ribbon, stitch, and type remain when art is gated off;
+ * only the pictures drop out. Colours are the theme's own validated
+ * tokens (plus token mixes); no palette is forked here.
+ */
+html[data-vael-theme='winter-yuletide'] [data-vael-part='shell'] {
+	background-color: var(--vael-bg-canvas);
+	background-image:
+		repeating-linear-gradient(
+			90deg,
+			color-mix(in srgb, var(--vael-bg-surface) 55%, transparent) 0 2px,
+			transparent 2px 26px
+		),
+		repeating-linear-gradient(
+			0deg,
+			color-mix(in srgb, var(--vael-bg-surface) 40%, transparent) 0 2px,
+			transparent 2px 26px
+		);
 }
-html[data-vael-skin='winter-yuletide'] [data-vael-part='status'] {
-	border-top: 2px solid var(--vael-accent-text);
+html[data-vael-theme='winter-yuletide'] [data-vael-part='app-header'] {
+	height: 5.25rem;
+	padding-inline: 1rem;
+	border-bottom: 3px solid var(--vael-border-strong);
+	background: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--vael-bg-sunken) 55%, transparent),
+		var(--vael-bg-canvas)
+	);
 }
-html[data-vael-skin='winter-yuletide']
+html[data-vael-theme='winter-yuletide'] [data-vael-part='theme-backdrop']::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(
+		90deg,
+		color-mix(in srgb, var(--vael-bg-canvas) 72%, transparent),
+		color-mix(in srgb, var(--vael-bg-canvas) 22%, transparent) 55%,
+		color-mix(in srgb, var(--vael-bg-canvas) 42%, transparent)
+	);
+	pointer-events: none;
+}
+/* Hanging lodge sign: brass-rimmed fir board, snow along its top edge. */
+html[data-vael-theme='winter-yuletide'] [data-vael-part='brand-sign'] {
+	position: relative;
+	display: inline-flex;
+	align-items: baseline;
+	gap: 0.4rem;
+	margin-top: 0.55rem;
+	padding: 0.5rem 1.15rem 0.62rem;
+	font-family: 'Berkshire Swash', Georgia, serif;
+	font-size: 1.8rem;
+	line-height: 1.1;
+	white-space: nowrap;
+	color: var(--vael-text-primary);
+	background: linear-gradient(180deg, var(--vael-bg-surface), var(--vael-bg-sunken));
+	border: 2px solid var(--vael-border-strong);
+	border-radius: 12px;
+	box-shadow:
+		inset 0 0 0 2px var(--vael-bg-canvas),
+		inset 0 0 0 3px color-mix(in srgb, var(--vael-border-strong) 60%, transparent),
+		0 6px 14px rgb(0 0 0 / 45%);
+}
+html[data-vael-theme='winter-yuletide'] [data-vael-part='brand-sign']::before {
+	content: '';
+	position: absolute;
+	left: 5%;
+	right: 5%;
+	top: -8px;
+	height: 13px;
+	pointer-events: none;
+	background:
+		radial-gradient(ellipse 52px 13px at 16% 100%, var(--vael-text-primary) 98%, transparent 100%),
+		radial-gradient(ellipse 68px 15px at 50% 100%, var(--vael-text-primary) 98%, transparent 100%),
+		radial-gradient(ellipse 46px 12px at 84% 100%, var(--vael-text-primary) 98%, transparent 100%);
+}
+html[data-vael-theme='winter-yuletide'] [data-vael-part='brand-sign'] > span:last-child {
+	display: none;
+}
+/* Stitched cranberry ribbon route bar; the current route is a paper tab. */
+html[data-vael-theme='winter-yuletide'] [data-vael-part='app-header'] nav {
+	padding: 0.3rem 0.55rem;
+	border: 2px solid var(--vael-border-strong);
+	border-radius: 12px;
+	outline: 1px dashed color-mix(in srgb, var(--vael-text-primary) 65%, transparent);
+	outline-offset: -6px;
+	background: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--vael-accent-hover) 72%, var(--vael-accent-solid)),
+		var(--vael-accent-solid)
+	);
+	box-shadow: 0 4px 10px rgb(0 0 0 / 40%);
+}
+html[data-vael-theme='winter-yuletide'] [data-vael-part='app-header'] nav [data-slot='button'] {
+	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
+	font-weight: 700;
+	color: var(--vael-text-primary);
+}
+html[data-vael-theme='winter-yuletide'] [data-vael-part='app-header'] nav [aria-current='page'] {
+	background: var(--vael-text-primary);
+	color: var(--vael-bg-sunken);
+	border-radius: 9px;
+	box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--vael-border-strong) 75%, transparent);
+}
+/* The backend-mode note sits over the masthead art: keep it legible. */
+html[data-vael-theme='winter-yuletide'] [data-vael-part='backend-mode'] {
+	padding: 0.2rem 0.55rem;
+	border-radius: 8px;
+	color: var(--vael-text-primary);
+	background: color-mix(in srgb, var(--vael-bg-sunken) 82%, transparent);
+}
+/* Enamel header controls (mobile menu/files buttons, theme picker). */
+html[data-vael-theme='winter-yuletide'] [data-vael-part='app-header'] > [data-slot='button'],
+html[data-vael-theme='winter-yuletide']
+	[data-vael-part='app-header']
+	button[aria-label^='Appearance:'] {
+	border: 1px solid var(--vael-border-strong);
+	border-radius: 10px;
+	color: var(--vael-text-primary);
+	background: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--vael-bg-elevated) 80%, var(--vael-text-primary)),
+		var(--vael-bg-elevated)
+	);
+	box-shadow:
+		inset 0 1px 0 color-mix(in srgb, var(--vael-text-primary) 35%, transparent),
+		inset 0 -2px 0 rgb(0 0 0 / 35%);
+}
+/* Brass-framed fir panels; the editor paper sits inside the work panel. */
+html[data-vael-theme='winter-yuletide']
 	:is(
 		[data-vael-part='navigator-panel'],
 		[data-vael-part='work-panel'],
 		[data-vael-part='view-panel']
 	) {
-	border-radius: 18px;
+	position: relative;
+	border: 2px solid var(--vael-border-strong);
+	border-radius: 16px;
+	box-shadow:
+		inset 0 0 0 3px var(--vael-bg-canvas),
+		inset 0 0 0 4px color-mix(in srgb, var(--vael-border-strong) 55%, transparent),
+		0 10px 24px rgb(0 0 0 / 35%);
 }
-html[data-vael-skin='winter-yuletide'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
-	border-radius: 999px;
+html[data-vael-theme='winter-yuletide'] [data-vael-part='navigator-panel'] {
+	background: linear-gradient(180deg, var(--vael-bg-surface), var(--vael-bg-sunken));
 }
-html[data-vael-skin='winter-yuletide'] :is(h1, h2) {
+/* Holly berries at the panel joints. */
+html[data-vael-theme='winter-yuletide']
+	:is(
+		[data-vael-part='navigator-panel'],
+		[data-vael-part='work-panel'],
+		[data-vael-part='view-panel']
+	)::after {
+	content: '';
+	position: absolute;
+	top: -9px;
+	right: 16px;
+	width: 36px;
+	height: 24px;
+	pointer-events: none;
+	background:
+		radial-gradient(circle 5px at 9px 15px, var(--vael-accent-hover) 98%, transparent 100%),
+		radial-gradient(circle 5px at 22px 18px, var(--vael-accent-hover) 98%, transparent 100%),
+		radial-gradient(circle 4px at 16px 8px, var(--vael-accent-solid) 98%, transparent 100%);
+}
+html[data-vael-theme='winter-yuletide'] :is(h1, h2) {
+	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
 	letter-spacing: 0.01em;
 }
-html[data-vael-skin='winter-yuletide'] [data-vael-part='app-header'] nav [aria-current='page'] {
-	position: relative;
-	box-shadow: inset 0 -3px 0 var(--vael-accent-text);
+html[data-vael-theme='winter-yuletide'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
+	border-radius: 10px;
 }
-/* Ribbon notch echoing the mantel edge on the current route. */
-html[data-vael-skin='winter-yuletide']
-	[data-vael-part='app-header']
-	nav
-	[aria-current='page']::after {
-	content: '';
-	position: absolute;
-	left: 50%;
-	bottom: 1px;
-	width: 14px;
-	height: 8px;
-	transform: translateX(-50%);
-	clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 55%, 0 100%);
-	background: var(--vael-accent-text);
-	pointer-events: none;
+html[data-vael-theme='winter-yuletide']
+	[data-vael-part='navigator']
+	[data-slot='tabs-trigger'][data-state='active'] {
+	background: var(--vael-accent-solid);
+	color: var(--vael-text-on-accent);
 }
-html[data-vael-skin='winter-yuletide'] [data-slot='dialog-content'] {
-	border-radius: 18px;
+html[data-vael-theme='winter-yuletide']
+	[data-vael-part='navigator']
+	ul[aria-label='Workspace files']
+	li
+	> button {
+	color: var(--vael-text-primary);
 }
-html[data-vael-skin='winter-yuletide']
-	:is([data-slot='button'], [data-slot='tabs-trigger']):focus-visible {
-	outline: 2px solid var(--vael-focus-ring);
-	outline-offset: 3px;
+html[data-vael-theme='winter-yuletide']
+	[data-vael-part='navigator']
+	ul[aria-label='Workspace files']
+	li
+	> button[aria-current='true'] {
+	background: var(--vael-accent-solid);
+	color: var(--vael-text-on-accent);
 }
-/* Mantel edge at the editor toolbar joint. */
-html[data-vael-skin='winter-yuletide'] [data-vael-part='editor'] > div:first-child {
-	position: relative;
-	border-bottom: 3px solid var(--vael-accent-text);
-}
-html[data-vael-skin='winter-yuletide'] [data-vael-part='editor'] > div:first-child::after {
-	content: '';
-	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: -7px;
-	height: 3px;
-	background: var(--vael-border-strong);
-	pointer-events: none;
-}
-html[data-vael-skin='winter-yuletide'] [data-vael-part='skin-rail'] {
-	border-top: 3px solid var(--vael-accent-text);
-}
-/* Reserved marker width on every file row; ribbon-notch silhouette when current. */
-html[data-vael-skin='winter-yuletide']
+html[data-vael-theme='winter-yuletide']
 	[data-vael-part='navigator']
 	ul[aria-label='Workspace files']
 	li
@@ -220,18 +363,107 @@ html[data-vael-skin='winter-yuletide']
 	> span:first-child {
 	width: 10px;
 }
-html[data-vael-skin='winter-yuletide'] [data-vael-current-marker='true'] {
+/* Cut-ribbon silhouette on the current file marker (the row itself is never clipped). */
+html[data-vael-theme='winter-yuletide'] [data-vael-current-marker='true'] {
 	clip-path: polygon(0 0, 100% 0, 35% 50%, 100% 100%, 0 100%);
 }
-
-/* ==== skin: halloween ==== */
-html[data-vael-skin='halloween'] [data-vael-part='app-header'] {
+/* Fir toolbar with a brass rule at the joint to the paper editor. */
+html[data-vael-theme='winter-yuletide'] [data-vael-part='editor'] > div:first-child {
+	position: relative;
+	border-bottom: 3px solid var(--vael-border-strong);
+	color: var(--vael-text-primary);
+	background: linear-gradient(180deg, var(--vael-bg-elevated), var(--vael-bg-surface));
+}
+html[data-vael-theme='winter-yuletide'] [data-vael-part='editor'] [data-slot='button'] {
+	border-radius: 9px;
+}
+html[data-vael-theme='winter-yuletide'] [data-vael-part='theme-rail'] {
+	border-top: 3px solid var(--vael-border-strong);
+}
+/* Woven cranberry status strip. */
+html[data-vael-theme='winter-yuletide'] [data-vael-part='status'] {
+	border-top: 3px solid var(--vael-border-strong);
+	color: var(--vael-text-primary);
+	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
+	background: repeating-linear-gradient(
+		90deg,
+		color-mix(in srgb, var(--vael-accent-solid) 88%, var(--vael-bg-sunken)) 0 14px,
+		color-mix(in srgb, var(--vael-accent-hover) 74%, var(--vael-bg-sunken)) 14px 28px
+	);
+}
+/* Portals resolve on the fir context: brass-rimmed raised surfaces. */
+html[data-vael-theme='winter-yuletide']
+	:is(
+		[data-slot='dialog-content'],
+		[data-slot='sheet-content'],
+		[data-slot='dropdown-menu-content'],
+		[data-slot='popover-content']
+	) {
+	border: 2px solid var(--vael-border-strong);
+	border-radius: 16px;
+	color: var(--vael-text-primary);
+	background: linear-gradient(180deg, var(--vael-bg-elevated), var(--vael-bg-surface));
+	box-shadow:
+		inset 0 0 0 3px color-mix(in srgb, var(--vael-bg-canvas) 70%, transparent),
+		0 18px 40px rgb(0 0 0 / 50%);
+}
+html[data-vael-theme='winter-yuletide'] :is([data-slot='dialog-title'], [data-slot='sheet-title']) {
+	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
+}
+/* The theme picker dialog carries the snow-capped sign treatment. */
+html[data-vael-theme='winter-yuletide'] [data-vael-part='appearance-dialog'] {
+	position: relative;
+}
+html[data-vael-theme='winter-yuletide']
+	[data-vael-part='appearance-dialog']
+	[data-slot='dialog-title'] {
+	font-family: 'Berkshire Swash', Georgia, serif;
+	font-size: 1.55rem;
+	line-height: 1.2;
+	text-align: center;
+	color: var(--vael-text-primary);
+}
+html[data-vael-theme='winter-yuletide']
+	[data-vael-part='appearance-dialog']
+	[data-slot='command-item'][data-checked='true'] {
+	background: var(--vael-accent-solid);
+	color: var(--vael-text-on-accent);
+}
+/* Brass focus keylines; a cranberry-dark ring inside the paper editor. */
+html[data-vael-theme='winter-yuletide']
+	:is(a, button, input, select, textarea, [tabindex]):focus-visible {
+	outline: 2px solid var(--vael-focus-ring);
+	outline-offset: 2px;
+}
+html[data-vael-theme='winter-yuletide'] [data-vael-part='editor-surface'] :focus-visible {
+	outline-color: color-mix(in srgb, var(--vael-accent-solid) 70%, var(--vael-bg-sunken));
+}
+@media (max-width: 767px) {
+	html[data-vael-theme='winter-yuletide'] [data-vael-part='app-header'] {
+		height: 4.5rem;
+		padding-inline: 0.5rem;
+	}
+	html[data-vael-theme='winter-yuletide'] [data-vael-part='brand-sign'] {
+		font-size: 1.05rem;
+		padding: 0.35rem 0.6rem 0.45rem;
+	}
+	html[data-vael-theme='winter-yuletide']
+		:is(
+			[data-vael-part='navigator-panel'],
+			[data-vael-part='work-panel'],
+			[data-vael-part='view-panel']
+		) {
+		border-radius: 12px;
+	}
+}
+/* ==== theme: halloween ==== */
+html[data-vael-theme='halloween'] [data-vael-part='app-header'] {
 	border-bottom: 3px double var(--vael-border-strong);
 }
-html[data-vael-skin='halloween'] [data-vael-part='status'] {
+html[data-vael-theme='halloween'] [data-vael-part='status'] {
 	border-top: 3px double var(--vael-border-strong);
 }
-html[data-vael-skin='halloween']
+html[data-vael-theme='halloween']
 	:is(
 		[data-vael-part='navigator-panel'],
 		[data-vael-part='work-panel'],
@@ -240,19 +472,19 @@ html[data-vael-skin='halloween']
 	border-radius: 24px 24px 6px 6px;
 	border-width: 2px;
 }
-html[data-vael-skin='halloween'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
+html[data-vael-theme='halloween'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
 	border-radius: 4px;
 }
-html[data-vael-skin='halloween'] :is(h1, h2) {
+html[data-vael-theme='halloween'] :is(h1, h2) {
 	letter-spacing: 0.05em;
 	text-transform: uppercase;
 }
-html[data-vael-skin='halloween'] [data-vael-part='app-header'] nav [aria-current='page'] {
+html[data-vael-theme='halloween'] [data-vael-part='app-header'] nav [aria-current='page'] {
 	position: relative;
 	box-shadow: inset 0 -3px 0 var(--vael-accent-text);
 }
 /* Lantern finial: a small diamond above the current route. */
-html[data-vael-skin='halloween'] [data-vael-part='app-header'] nav [aria-current='page']::after {
+html[data-vael-theme='halloween'] [data-vael-part='app-header'] nav [aria-current='page']::after {
 	content: '';
 	position: absolute;
 	left: 50%;
@@ -264,23 +496,23 @@ html[data-vael-skin='halloween'] [data-vael-part='app-header'] nav [aria-current
 	background: var(--vael-accent-text);
 	pointer-events: none;
 }
-html[data-vael-skin='halloween'] [data-slot='dialog-content'] {
+html[data-vael-theme='halloween'] [data-slot='dialog-content'] {
 	border-radius: 12px 12px 4px 4px;
 	border-width: 2px;
 }
-html[data-vael-skin='halloween']
+html[data-vael-theme='halloween']
 	:is([data-slot='button'], [data-slot='tabs-trigger']):focus-visible {
 	outline: 2px solid var(--vael-focus-ring);
 	outline-offset: 2px;
 }
-html[data-vael-skin='halloween'] [data-vael-part='editor'] > div:first-child {
+html[data-vael-theme='halloween'] [data-vael-part='editor'] > div:first-child {
 	position: relative;
 	border-bottom: 3px double var(--vael-border-strong);
 }
-html[data-vael-skin='halloween'] [data-vael-part='skin-rail'] {
+html[data-vael-theme='halloween'] [data-vael-part='theme-rail'] {
 	border-top: 3px double var(--vael-border-strong);
 }
-html[data-vael-skin='halloween']
+html[data-vael-theme='halloween']
 	[data-vael-part='navigator']
 	ul[aria-label='Workspace files']
 	li
@@ -289,18 +521,18 @@ html[data-vael-skin='halloween']
 	width: 10px;
 }
 /* Pointed-arch marker silhouette. */
-html[data-vael-skin='halloween'] [data-vael-current-marker='true'] {
+html[data-vael-theme='halloween'] [data-vael-current-marker='true'] {
 	clip-path: polygon(50% 0, 100% 34%, 100% 100%, 0 100%, 0 34%);
 }
 
-/* ==== skin: st-patricks ==== */
-html[data-vael-skin='st-patricks'] [data-vael-part='app-header'] {
+/* ==== theme: st-patricks ==== */
+html[data-vael-theme='st-patricks'] [data-vael-part='app-header'] {
 	border-bottom: 3px solid var(--vael-accent-text);
 }
-html[data-vael-skin='st-patricks'] [data-vael-part='status'] {
+html[data-vael-theme='st-patricks'] [data-vael-part='status'] {
 	border-top: 3px solid var(--vael-accent-text);
 }
-html[data-vael-skin='st-patricks']
+html[data-vael-theme='st-patricks']
 	:is(
 		[data-vael-part='navigator-panel'],
 		[data-vael-part='work-panel'],
@@ -308,18 +540,18 @@ html[data-vael-skin='st-patricks']
 	) {
 	border-radius: 14px;
 }
-html[data-vael-skin='st-patricks'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
+html[data-vael-theme='st-patricks'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
 	border-radius: 12px;
 }
-html[data-vael-skin='st-patricks'] :is(h1, h2) {
+html[data-vael-theme='st-patricks'] :is(h1, h2) {
 	letter-spacing: 0.02em;
 }
-html[data-vael-skin='st-patricks'] [data-vael-part='app-header'] nav [aria-current='page'] {
+html[data-vael-theme='st-patricks'] [data-vael-part='app-header'] nav [aria-current='page'] {
 	position: relative;
 	box-shadow: inset 0 -3px 0 var(--vael-accent-text);
 }
 /* Trefoil terminal: three dots echoing the marker pill. */
-html[data-vael-skin='st-patricks'] [data-vael-part='app-header'] nav [aria-current='page']::after {
+html[data-vael-theme='st-patricks'] [data-vael-part='app-header'] nav [aria-current='page']::after {
 	content: '';
 	position: absolute;
 	left: 50%;
@@ -334,20 +566,20 @@ html[data-vael-skin='st-patricks'] [data-vael-part='app-header'] nav [aria-curre
 		9px 2px 0 var(--vael-accent-text);
 	pointer-events: none;
 }
-html[data-vael-skin='st-patricks'] [data-slot='dialog-content'] {
+html[data-vael-theme='st-patricks'] [data-slot='dialog-content'] {
 	border-radius: 14px;
 }
-html[data-vael-skin='st-patricks']
+html[data-vael-theme='st-patricks']
 	:is([data-slot='button'], [data-slot='tabs-trigger']):focus-visible {
 	outline: 2px solid var(--vael-focus-ring);
 	outline-offset: 2px;
 }
 /* Interlace strip at the editor toolbar joint. */
-html[data-vael-skin='st-patricks'] [data-vael-part='editor'] > div:first-child {
+html[data-vael-theme='st-patricks'] [data-vael-part='editor'] > div:first-child {
 	position: relative;
 	border-bottom: 3px solid var(--vael-accent-text);
 }
-html[data-vael-skin='st-patricks'] [data-vael-part='editor'] > div:first-child::after {
+html[data-vael-theme='st-patricks'] [data-vael-part='editor'] > div:first-child::after {
 	content: '';
 	position: absolute;
 	left: 0;
@@ -361,10 +593,10 @@ html[data-vael-skin='st-patricks'] [data-vael-part='editor'] > div:first-child::
 	);
 	pointer-events: none;
 }
-html[data-vael-skin='st-patricks'] [data-vael-part='skin-rail'] {
+html[data-vael-theme='st-patricks'] [data-vael-part='theme-rail'] {
 	border-top: 3px solid var(--vael-accent-text);
 }
-html[data-vael-skin='st-patricks']
+html[data-vael-theme='st-patricks']
 	[data-vael-part='navigator']
 	ul[aria-label='Workspace files']
 	li
@@ -374,14 +606,14 @@ html[data-vael-skin='st-patricks']
 	border-radius: 999px;
 }
 
-/* ==== skin: spring-easter ==== */
-html[data-vael-skin='spring-easter'] [data-vael-part='app-header'] {
+/* ==== theme: spring-easter ==== */
+html[data-vael-theme='spring-easter'] [data-vael-part='app-header'] {
 	border-bottom: 2px dashed var(--vael-accent-text);
 }
-html[data-vael-skin='spring-easter'] [data-vael-part='status'] {
+html[data-vael-theme='spring-easter'] [data-vael-part='status'] {
 	border-top: 2px dashed var(--vael-accent-text);
 }
-html[data-vael-skin='spring-easter']
+html[data-vael-theme='spring-easter']
 	:is(
 		[data-vael-part='navigator-panel'],
 		[data-vael-part='work-panel'],
@@ -389,19 +621,19 @@ html[data-vael-skin='spring-easter']
 	) {
 	border-radius: 20px;
 }
-html[data-vael-skin='spring-easter'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
+html[data-vael-theme='spring-easter'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
 	border-radius: 16px;
 }
-html[data-vael-skin='spring-easter'] :is(h1, h2) {
+html[data-vael-theme='spring-easter'] :is(h1, h2) {
 	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
 	font-style: italic;
 }
-html[data-vael-skin='spring-easter'] [data-vael-part='app-header'] nav [aria-current='page'] {
+html[data-vael-theme='spring-easter'] [data-vael-part='app-header'] nav [aria-current='page'] {
 	position: relative;
 	box-shadow: inset 0 -3px 0 var(--vael-accent-text);
 }
 /* Egg-shaped inset on the current route. */
-html[data-vael-skin='spring-easter']
+html[data-vael-theme='spring-easter']
 	[data-vael-part='app-header']
 	nav
 	[aria-current='page']::after {
@@ -416,20 +648,20 @@ html[data-vael-skin='spring-easter']
 	background: var(--vael-accent-text);
 	pointer-events: none;
 }
-html[data-vael-skin='spring-easter'] [data-slot='dialog-content'] {
+html[data-vael-theme='spring-easter'] [data-slot='dialog-content'] {
 	border-radius: 20px;
 }
-html[data-vael-skin='spring-easter']
+html[data-vael-theme='spring-easter']
 	:is([data-slot='button'], [data-slot='tabs-trigger']):focus-visible {
 	outline: 2px solid var(--vael-focus-ring);
 	outline-offset: 3px;
 }
 /* Scalloped seam at the editor toolbar joint. */
-html[data-vael-skin='spring-easter'] [data-vael-part='editor'] > div:first-child {
+html[data-vael-theme='spring-easter'] [data-vael-part='editor'] > div:first-child {
 	position: relative;
 	border-bottom: 2px dashed var(--vael-accent-text);
 }
-html[data-vael-skin='spring-easter'] [data-vael-part='editor'] > div:first-child::after {
+html[data-vael-theme='spring-easter'] [data-vael-part='editor'] > div:first-child::after {
 	content: '';
 	position: absolute;
 	left: 0;
@@ -441,10 +673,10 @@ html[data-vael-skin='spring-easter'] [data-vael-part='editor'] > div:first-child
 	background-repeat: repeat-x;
 	pointer-events: none;
 }
-html[data-vael-skin='spring-easter'] [data-vael-part='skin-rail'] {
+html[data-vael-theme='spring-easter'] [data-vael-part='theme-rail'] {
 	border-top: 2px dashed var(--vael-accent-text);
 }
-html[data-vael-skin='spring-easter']
+html[data-vael-theme='spring-easter']
 	[data-vael-part='navigator']
 	ul[aria-label='Workspace files']
 	li
@@ -453,18 +685,18 @@ html[data-vael-skin='spring-easter']
 	width: 10px;
 }
 /* Egg silhouette for the current file marker. */
-html[data-vael-skin='spring-easter'] [data-vael-current-marker='true'] {
+html[data-vael-theme='spring-easter'] [data-vael-current-marker='true'] {
 	border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
 }
 
-/* ==== skin: storybook ==== */
-html[data-vael-skin='storybook'] [data-vael-part='app-header'] {
+/* ==== theme: storybook ==== */
+html[data-vael-theme='storybook'] [data-vael-part='app-header'] {
 	border-bottom: 4px double var(--vael-border-strong);
 }
-html[data-vael-skin='storybook'] [data-vael-part='status'] {
+html[data-vael-theme='storybook'] [data-vael-part='status'] {
 	border-top: 4px double var(--vael-border-strong);
 }
-html[data-vael-skin='storybook']
+html[data-vael-theme='storybook']
 	:is(
 		[data-vael-part='navigator-panel'],
 		[data-vael-part='work-panel'],
@@ -474,10 +706,10 @@ html[data-vael-skin='storybook']
 	border: 3px double var(--vael-border-strong);
 }
 /* Bound spine down the navigator's leading edge. */
-html[data-vael-skin='storybook'] [data-vael-part='navigator-panel'] {
+html[data-vael-theme='storybook'] [data-vael-part='navigator-panel'] {
 	position: relative;
 }
-html[data-vael-skin='storybook'] [data-vael-part='navigator-panel']::before {
+html[data-vael-theme='storybook'] [data-vael-part='navigator-panel']::before {
 	content: '';
 	position: absolute;
 	left: 0;
@@ -488,19 +720,19 @@ html[data-vael-skin='storybook'] [data-vael-part='navigator-panel']::before {
 	background: var(--vael-accent-tint);
 	pointer-events: none;
 }
-html[data-vael-skin='storybook'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
+html[data-vael-theme='storybook'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
 	border-radius: 6px;
 }
-html[data-vael-skin='storybook'] :is(h1, h2) {
+html[data-vael-theme='storybook'] :is(h1, h2) {
 	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
 	letter-spacing: 0.01em;
 }
-html[data-vael-skin='storybook'] [data-vael-part='app-header'] nav [aria-current='page'] {
+html[data-vael-theme='storybook'] [data-vael-part='app-header'] nav [aria-current='page'] {
 	position: relative;
 	box-shadow: inset 0 -3px 0 var(--vael-accent-text);
 }
 /* Bookmark echo on the current route. */
-html[data-vael-skin='storybook'] [data-vael-part='app-header'] nav [aria-current='page']::after {
+html[data-vael-theme='storybook'] [data-vael-part='app-header'] nav [aria-current='page']::after {
 	content: '';
 	position: absolute;
 	left: 50%;
@@ -512,23 +744,23 @@ html[data-vael-skin='storybook'] [data-vael-part='app-header'] nav [aria-current
 	background: var(--vael-accent-text);
 	pointer-events: none;
 }
-html[data-vael-skin='storybook'] [data-slot='dialog-content'] {
+html[data-vael-theme='storybook'] [data-slot='dialog-content'] {
 	border-radius: 6px;
 	border: 3px double var(--vael-border-strong);
 }
-html[data-vael-skin='storybook']
+html[data-vael-theme='storybook']
 	:is([data-slot='button'], [data-slot='tabs-trigger']):focus-visible {
 	outline: 2px double var(--vael-focus-ring);
 	outline-offset: 2px;
 }
-html[data-vael-skin='storybook'] [data-vael-part='editor'] > div:first-child {
+html[data-vael-theme='storybook'] [data-vael-part='editor'] > div:first-child {
 	position: relative;
 	border-bottom: 3px double var(--vael-border-strong);
 }
-html[data-vael-skin='storybook'] [data-vael-part='skin-rail'] {
+html[data-vael-theme='storybook'] [data-vael-part='theme-rail'] {
 	border-top: 4px double var(--vael-border-strong);
 }
-html[data-vael-skin='storybook']
+html[data-vael-theme='storybook']
 	[data-vael-part='navigator']
 	ul[aria-label='Workspace files']
 	li
@@ -537,19 +769,19 @@ html[data-vael-skin='storybook']
 	width: 10px;
 }
 /* Bookmark silhouette for the current file marker. */
-html[data-vael-skin='storybook'] [data-vael-current-marker='true'] {
+html[data-vael-theme='storybook'] [data-vael-current-marker='true'] {
 	border-radius: 2px 2px 0 0;
 	clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
 }
 
-/* ==== skin: pixel-chronicle ==== */
-html[data-vael-skin='pixel-chronicle'] [data-vael-part='app-header'] {
+/* ==== theme: pixel-chronicle ==== */
+html[data-vael-theme='pixel-chronicle'] [data-vael-part='app-header'] {
 	border-bottom: 3px solid var(--vael-accent-text);
 }
-html[data-vael-skin='pixel-chronicle'] [data-vael-part='status'] {
+html[data-vael-theme='pixel-chronicle'] [data-vael-part='status'] {
 	border-top: 3px solid var(--vael-accent-text);
 }
-html[data-vael-skin='pixel-chronicle']
+html[data-vael-theme='pixel-chronicle']
 	:is(
 		[data-vael-part='navigator-panel'],
 		[data-vael-part='work-panel'],
@@ -559,20 +791,20 @@ html[data-vael-skin='pixel-chronicle']
 	border-width: 2px;
 	border-color: var(--vael-accent-text);
 }
-html[data-vael-skin='pixel-chronicle'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
+html[data-vael-theme='pixel-chronicle'] :is([data-slot='button'], [data-slot='tabs-trigger']) {
 	border-radius: 0;
 }
-html[data-vael-skin='pixel-chronicle'] :is(h1, h2) {
+html[data-vael-theme='pixel-chronicle'] :is(h1, h2) {
 	font-family: var(--vael-font-mono);
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
 }
-html[data-vael-skin='pixel-chronicle'] [data-vael-part='app-header'] nav [aria-current='page'] {
+html[data-vael-theme='pixel-chronicle'] [data-vael-part='app-header'] nav [aria-current='page'] {
 	position: relative;
 	box-shadow: inset 0 -3px 0 var(--vael-accent-text);
 }
 /* Block cursor echo on the current route. */
-html[data-vael-skin='pixel-chronicle']
+html[data-vael-theme='pixel-chronicle']
 	[data-vael-part='app-header']
 	nav
 	[aria-current='page']::after {
@@ -586,21 +818,21 @@ html[data-vael-skin='pixel-chronicle']
 	background: var(--vael-accent-text);
 	pointer-events: none;
 }
-html[data-vael-skin='pixel-chronicle'] [data-slot='dialog-content'] {
+html[data-vael-theme='pixel-chronicle'] [data-slot='dialog-content'] {
 	border-radius: 0;
 	border: 2px solid var(--vael-accent-text);
 }
-html[data-vael-skin='pixel-chronicle']
+html[data-vael-theme='pixel-chronicle']
 	:is([data-slot='button'], [data-slot='tabs-trigger']):focus-visible {
 	outline: 2px solid var(--vael-focus-ring);
 	outline-offset: 1px;
 }
 /* Stepped joint at the editor toolbar. */
-html[data-vael-skin='pixel-chronicle'] [data-vael-part='editor'] > div:first-child {
+html[data-vael-theme='pixel-chronicle'] [data-vael-part='editor'] > div:first-child {
 	position: relative;
 	border-bottom: 3px solid var(--vael-accent-text);
 }
-html[data-vael-skin='pixel-chronicle'] [data-vael-part='editor'] > div:first-child::after {
+html[data-vael-theme='pixel-chronicle'] [data-vael-part='editor'] > div:first-child::after {
 	content: '';
 	position: absolute;
 	left: 0;
@@ -610,10 +842,10 @@ html[data-vael-skin='pixel-chronicle'] [data-vael-part='editor'] > div:first-chi
 	background: repeating-linear-gradient(90deg, var(--vael-accent-text) 0 8px, transparent 8px 16px);
 	pointer-events: none;
 }
-html[data-vael-skin='pixel-chronicle'] [data-vael-part='skin-rail'] {
+html[data-vael-theme='pixel-chronicle'] [data-vael-part='theme-rail'] {
 	border-top: 3px solid var(--vael-accent-text);
 }
-html[data-vael-skin='pixel-chronicle']
+html[data-vael-theme='pixel-chronicle']
 	[data-vael-part='navigator']
 	ul[aria-label='Workspace files']
 	li
@@ -622,23 +854,27 @@ html[data-vael-skin='pixel-chronicle']
 	width: 10px;
 }
 /* Block cursor silhouette for the current file marker. */
-html[data-vael-skin='pixel-chronicle'] [data-vael-current-marker='true'] {
+html[data-vael-theme='pixel-chronicle'] [data-vael-current-marker='true'] {
 	border-radius: 0;
 }
-html[data-vael-skin='pixel-chronicle'] [data-vael-part='skin-rail'] img {
+html[data-vael-theme='pixel-chronicle'] [data-vael-part='theme-rail'] img {
 	image-rendering: pixelated;
 }
 
-/* ==== skin: common ==== */
+/* ==== theme: common ==== */
+/* Header content paints above the absolute masthead backdrop. */
+[data-vael-part='app-header'] > :not([data-vael-part='theme-backdrop']) {
+	position: relative;
+}
 /* Collapse the rail art slot on short viewports before it displaces file rows. */
 @media (max-height: 560px) {
-	[data-vael-part='skin-rail'] {
+	[data-vael-part='theme-rail'] {
 		display: none;
 	}
 }
-/* Forced colors suppress skin art (structure already falls back). */
+/* Forced colors suppress whole-theme art (structure already falls back). */
 @media (forced-colors: active) {
-	[data-vael-skin-art] {
+	[data-vael-theme-art] {
 		display: none !important;
 	}
 }

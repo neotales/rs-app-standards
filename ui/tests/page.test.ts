@@ -115,7 +115,7 @@ describe('sample workspace page', () => {
 		expect(part('editor')?.contains(editor())).toBe(true);
 		expect(part('status')?.textContent).toContain('Ln 1');
 		expect(part('account-trigger')).toBeTruthy();
-		expect(part('skin-rail')).toBeNull();
+		expect(part('theme-rail')).toBeNull();
 		expect(part('appearance-dialog')).toBeNull();
 	});
 
@@ -128,10 +128,11 @@ describe('sample workspace page', () => {
 		// views.test.ts). Same component, same apply/store behaviour.
 		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
 		await fireEvent.click(await screen.findByRole('menuitem', { name: /Personal settings/ }));
-		await fireEvent.click(screen.getByRole('button', { name: /Appearance:/ }));
+		const sheet = document.querySelector('[data-vael-part="personal-settings"]') as HTMLElement;
+		await fireEvent.click(within(sheet).getByRole('button', { name: /Appearance:/ }));
 		const dialog = document.querySelector('[data-vael-part="appearance-dialog"]');
 		expect(dialog).toBeTruthy();
-		expect(screen.getByRole('heading', { name: 'Appearance', level: 2 })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: 'Choose a theme', level: 2 })).toBeTruthy();
 
 		await fireEvent.input(screen.getByLabelText('Search themes'), {
 			target: { value: 'cobalt' }
@@ -139,10 +140,13 @@ describe('sample workspace page', () => {
 		const cobalt = await screen.findByText('Midnight Cobalt');
 		expect(screen.queryByText('Shades of Jade')).toBeNull();
 
+		// Selecting stages the choice; nothing applies until Apply theme.
 		await fireEvent.click(cobalt);
+		expect(document.documentElement.hasAttribute('data-vael-theme')).toBe(false);
+		await fireEvent.click(screen.getByRole('button', { name: 'Apply theme' }));
 		expect(document.documentElement.getAttribute('data-vael-theme')).toBe('midnight-cobalt');
 		expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-		expect(localStorage.getItem('app-standards:sample-workspace:theme-preference:v1')).toBe(
+		expect(localStorage.getItem('app-standards:sample-workspace:theme-preference:v2')).toBe(
 			'midnight-cobalt'
 		);
 		expect(editor().value).toBe('draft kept across themes\n');
@@ -312,7 +316,7 @@ describe('sample workspace page', () => {
 		const sheet = document.querySelector('[data-vael-part="personal-settings"]');
 		expect(sheet).toBeTruthy();
 		expect(screen.getByRole('heading', { name: 'Personal settings' })).toBeTruthy();
-		expect(screen.getByText('Appearance', { selector: 'h3' })).toBeTruthy();
+		expect(screen.getByText('Theme', { selector: 'h3' })).toBeTruthy();
 
 		await fireEvent.click(screen.getByRole('radio', { name: 'Compact' }));
 		expect(document.documentElement.getAttribute('data-vael-density')).toBe('compact');
@@ -323,53 +327,145 @@ describe('sample workspace page', () => {
 		expect(editor().value).toBe('draft kept across settings\n');
 	});
 
-	it('defaults to the professional skin with no skin art', () => {
+	it('defaults to the system preference with no theme art and no skin attributes', () => {
 		const { container } = renderShell();
 		const shell = container.querySelector('[data-vael-part="shell"]');
-		expect(shell?.getAttribute('data-vael-skin')).toBe('professional');
+		expect(shell?.hasAttribute('data-vael-skin')).toBe(false);
+		expect(document.documentElement.hasAttribute('data-vael-skin')).toBe(false);
 		expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
-		expect(container.querySelector('[data-vael-part="skin-rail"]')).toBeNull();
+		expect(container.querySelector('[data-vael-part="theme-rail"]')).toBeNull();
+		expect(container.querySelector('[data-vael-part="theme-backdrop"]')).toBeNull();
 	});
 
-	it('chooses a skin independently of theme, loads only its art, and keeps drafts', async () => {
+	it('chooses Christmas as one whole theme: own palette, structure, and only its art; drafts kept', async () => {
 		const { container, unmount } = renderShell();
-		await fireEvent.input(editor(), { target: { value: 'draft kept across skins\n' } });
+		await fireEvent.input(editor(), { target: { value: 'draft kept across whole themes\n' } });
 
-		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
-		await fireEvent.click(await screen.findByRole('menuitem', { name: /Personal settings/ }));
-		await fireEvent.click(await screen.findByRole('radio', { name: 'Winter Yuletide' }));
+		// The header enamel sign is the sole selector; staging changes
+		// nothing until Apply theme commits the one preference.
+		await fireEvent.click(screen.getByRole('button', { name: /Appearance:/ }));
+		await fireEvent.input(screen.getByLabelText('Search themes'), {
+			target: { value: 'Christmas' }
+		});
+		await fireEvent.click(await screen.findByText('Christmas'));
+		expect(document.documentElement.hasAttribute('data-vael-theme')).toBe(false);
+		await fireEvent.click(screen.getByRole('button', { name: 'Apply theme' }));
 
-		const shell = container.querySelector('[data-vael-part="shell"]');
-		expect(shell?.getAttribute('data-vael-skin')).toBe('winter-yuletide');
-		expect(document.documentElement.getAttribute('data-vael-skin')).toBe('winter-yuletide');
-		// The rail foot carries a focal crop of the panorama (no backdrop
-		// painted behind the panels, and the close-up stays on Appearance).
-		const railImgs = container.querySelectorAll<HTMLImageElement>(
-			'[data-vael-part="skin-rail"] img'
-		);
-		expect(railImgs.length).toBeGreaterThan(0);
-		expect(railImgs[0].getAttribute('src')).toBe('/skins/winter-yuletide-scene.svg');
-		expect(container.querySelector('img[src="/skins/winter-yuletide-hearth.svg"]')).toBeNull();
-		// Only the selected skin's art is in the DOM (and therefore requested).
+		expect(document.documentElement.getAttribute('data-vael-theme')).toBe('winter-yuletide');
+		expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+		expect(document.documentElement.hasAttribute('data-vael-skin')).toBe(false);
+		// Masthead backdrop is the winter panorama; the rail foot is the
+		// hearth close-up. No other theme's art is in the DOM.
+		expect(
+			container
+				.querySelector<HTMLImageElement>('[data-vael-part="theme-backdrop"] img')
+				?.getAttribute('src')
+		).toBe('/skins/winter-yuletide-scene.svg');
+		expect(
+			container
+				.querySelector<HTMLImageElement>('[data-vael-part="theme-rail"] img')
+				?.getAttribute('src')
+		).toBe('/skins/winter-yuletide-hearth.svg');
 		expect(container.querySelector('img[src*="halloween"]')).toBeNull();
 		expect(container.querySelector('img[src*="storybook"]')).toBeNull();
-		expect(editor().value).toBe('draft kept across skins\n');
+		expect(editor().value).toBe('draft kept across whole themes\n');
 
+		expect(localStorage.getItem('app-standards:sample-workspace:theme-preference:v2')).toBe(
+			'winter-yuletide'
+		);
 		const stored = JSON.parse(
 			localStorage.getItem('app-standards:sample-workspace:personal-settings:v1') ?? '{}'
 		) as Record<string, unknown>;
-		expect(stored.skin).toBe('winter-yuletide');
-		// Skin art is static now; the stored motion field is legacy compat.
-		expect(stored.skinMotionAllowed).toBe(false);
+		// Personal settings carry no independent skin choice any more.
+		expect('skin' in stored).toBe(false);
+		expect('skinMotionAllowed' in stored).toBe(false);
+
+		// No independent skin control exists on either appearance surface.
+		await fireEvent.click(screen.getByRole('button', { name: /Account menu for/ }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Personal settings/ }));
+		const sheet = document.querySelector('[data-vael-part="personal-settings"]') as HTMLElement;
+		expect(within(sheet).queryByText('Visual style')).toBeNull();
+		expect(within(sheet).queryByRole('radio', { name: /Winter Yuletide/ })).toBeNull();
+		expect(within(sheet).queryByRole('radio', { name: /Halloween/ })).toBeNull();
 
 		unmount();
 		const again = renderShell();
+		await vi.waitFor(() => {
+			expect(document.documentElement.getAttribute('data-vael-theme')).toBe('winter-yuletide');
+		});
 		expect(
-			again.container.querySelector('[data-vael-part="shell"]')?.getAttribute('data-vael-skin')
-		).toBe('winter-yuletide');
+			again.container.querySelector('[data-vael-part="theme-backdrop"] img')?.getAttribute('src')
+		).toBe('/skins/winter-yuletide-scene.svg');
 	});
 
-	it('suppresses skins entirely under a high-contrast theme', () => {
+	it('rapid whole-theme switches leave only the last theme applied, with its editor follow paper', async () => {
+		const { container } = renderShell();
+		await fireEvent.input(editor(), { target: { value: 'draft kept across rapid switches\n' } });
+
+		async function applyTheme(label: string): Promise<void> {
+			await fireEvent.click(screen.getByRole('button', { name: /Appearance:/ }));
+			await fireEvent.input(screen.getByLabelText('Search themes'), {
+				target: { value: label }
+			});
+			await fireEvent.click(await screen.findByText(label));
+			await fireEvent.click(screen.getByRole('button', { name: 'Apply theme' }));
+		}
+
+		await applyTheme('Halloween');
+		await applyTheme('Christmas');
+		// Follow under Christmas resolves to the paper recipe automatically.
+		await vi.waitFor(() => {
+			expect(
+				container.querySelector('[data-editor-palette="christmas-paper-follow"]')
+			).toBeTruthy();
+		});
+		await applyTheme('Shades of Jade');
+
+		expect(document.documentElement.getAttribute('data-vael-theme')).toBe('shades-of-jade');
+		expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
+		expect(editor().value).toBe('draft kept across rapid switches\n');
+	});
+
+	it('migrates a legacy skin over the old colour on first load, preserving the profile', async () => {
+		localStorage.setItem('app-standards:sample-workspace:theme-preference:v1', 'obsidian-amethyst');
+		localStorage.setItem(
+			'app-standards:sample-workspace:personal-settings:v1',
+			JSON.stringify({
+				version: 1,
+				localId: 'local-test-id',
+				displayName: 'Ada',
+				avatarOverride: null,
+				density: 'compact',
+				motion: 'reduced',
+				skin: 'halloween',
+				skinMotionAllowed: true
+			})
+		);
+		const { container } = renderShell();
+		await vi.waitFor(() => {
+			expect(document.documentElement.getAttribute('data-vael-theme')).toBe('halloween');
+		});
+		expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+		expect(localStorage.getItem('app-standards:sample-workspace:theme-preference:v2')).toBe(
+			'halloween'
+		);
+		expect(
+			container
+				.querySelector<HTMLImageElement>('[data-vael-part="theme-rail"] img')
+				?.getAttribute('src')
+		).toBe('/skins/halloween-hearth.svg');
+		// Profile fields survive migration untouched.
+		const stored = JSON.parse(
+			localStorage.getItem('app-standards:sample-workspace:personal-settings:v1') ?? '{}'
+		) as Record<string, unknown>;
+		// The stored JSON is only rewritten by a settings commit; the
+		// migration itself never rewrites it.
+		expect(stored.displayName).toBe('Ada');
+		expect(stored.density).toBe('compact');
+		expect(document.documentElement.getAttribute('data-vael-density')).toBe('compact');
+	});
+
+	it('retains high contrast over a legacy skin at migration, with no art', async () => {
 		localStorage.setItem(
 			'app-standards:sample-workspace:theme-preference:v1',
 			'high-contrast-dark'
@@ -388,12 +484,15 @@ describe('sample workspace page', () => {
 			})
 		);
 		const { container } = renderShell();
-		expect(
-			container.querySelector('[data-vael-part="shell"]')?.getAttribute('data-vael-skin')
-		).toBe('professional');
+		await vi.waitFor(() => {
+			expect(document.documentElement.getAttribute('data-vael-theme')).toBe('high-contrast-dark');
+		});
+		expect(localStorage.getItem('app-standards:sample-workspace:theme-preference:v2')).toBe(
+			'high-contrast-dark'
+		);
 		expect(container.querySelector('img[src^="/skins/"]')).toBeNull();
-		expect(container.querySelector('[data-vael-part="skin-rail"]')).toBeNull();
-		expect(document.documentElement.getAttribute('data-vael-theme')).toBe('high-contrast-dark');
+		expect(container.querySelector('[data-vael-part="theme-rail"]')).toBeNull();
+		expect(container.querySelector('[data-vael-part="theme-backdrop"]')).toBeNull();
 	});
 
 	it('labels the application defaults preview as local-only with no permissions', async () => {
@@ -465,7 +564,7 @@ describe('sample workspace page', () => {
 		expect(editor().selectionStart).toBe(5);
 	});
 
-	it('chooses an editor palette in personal settings and keeps drafts, theme, and skin', async () => {
+	it('chooses an editor palette in personal settings and keeps drafts and app theme', async () => {
 		const { container, unmount } = renderShell();
 		await fireEvent.input(editor(), { target: { value: 'draft kept across editor palettes\n' } });
 
@@ -502,10 +601,10 @@ describe('sample workspace page', () => {
 			'[data-vael-part="editor-palette-sample"] [data-editor-token="string"]'
 		) as HTMLElement | null;
 		expect(stringSpan?.style.color).toBe('rgb(241, 250, 140)');
-		// Draft, app theme, and skin are untouched by the palette change.
+		// Draft and app theme are untouched by the palette change.
 		expect(editor().value).toBe('draft kept across editor palettes\n');
 		expect(document.documentElement.hasAttribute('data-vael-theme')).toBe(false);
-		expect(document.documentElement.getAttribute('data-vael-skin')).toBe('professional');
+		expect(document.documentElement.hasAttribute('data-vael-skin')).toBe(false);
 
 		unmount();
 		const again = renderShell();
@@ -519,7 +618,7 @@ describe('sample workspace page', () => {
 
 	it('forces application editor colours under a high-contrast theme but keeps the choice', async () => {
 		localStorage.setItem(
-			'app-standards:sample-workspace:theme-preference:v1',
+			'app-standards:sample-workspace:theme-preference:v2',
 			'high-contrast-dark'
 		);
 		localStorage.setItem('app-standards:sample-workspace:editor-palette:v1', 'dracula');

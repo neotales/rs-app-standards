@@ -6,6 +6,7 @@ import {
 	EDITOR_PALETTE_SECTIONS,
 	EDITOR_PALETTE_STORAGE_KEY,
 	EDITOR_PALETTE_TOKEN_NAMES,
+	FOLLOW_EDITOR_PALETTES_BY_THEME,
 	FOLLOW_EDITOR_SAMPLE_TOKENS,
 	editorPaletteById,
 	editorPaletteCssVariables,
@@ -13,10 +14,12 @@ import {
 	editorPaletteMonacoTheme,
 	editorPaletteOption,
 	editorSampleTokens,
+	followEditorPaletteForTheme,
 	isEditorPalettePreference,
 	isHighContrastAppTheme,
 	readEditorPalettePreference,
 	resolveEffectiveEditorPalette,
+	resolveEffectiveEditorPaletteForTheme,
 	storeEditorPalettePreference,
 	type EditorPaletteTokens
 } from '#lib/editor/theme.js';
@@ -455,5 +458,107 @@ describe('editor palette preference and resolution', () => {
 		const dracula = editorPaletteById('dracula');
 		if (!dracula) throw new Error('dracula missing');
 		expect(editorSampleTokens(dracula)).toBe(dracula.tokens);
+	});
+});
+
+describe('christmas follow paper recipe', () => {
+	it('registers a follow recipe only for winter-yuletide, never as a stored preset', () => {
+		expect(Object.keys(FOLLOW_EDITOR_PALETTES_BY_THEME)).toEqual(['winter-yuletide']);
+		const paper = followEditorPaletteForTheme('winter-yuletide');
+		if (!paper) throw new Error('christmas follow paper missing');
+		expect(paper.id).toBe('christmas-paper-follow');
+		expect(paper.mode).toBe('light');
+		expect(followEditorPaletteForTheme('shades-of-jade')).toBeUndefined();
+		expect(followEditorPaletteForTheme('system')).toBeUndefined();
+		expect(followEditorPaletteForTheme(null)).toBeUndefined();
+		// Derived follow colour, not a picker preset or stored preference.
+		expect(EDITOR_PALETTES.some((palette) => palette.id === paper.id)).toBe(false);
+		expect(isEditorPalettePreference(paper.id)).toBe(false);
+		expect(EDITOR_PALETTE_OPTIONS.some((option) => option.value === paper.id)).toBe(false);
+	});
+
+	it('keeps the paper recipe inside the same hex, hue, contrast, and distinctness matrix', () => {
+		const paper = followEditorPaletteForTheme('winter-yuletide');
+		if (!paper) throw new Error('christmas follow paper missing');
+		const tokens = paper.tokens;
+		expect(Object.keys(tokens).sort()).toEqual([...EDITOR_PALETTE_TOKEN_NAMES].sort());
+		for (const token of EDITOR_PALETTE_TOKEN_NAMES) {
+			expect(tokens[token], token).toMatch(/^#[0-9A-F]{6}$/);
+			const hsl = hslOf(tokens[token]);
+			expect(hsl.hue >= 165 && hsl.hue <= 205 && hsl.saturation >= 0.15, token).toBe(false);
+			const oklch = oklchOf(tokens[token]);
+			expect(oklch.hue >= 172 && oklch.hue <= 238 && oklch.chroma >= 0.05, token).toBe(false);
+		}
+		expect(luminance(tokens.background)).toBeGreaterThan(0.6);
+		for (const token of TEXT_TOKENS) {
+			expect(
+				contrast(tokens[token], tokens.background),
+				`${token} on background`
+			).toBeGreaterThanOrEqual(4.5);
+			expect(
+				contrast(tokens[token], tokens.activeLineBackground),
+				`${token} on active line`
+			).toBeGreaterThanOrEqual(4.5);
+			expect(
+				contrast(tokens[token], tokens.selectionBackground),
+				`${token} on selection`
+			).toBeGreaterThanOrEqual(4.5);
+		}
+		expect(contrast(tokens.gutterForeground, tokens.gutterBackground)).toBeGreaterThanOrEqual(4.5);
+		expect(contrast(tokens.foreground, tokens.surface)).toBeGreaterThanOrEqual(4.5);
+		expect(contrast(tokens.findMatchForeground, tokens.findMatchBackground)).toBeGreaterThanOrEqual(
+			4.5
+		);
+		expect(contrast(tokens.caret, tokens.background)).toBeGreaterThanOrEqual(3);
+		expect(contrast(tokens.error, tokens.background)).toBeGreaterThanOrEqual(3);
+		expect(contrast(tokens.selectionBackground, tokens.background)).toBeGreaterThanOrEqual(1.2);
+		expect(contrast(tokens.activeLineBackground, tokens.background)).toBeGreaterThanOrEqual(1.05);
+		for (let i = 0; i < CORE_TOKENS.length; i += 1) {
+			for (let j = i + 1; j < CORE_TOKENS.length; j += 1) {
+				expect(
+					rgbDistance(tokens[CORE_TOKENS[i]], tokens[CORE_TOKENS[j]]),
+					`${CORE_TOKENS[i]}/${CORE_TOKENS[j]}`
+				).toBeGreaterThanOrEqual(40);
+			}
+		}
+	});
+
+	it('applies automatically under Follow + Christmas in both engines, never over an explicit choice', () => {
+		const paper = followEditorPaletteForTheme('winter-yuletide');
+		if (!paper) throw new Error('christmas follow paper missing');
+		// Follow under Christmas resolves to the paper recipe.
+		expect(resolveEffectiveEditorPaletteForTheme('follow', 'winter-yuletide')).toEqual({
+			palette: paper,
+			forcedReason: null
+		});
+		// Both engines consume the same palette object.
+		expect(editorPaletteCssVariables(paper)['--vael-editor-background']).toBe(
+			paper.tokens.background
+		);
+		expect(editorPaletteMonacoTheme(paper).colors['editor.background']).toBe(
+			paper.tokens.background
+		);
+		expect(editorPaletteMonacoTheme(paper).base).toBe('vs');
+		expect(editorSampleTokens(paper)).toBe(paper.tokens);
+		// Follow under ordinary themes stays token-driven (null = CSS vars).
+		expect(resolveEffectiveEditorPaletteForTheme('follow', 'shades-of-jade')).toEqual({
+			palette: null,
+			forcedReason: null
+		});
+		// An explicit preset is never repainted by the follow recipe.
+		const dracula = editorPaletteById('dracula');
+		expect(resolveEffectiveEditorPaletteForTheme('dracula', 'winter-yuletide').palette).toBe(
+			dracula
+		);
+		// High-contrast and forced-colors overrides still force app tokens.
+		expect(resolveEffectiveEditorPaletteForTheme('dracula', 'high-contrast-dark')).toEqual({
+			palette: null,
+			forcedReason: 'high-contrast'
+		});
+		// Forced colors suppress the follow recipe too (app tokens render).
+		expect(resolveEffectiveEditorPaletteForTheme('follow', 'winter-yuletide', true)).toEqual({
+			palette: null,
+			forcedReason: null
+		});
 	});
 });

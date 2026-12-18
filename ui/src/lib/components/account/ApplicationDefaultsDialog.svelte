@@ -3,7 +3,6 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { LOCAL_SAMPLE_DEFAULTS } from '#lib/account/settings.js';
-	import { skinOption } from '#lib/account/skins.js';
 	import { themeOption } from '#lib/theme.js';
 
 	interface Props {
@@ -19,7 +18,7 @@
 
 	const rows = $derived([
 		{
-			label: 'Appearance',
+			label: 'Theme',
 			sampleDefault: 'System',
 			personal: themeOption(themeValue).label
 		},
@@ -37,16 +36,6 @@
 					: controller.settings.motion === 'allowed'
 						? 'Allow motion'
 						: 'Use system setting'
-		},
-		{
-			label: 'Skin',
-			sampleDefault: skinOption(LOCAL_SAMPLE_DEFAULTS.skin).label,
-			personal: skinOption(controller.settings.skin).label
-		},
-		{
-			label: 'Skin motion',
-			sampleDefault: 'Off',
-			personal: controller.settings.skinMotionAllowed ? 'Allowed' : 'Off'
 		},
 		{
 			label: 'Display name',
