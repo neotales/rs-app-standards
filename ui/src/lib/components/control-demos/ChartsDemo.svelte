@@ -139,6 +139,7 @@
 			<ChartContainer config={chartConfig} class="h-64 w-full max-w-2xl">
 				<BarChart
 					data={barData}
+					padding={{ bottom: 44 }}
 					x="file"
 					series={[{ key: 'lines', label: 'Lines', color: 'var(--color-chart-1)' }]}
 					grid
@@ -152,6 +153,7 @@
 			<ChartContainer config={chartConfig} class="h-64 w-full max-w-2xl">
 				<LineChart
 					data={lineData}
+					padding={{ bottom: 44 }}
 					x="file"
 					series={[{ key: 'characters', label: 'Characters', color: 'var(--color-chart-2)' }]}
 					grid
@@ -193,12 +195,23 @@
 </section>
 
 <style>
-	/* Narrow plots: angle the category labels instead of overlapping them. */
+	/*
+	 * Category labels are angled at every width: long file names
+	 * (workspace.json / workspace.yaml) collide horizontally even on
+	 * desktop bands. Rotation around the tick keeps each label inside
+	 * its band slot; the charts reserve bottom padding below.
+	 */
+	:global(.charts-plot .lc-axis.placement-bottom .lc-axis-tick-label) {
+		transform-box: fill-box;
+		transform-origin: top center;
+		rotate: -38deg;
+	}
+	/* At phone widths even angled labels exceed their band slot
+	   horizontally, so steepen them and shrink tick text. */
 	@media (max-width: 560px) {
 		:global(.charts-plot .lc-axis.placement-bottom .lc-axis-tick-label) {
-			transform-box: fill-box;
-			transform-origin: top center;
-			rotate: -38deg;
+			rotate: -72deg;
+			font-size: 9px;
 		}
 	}
 </style>
