@@ -59,7 +59,7 @@ const ACCOUNT_DEFS: readonly DemoAccountDef[] = [
 	{
 		id: 'joss-merri',
 		name: 'Joss Merri',
-		detail: 'Archive desk · away in this demo',
+		detail: 'Archive desk · unavailable in this demo',
 		portraitId: 'party-goblin',
 		available: false
 	}

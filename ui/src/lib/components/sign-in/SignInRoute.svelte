@@ -36,6 +36,29 @@
 	let signedInAccount = $state<DemoAccount | null>(null);
 	let successHeading = $state<HTMLHeadingElement | null>(null);
 	let timer: ReturnType<typeof setTimeout> | undefined = undefined;
+	/** False once this instance unmounts; pending focus tasks check it. */
+	let componentAlive = true;
+	/** Monotonic id of the newest focus correction; stale tasks no-op. */
+	let focusGeneration = 0;
+	/** Pending animation-frame ids belonging to the newest correction. */
+	let focusRafIds: number[] = [];
+	/**
+	 * The one scoped keyup correction, attached to the originating
+	 * activation element only — never to `window`. Removed when it
+	 * fires, when that element blurs, when a newer correction
+	 * supersedes it, on selection change, and on unmount.
+	 */
+	let scopedKeyup: {
+		element: HTMLElement;
+		handler: (event: KeyboardEvent) => void;
+		blurHandler: () => void;
+	} | null = null;
+	/**
+	 * Keyboard activation in flight on a button of this page, recorded
+	 * from that button's own keydown. Pointer activation leaves this
+	 * null, so pointer submissions arm no keyup correction at all.
+	 */
+	let keyboardOrigin: { element: HTMLElement; key: string } | null = null;
 
 	const loading = $derived(phase === 'loading');
 	const selectedAccount = $derived(selectedId === '' ? undefined : demoAccountById(selectedId));
@@ -47,25 +70,102 @@
 		return `sign-in-account-${accountId}`;
 	}
 
+	/** Id of the visible description associated with an account's radio. */
+	function accountDescriptionId(accountId: string): string {
+		return `sign-in-account-${accountId}-description`;
+	}
+
+	/** Cancel every pending focus task: frames, scoped listener, timer-frame work. */
+	function cancelPendingFocusTasks(): void {
+		focusGeneration += 1;
+		for (const id of focusRafIds) cancelAnimationFrame(id);
+		focusRafIds = [];
+		if (scopedKeyup !== null) {
+			scopedKeyup.element.removeEventListener('keyup', scopedKeyup.handler);
+			scopedKeyup.element.removeEventListener('blur', scopedKeyup.blurHandler);
+			scopedKeyup = null;
+		}
+	}
+
 	/**
 	 * Move focus to a radio item now and again after the current render
-	 * and activation settle, so keyboard activation of the submit
-	 * button cannot leave focus stranded back on the button.
+	 * and activation settle, so keyboard activation of the originating
+	 * button cannot leave focus stranded back on that button. Every
+	 * scheduled step belongs to this call's generation: a newer
+	 * correction, a selection change, success navigation, or unmount
+	 * cancels it and stale steps become no-ops.
+	 *
+	 * `activation` names the element whose activation produced this
+	 * correction. Scheduled steps apply only while focus is still on
+	 * the page body, on the target itself, or back on that originating
+	 * element (the browser restoring it after keyboard activation) —
+	 * if the visitor has deliberately moved focus to any other control,
+	 * the pending correction stands down instead of stealing it back.
+	 * The scoped keyup correction is armed only for a keyboard
+	 * activation recorded on that element, is attached to that element
+	 * alone (never `window`), and fires once.
 	 */
-	async function focusAccount(accountId: string): Promise<void> {
-		const focus = () => document.getElementById(accountElementId(accountId))?.focus();
+	async function focusAccount(
+		accountId: string,
+		activation: { element: HTMLElement | null; armKeyup: boolean } | null = null
+	): Promise<void> {
+		cancelPendingFocusTasks();
+		const generation = focusGeneration;
+		const stillCurrent = () => componentAlive && generation === focusGeneration;
+		const focus = () => {
+			if (!stillCurrent()) return;
+			const target = document.getElementById(accountElementId(accountId));
+			if (target === null) return;
+			const active = document.activeElement;
+			if (
+				active !== null &&
+				active !== document.body &&
+				active !== target &&
+				active !== activation?.element
+			) {
+				return;
+			}
+			target.focus();
+		};
 		focus();
 		await tick();
+		if (!stillCurrent()) return;
 		focus();
-		requestAnimationFrame(() => requestAnimationFrame(focus));
-		// Keyboard activation of the submit button can restore focus to
-		// the button once the click dispatch ends; re-focus on that
-		// Enter/Space release only, never on later navigation keys.
-		const focusOnActivationKeyUp = (event: KeyboardEvent) => {
-			if (event.key === 'Enter' || event.key === ' ') focus();
-		};
-		window.addEventListener('keyup', focusOnActivationKeyUp, { once: true });
-		setTimeout(() => window.removeEventListener('keyup', focusOnActivationKeyUp), 1000);
+		const firstFrame = requestAnimationFrame(() => {
+			if (!stillCurrent()) return;
+			focus();
+			const secondFrame = requestAnimationFrame(focus);
+			focusRafIds.push(secondFrame);
+		});
+		focusRafIds.push(firstFrame);
+
+		if (activation?.armKeyup === true && activation.element !== null) {
+			const originElement = activation.element;
+			const handler = (event: KeyboardEvent) => {
+				if (event.key !== 'Enter' && event.key !== ' ') return;
+				focus();
+			};
+			const blurHandler = () => {
+				if (scopedKeyup?.handler === handler) {
+					originElement.removeEventListener('keyup', handler);
+					scopedKeyup = null;
+				}
+			};
+			scopedKeyup = { element: originElement, handler, blurHandler };
+			originElement.addEventListener('keyup', handler, { once: true });
+			originElement.addEventListener('blur', blurHandler);
+		}
+	}
+
+	/**
+	 * Record a keyboard activation on the button it fired on, so the
+	 * click handler that follows can scope its focus correction to
+	 * that originating activation. Pointer down clears the record, so
+	 * pointer activation arms no keyup correction.
+	 */
+	function markKeyboardActivation(event: KeyboardEvent): void {
+		if (event.key !== 'Enter' && event.key !== ' ') return;
+		keyboardOrigin = { element: event.currentTarget as HTMLElement, key: event.key };
 	}
 
 	function clearTimer(): void {
@@ -75,7 +175,11 @@
 		}
 	}
 
-	onDestroy(clearTimer);
+	onDestroy(() => {
+		componentAlive = false;
+		cancelPendingFocusTasks();
+		clearTimer();
+	});
 
 	/**
 	 * Simulate the sign-in locally. Nothing is sent, stored, or changed:
@@ -87,10 +191,24 @@
 		event.preventDefault();
 		if (phase !== 'idle') return;
 
+		// This submission supersedes any earlier correction. Only a
+		// keyboard activation recorded on the submit button itself may
+		// arm a keyup correction on that button; pointer activation
+		// (no recorded origin) arms none, but the submitter still
+		// bounds where pending steps may land.
+		cancelPendingFocusTasks();
+		const origin = keyboardOrigin;
+		keyboardOrigin = null;
+		const submitter = event.submitter instanceof HTMLElement ? event.submitter : null;
+		const activation = {
+			element: origin?.element ?? submitter,
+			armKeyup: origin !== null
+		};
+
 		if (selectedId === '' || selectedAccount === undefined) {
 			errorMessage = 'Choose a fictional account first.';
 			const first = DEMO_ACCOUNTS[0];
-			if (first !== undefined) await focusAccount(first.id);
+			if (first !== undefined) await focusAccount(first.id, activation);
 			return;
 		}
 
@@ -105,25 +223,38 @@
 		if (!account.available) {
 			phase = 'idle';
 			errorMessage = `${account.name} is away in this demo, so this fictional sign-in cannot complete. Choose another account and try again.`;
-			await focusAccount(account.id);
+			// The originating keyup is long past after the simulated
+			// pause, so no scoped correction is armed here; the
+			// generation-checked focus below is what lands.
+			await focusAccount(account.id, { element: activation.element, armKeyup: false });
 			return;
 		}
 
+		cancelPendingFocusTasks();
 		signedInAccount = account;
 		phase = 'success';
 		await tick();
-		successHeading?.focus();
+		if (componentAlive) successHeading?.focus();
 	}
 
 	/** Leave the success view and offer the fictional accounts again. */
-	async function chooseAnother(): Promise<void> {
+	async function chooseAnother(event: MouseEvent): Promise<void> {
 		clearTimer();
+		cancelPendingFocusTasks();
+		const origin = keyboardOrigin;
+		keyboardOrigin = null;
+		const clicked = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
 		phase = 'idle';
 		signedInAccount = null;
 		selectedId = '';
 		errorMessage = null;
 		const first = DEMO_ACCOUNTS[0];
-		if (first !== undefined) await focusAccount(first.id);
+		if (first !== undefined) {
+			await focusAccount(first.id, {
+				element: origin?.element ?? clicked,
+				armKeyup: origin !== null
+			});
+		}
 	}
 </script>
 
@@ -191,6 +322,8 @@
 						variant="secondary"
 						size="sm"
 						class="h-11 min-h-11 px-4"
+						onkeydown={markKeyboardActivation}
+						onpointerdown={() => (keyboardOrigin = null)}
 						onclick={chooseAnother}
 					>
 						<ArrowLeft aria-hidden="true" />
@@ -219,7 +352,13 @@
 						aria-describedby={errorMessage !== null ? errorId : accountHintId}
 						bind:value={selectedId}
 						disabled={loading}
-						onValueChange={() => (errorMessage = null)}
+						onValueChange={() => {
+							// A new selection supersedes any pending focus
+							// correction from the activation that produced
+							// the error being cleared.
+							cancelPendingFocusTasks();
+							errorMessage = null;
+						}}
 						class="gap-0"
 					>
 						{#each DEMO_ACCOUNTS as account (account.id)}
@@ -230,6 +369,7 @@
 									id={accountElementId(account.id)}
 									value={account.id}
 									aria-label={account.name}
+									aria-describedby={accountDescriptionId(account.id)}
 									class="size-5 shrink-0"
 								/>
 								<label
@@ -243,7 +383,10 @@
 									/>
 									<span class="min-w-0 flex-1">
 										<span class="block truncate text-sm font-medium">{account.name}</span>
-										<span class="block truncate text-sm text-muted-foreground">
+										<span
+											id={accountDescriptionId(account.id)}
+											class="block truncate text-sm text-muted-foreground"
+										>
 											{account.detail}
 										</span>
 									</span>
@@ -272,6 +415,8 @@
 						size="sm"
 						class="h-11 min-h-11 w-full px-4 sm:w-auto"
 						disabled={loading}
+						onkeydown={markKeyboardActivation}
+						onpointerdown={() => (keyboardOrigin = null)}
 					>
 						{#if loading}
 							<LoaderCircle aria-hidden="true" class="animate-spin" />
