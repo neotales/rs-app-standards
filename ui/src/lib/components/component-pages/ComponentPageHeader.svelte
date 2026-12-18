@@ -25,7 +25,8 @@
 			| 'validation'
 			| 'feedback'
 			| 'navigation'
-			| 'charts';
+			| 'charts'
+			| 'calendar';
 		/** Extra page actions shown beside the title (AI page badge/clear). */
 		actions?: Snippet;
 		/** Theme value/onChange overrides (standalone tests, no shell). */
@@ -163,6 +164,15 @@
 			aria-current={current === 'charts' ? 'page' : undefined}
 		>
 			Charts
+		</Button>
+		<Button
+			variant={current === 'calendar' ? 'secondary' : 'ghost'}
+			size="sm"
+			href="/components/calendar"
+			class="h-11 min-h-11 px-3"
+			aria-current={current === 'calendar' ? 'page' : undefined}
+		>
+			Calendar
 		</Button>
 	</nav>
 </div>

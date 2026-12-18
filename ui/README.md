@@ -3,19 +3,19 @@
 First web slice of the reference app: a searchable sample workspace with
 editable files and live theme switching, built with SvelteKit as separate
 reloadable views — Workspace (`/`), Logs (`/logs`), Diagnostics
-(`/diagnostics`), Chat (`/chat`), Components (`/components/forms`,
-`/components/lists`, and `/components/ai`), and Appearance (`/appearance`) — linked
+(`/diagnostics`), Chat (`/chat`), Components (the searchable index at
+`/components` plus its demo pages), Appearance (`/appearance`), and the
+catalogue-linked Sign-in demo (`/sign-in`) — linked
 from one slim header (a navigation sheet on narrow screens). Editor saves
 and the theme preference stay in the browser's local storage. There is no
 actual authentication: the top-right menu is a browser-local profile only,
-and the direct `/sign-in` route is a labelled local fictional demo that
+and the `/sign-in` route is a labelled local fictional demo that
 authenticates nothing, sends nothing, and stores nothing (see
-[Sign-in demo](#sign-in-demo-local-fictional-demo-only) below). It is not a
-header or navigation discovery entry in this checkpoint. The Calendar
-page (`/components/calendar`) is likewise a direct local demo route for
-now — synthetic in-memory events in five views, nothing fetched, stored,
-or sent — and is not a header/catalogue navigation entry until the
-component-pages controls merge (see
+[Sign-in demo](#sign-in-demo-local-fictional-demo-only) below); it is
+linked from the Components catalogue, with no header entry of its own. The
+Calendar page (`/components/calendar`) is likewise reached from the
+catalogue and carries the shared component header — synthetic in-memory
+events in five views, nothing fetched, stored, or sent (see
 [Calendar demo](#calendar-demo-local-sample-only) below).
 
 Which artifact you built decides whether a backend exists at all (the
@@ -53,8 +53,10 @@ label, and a server-mode build on a host with no backend ends terminally
 on the first 404 instead of retrying.
 
 Static hosting needs an SPA fallback so direct loads and reloads of
-`/logs`, `/diagnostics`, `/chat`, `/sign-in`, `/components/forms`,
-`/components/lists`, `/components/ai`, `/components/calendar`, and
+`/logs`, `/diagnostics`, `/chat`, `/sign-in`, `/components`,
+`/components/forms`, `/components/lists`, `/components/ai`,
+`/components/inputs`, `/components/validation`, `/components/feedback`,
+`/components/navigation`, `/components/charts`, `/components/calendar`, and
 `/appearance` reach the app (the
 build also prerenders each route to a `.html` file). Missing asset files
 and `/api/*` must stay plain 404s, never the HTML shell. The nginx
@@ -170,10 +172,11 @@ every build instead of 404ing.
 - Component pages (`/components` searchable index plus `/components/forms`,
   `/components/lists`, `/components/ai`, `/components/inputs`,
   `/components/validation`, `/components/feedback`,
-  `/components/navigation`, and `/components/charts`): bookmarkable
+  `/components/navigation`, `/components/charts`, and
+  `/components/calendar`): bookmarkable
   working pages grouping the
   shared shadcn-svelte controls over sample notebook data, so every
-  seasonal theme renders real controls in real states. All three present
+  seasonal theme renders real controls in real states. All present
   the shared appearance picker bound to the shell (no separate skin
   controls and no page-local theme state), so switching theme mid-edit
   restyles the page with drafts, selection, and scroll intact, and later
@@ -182,8 +185,8 @@ every build instead of 404ing.
   (the current page marked with `aria-current="page"`), wrapping on
   narrow screens; the single Components header entry above marks them
   current and records the closed `components` view outcome. The index
-  also lists planned Calendar (frame page), Sign-in demo, and AI File
-  Tree entries without links until those surfaces land. Building this
+  links the working Calendar page and the Sign-in demo; only the AI File
+  Tree entry remains planned and unlinked until the Explorer merge. Building this
   UI requires a full `pnpm install`: the chart (`layerchart`),
   resizable (`paneforge`), and toast (`svelte-sonner`) packages are
   devDependencies bundled at build time, so a production-only install
@@ -216,7 +219,7 @@ every build instead of 404ing.
   nothing is sent anywhere, stored, or written to the activity log (the
   log records only the closed `components` view outcome). The single
   Components header entry (icon-only between `md` and `lg`
-  so the top navigation never overflows at 768px) lands on Forms, and
+  so the top navigation never overflows at 768px) lands on the Components index, and
   each page links clearly to its siblings.
 - Account menu (top-right, 44px trigger with a 32px portrait): a local
   profile is not an account — there is no actual authentication, nothing
@@ -311,10 +314,11 @@ every build instead of 404ing.
 - Component pages (`/components` searchable index plus `/components/forms`,
   `/components/lists`, `/components/ai`, `/components/inputs`,
   `/components/validation`, `/components/feedback`,
-  `/components/navigation`, and `/components/charts`): bookmarkable
+  `/components/navigation`, `/components/charts`, and
+  `/components/calendar`): bookmarkable
   working pages grouping the
   shared shadcn-svelte controls over sample notebook data, so every
-  seasonal theme renders real controls in real states. All three present
+  seasonal theme renders real controls in real states. All present
   the shared appearance picker bound to the shell (no separate skin
   controls and no page-local theme state), so switching theme mid-edit
   restyles the page with drafts, selection, and scroll intact, and later
@@ -323,8 +327,8 @@ every build instead of 404ing.
   (the current page marked with `aria-current="page"`), wrapping on
   narrow screens; the single Components header entry above marks them
   current and records the closed `components` view outcome. The index
-  also lists planned Calendar (frame page), Sign-in demo, and AI File
-  Tree entries without links until those surfaces land. Building this
+  links the working Calendar page and the Sign-in demo; only the AI File
+  Tree entry remains planned and unlinked until the Explorer merge. Building this
   UI requires a full `pnpm install`: the chart (`layerchart`),
   resizable (`paneforge`), and toast (`svelte-sonner`) packages are
   devDependencies bundled at build time, so a production-only install
@@ -357,7 +361,7 @@ every build instead of 404ing.
   nothing is sent anywhere, stored, or written to the activity log (the
   log records only the closed `components` view outcome). The single
   Components header entry (icon-only between `md` and `lg`
-  so the top navigation never overflows at 768px) lands on Forms, and
+  so the top navigation never overflows at 768px) lands on the Components index, and
   each page links clearly to its siblings.
 - Account menu (top-right, 44px trigger with a 32px portrait): a local
   profile is not an account — there is no actual authentication, nothing
@@ -477,10 +481,10 @@ every build instead of 404ing.
 
 ### Sign-in demo (local fictional demo only)
 
-The direct `/sign-in` route is a labelled local fictional demo, not
-authentication. It is not linked from the header/navigation in this
-checkpoint (catalogue/navigation discovery is deferred), and reaching it
-by URL changes nothing: no request is made, nothing is stored, and the
+The `/sign-in` route is a labelled local fictional demo, not
+authentication, linked from the searchable Components catalogue (with no
+header entry of its own). Reaching it changes nothing: no request is made,
+nothing is stored, and the
 browser-local profile, workspace files, and permissions are untouched —
 the choice is not kept when the page reloads. There are no password,
 email, token, or free-text inputs. The visitor picks one of four invented
@@ -499,10 +503,11 @@ primitives.
 
 ### Calendar demo (local sample only)
 
-The direct `/components/calendar` route is a local sample page, not a
-catalogue entry yet: it is not linked from the header/navigation or the
-three component pages' sibling navigation until the component-pages
-controls merge, and reaching it by URL connects to nothing. Its calendars
+The `/components/calendar` route is a local sample page linked from the
+Components catalogue. It carries the shared `ComponentPageHeader` — the
+sibling navigation (including the Index return path to `/components`) and
+the shell-bound theme picker, with no second nav row — and reaching it
+connects to nothing. Its calendars
 and events are synthetic sample data anchored to the day the page is
 opened, held only in memory by the route — add, edit, and delete (behind a
 confirmation) change that in-memory copy and are never fetched, stored, or
@@ -641,6 +646,12 @@ the effective theme is reported as `data-vael-theme`/`data-theme` on
 | `ai-elements`                   | AI elements demo page (`/components/ai`, local only)            |
 | `sign-in`                       | Local fictional sign-in demo (`/sign-in`; no authentication)    |
 | `sign-in-success`               | Simulated sign-in success view inside the sign-in demo          |
+| `component-index`               | Searchable Components catalogue index (`/components`)           |
+| `component-inputs`              | Inputs demo page (`/components/inputs`)                         |
+| `component-validation`          | Validation demo page (`/components/validation`)                 |
+| `component-feedback`            | Feedback demo page (`/components/feedback`)                     |
+| `component-navigation`          | Navigation demo page (`/components/navigation`)                 |
+| `component-charts`              | Charts demo page (`/components/charts`)                         |
 | `component-calendar`            | Calendar demo page (`/components/calendar`, local sample only)  |
 | `component-add-event-dialog`    | Add-event dialog on the Calendar page (in-memory draft)         |
 | `component-event-sheet`         | Event detail/edit sheet on the Calendar page                    |

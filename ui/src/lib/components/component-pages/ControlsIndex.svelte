@@ -67,17 +67,18 @@
 			keywords: 'chart line bar donut graph data table filter'
 		},
 		{
-			name: 'Calendar (frame page)',
+			name: 'Calendar',
 			description:
-				'A calendar page is planned and not yet available. Date pickers are demonstrated in Inputs meanwhile.',
-			href: null,
-			keywords: 'calendar frame month week agenda'
+				'Day, week, two-week, month, and agenda views over synthetic local events — add, edit, and delete stay on the page.',
+			href: '/components/calendar',
+			keywords: 'calendar month week agenda events day two weeks schedule'
 		},
 		{
 			name: 'Sign-in demo',
-			description: 'A fictional sign-in demo is planned and not yet available.',
-			href: null,
-			keywords: 'sign in login auth demo'
+			description:
+				'Labelled local fictional demo: choose an invented account on this page only — no real authentication.',
+			href: '/sign-in',
+			keywords: 'sign in login demo fictional account'
 		},
 		{
 			name: 'AI File Tree',

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ComponentPageHeader from './ComponentPageHeader.svelte';
 	import EventForm from './EventForm.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -42,6 +43,14 @@
 	} from './calendar.js';
 	import { ChevronLeft, ChevronRight, Plus } from '@lucide/svelte';
 	import { tick } from 'svelte';
+
+	interface Props {
+		/** Theme value/onChange overrides (tests); default to the shell. */
+		themeValue?: string;
+		onThemeChange?: (value: string) => void;
+	}
+
+	let { themeValue, onThemeChange }: Props = $props();
 
 	const WEEK_START_OPTIONS: readonly { value: WeekStart; label: string }[] = [
 		{ value: 'sunday', label: 'Sunday' },
@@ -334,35 +343,39 @@
 
 <div data-vael-part="component-calendar" class="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:py-6">
 	<div class="mx-auto w-full max-w-6xl space-y-5">
-		<div class="flex flex-wrap items-start gap-4">
-			<div class="min-w-0 flex-1 space-y-1 max-sm:basis-full">
-				<h1 class="text-xl leading-7 font-semibold">Calendar</h1>
-				<p class="hidden max-w-2xl text-sm leading-6 text-muted-foreground sm:block">
-					Browse days, weeks, and months, then add or edit sample events. Select a date to use it
-					for a new event.
-				</p>
-				<p class="text-xs leading-5 text-muted-foreground">
-					Local time zone: <span class="font-medium text-[var(--vael-text-secondary)]">
-						{timezoneLabel}
-					</span>
-					· Local sample events only — changes stay on this page and are not stored or sent.
-				</p>
-				<p class="max-w-2xl text-xs leading-5 text-muted-foreground">
-					Times use local wall-clock readings. On daylight-saving change days, the missing or
-					repeated hour is shown once by its clock reading, so an event across that hour may read an
-					hour longer or shorter than it elapsed.
-				</p>
-			</div>
-			<Button
-				id="calendar-add-event"
-				type="button"
-				size="sm"
-				class="h-11 min-h-11 px-3"
-				onclick={() => (addOpen = true)}
-			>
-				<Plus aria-hidden="true" />
-				Add event
-			</Button>
+		<ComponentPageHeader
+			title="Calendar"
+			description="Browse days, weeks, and months, then add or edit sample events. Select a date to use it for a new event."
+			current="calendar"
+			{themeValue}
+			{onThemeChange}
+		>
+			{#snippet actions()}
+				<Button
+					id="calendar-add-event"
+					type="button"
+					size="sm"
+					class="h-11 min-h-11 px-3"
+					onclick={() => (addOpen = true)}
+				>
+					<Plus aria-hidden="true" />
+					Add event
+				</Button>
+			{/snippet}
+		</ComponentPageHeader>
+
+		<div class="space-y-1">
+			<p class="text-xs leading-5 text-muted-foreground">
+				Local time zone: <span class="font-medium text-[var(--vael-text-secondary)]">
+					{timezoneLabel}
+				</span>
+				· Local sample events only — changes stay on this page and are not stored or sent.
+			</p>
+			<p class="max-w-2xl text-xs leading-5 text-muted-foreground">
+				Times use local wall-clock readings. On daylight-saving change days, the missing or repeated
+				hour is shown once by its clock reading, so an event across that hour may read an hour
+				longer or shorter than it elapsed.
+			</p>
 		</div>
 
 		<div class="flex flex-wrap items-center gap-2">

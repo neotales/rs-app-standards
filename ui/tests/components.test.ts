@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/sve
 import { axe } from 'vitest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AiElementsRoute from '#lib/components/ai-elements/AiElementsRoute.svelte';
+import CalendarRoute from '#lib/components/component-pages/CalendarRoute.svelte';
 import FormsRoute from '#lib/components/component-pages/FormsRoute.svelte';
 import ListsRoute from '#lib/components/component-pages/ListsRoute.svelte';
 import {
@@ -339,7 +340,8 @@ describe('component page sibling navigation', () => {
 		{ name: 'Validation', href: '/components/validation' },
 		{ name: 'Feedback', href: '/components/feedback' },
 		{ name: 'Navigation', href: '/components/navigation' },
-		{ name: 'Charts', href: '/components/charts' }
+		{ name: 'Charts', href: '/components/charts' },
+		{ name: 'Calendar', href: '/components/calendar' }
 	];
 
 	function expectSiblingNav(currentName: string): void {
@@ -368,5 +370,12 @@ describe('component page sibling navigation', () => {
 		render(AiElementsRoute);
 		expectSiblingNav('AI elements');
 		expect(screen.getByText('Local demo · no model connected')).toBeTruthy();
+	});
+
+	it('links Calendar with Calendar current, one heading, and the Index return path', () => {
+		render(CalendarRoute);
+		expectSiblingNav('Calendar');
+		expect(screen.getByText(/Local sample events only/)).toBeTruthy();
+		expect(screen.getByRole('link', { name: 'Index' }).getAttribute('href')).toBe('/components');
 	});
 });

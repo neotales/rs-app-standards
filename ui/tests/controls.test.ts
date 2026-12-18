@@ -32,14 +32,24 @@ describe('components index', () => {
 		expect(catalogue.getByRole('link', { name: /Inputs/ }).getAttribute('href')).toBe(
 			'/components/inputs'
 		);
-		const planned = screen.getByText('Sign-in demo');
+		// Integrated routes are live catalogue links: the calendar frame page
+		// and the fictional sign-in demo both resolve.
+		expect(catalogue.getByRole('link', { name: /Calendar/ }).getAttribute('href')).toBe(
+			'/components/calendar'
+		);
+		expect(catalogue.getByRole('link', { name: /Sign-in demo/ }).getAttribute('href')).toBe(
+			'/sign-in'
+		);
+		// Only the AI File Tree stays a planned, link-free entry for now.
+		const planned = screen.getByText('AI File Tree');
 		expect(planned.closest('a')).toBeNull();
-		expect(screen.queryByRole('link', { name: /Calendar \(frame page\)/ })).toBeNull();
+		expect(planned.parentElement?.textContent).toContain('Planned');
 		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search components' }), {
 			target: { value: 'calendar' }
 		});
-		expect(screen.queryByRole('link', { name: /Calendar \(frame page\)/ })).toBeNull();
-		expect(screen.getByText('Calendar (frame page)')).toBeTruthy();
+		expect(catalogue.getByRole('link', { name: /Calendar/ }).getAttribute('href')).toBe(
+			'/components/calendar'
+		);
 		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search components' }), {
 			target: { value: 'zzz-no-match' }
 		});
