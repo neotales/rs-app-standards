@@ -234,18 +234,20 @@ every build instead of 404ing.
 - Component pages (`/components` searchable index plus `/components/forms`,
   `/components/lists`, `/components/ai`, `/components/inputs`,
   `/components/validation`, `/components/feedback`,
-  `/components/navigation`, `/components/charts`, and
-  `/components/calendar`): bookmarkable
+  `/components/navigation`, `/components/charts`, `/components/calendar`, and
+  `/components/data-grid`): bookmarkable
   working pages grouping the
   shared shadcn-svelte controls over sample notebook data, so every
   seasonal theme renders real controls in real states. All present
   the shared appearance picker bound to the shell (no separate skin
   controls and no page-local theme state), so switching theme mid-edit
   restyles the page with drafts, selection, and scroll intact, and later
-  unified themes flow through the same picker. The shared
-  `ComponentPageHeader` carries the sibling navigation between the pages
-  (the current page marked with `aria-current="page"`), wrapping on
-  narrow screens; the single Components header entry above marks them
+  unified themes flow through the same picker. The persistent
+  `ComponentsNav` in the components layout carries the sibling navigation
+  between the pages in one fixed slot (the current page marked with
+  `aria-current="page"`); it switches to a fixed-width picker based on
+  its own container width when the eleven links no longer fit the
+  available content width. The single Components header entry above marks them
   current and records the closed `components` view outcome. The index
   links the working Calendar page, the Sign-in demo, and the AI File Tree
   (to `/components/ai`, where the shared tree lives). Building this
@@ -370,18 +372,20 @@ every build instead of 404ing.
 - Component pages (`/components` searchable index plus `/components/forms`,
   `/components/lists`, `/components/ai`, `/components/inputs`,
   `/components/validation`, `/components/feedback`,
-  `/components/navigation`, `/components/charts`, and
-  `/components/calendar`): bookmarkable
+  `/components/navigation`, `/components/charts`, `/components/calendar`, and
+  `/components/data-grid`): bookmarkable
   working pages grouping the
   shared shadcn-svelte controls over sample notebook data, so every
   seasonal theme renders real controls in real states. All present
   the shared appearance picker bound to the shell (no separate skin
   controls and no page-local theme state), so switching theme mid-edit
   restyles the page with drafts, selection, and scroll intact, and later
-  unified themes flow through the same picker. The shared
-  `ComponentPageHeader` carries the sibling navigation between the pages
-  (the current page marked with `aria-current="page"`), wrapping on
-  narrow screens; the single Components header entry above marks them
+  unified themes flow through the same picker. The persistent
+  `ComponentsNav` in the components layout carries the sibling navigation
+  between the pages in one fixed slot (the current page marked with
+  `aria-current="page"`); it switches to a fixed-width picker based on
+  its own container width when the eleven links no longer fit the
+  available content width. The single Components header entry above marks them
   current and records the closed `components` view outcome. The index
   links the working Calendar page, the Sign-in demo, and the AI File Tree
   (to `/components/ai`, where the shared tree lives). Building this
@@ -785,6 +789,7 @@ the effective theme is reported as `data-vael-theme`/`data-theme` on
 | `component-navigation`          | Navigation demo page (`/components/navigation`)                 |
 | `component-charts`              | Charts demo page (`/components/charts`)                         |
 | `component-calendar`            | Calendar demo page (`/components/calendar`, local sample only)  |
+| `component-data-grid`           | Data grid demo page (`/components/data-grid`, local sample only) |
 | `component-add-event-dialog`    | Add-event dialog on the Calendar page (in-memory draft)         |
 | `component-event-sheet`         | Event detail/edit sheet on the Calendar page                    |
 | `component-delete-event-dialog` | Delete-event confirmation on the Calendar page                  |

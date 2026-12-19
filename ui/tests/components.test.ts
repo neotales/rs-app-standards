@@ -332,7 +332,7 @@ describe('persistent component page navigation', () => {
 		const navs = screen.getAllByRole('navigation', { name: 'Component pages' });
 		expect(navs).toHaveLength(1);
 		expect(navs[0]?.getAttribute('data-vael-part')).toBe('components-nav');
-		// Same ten links, same order, same hrefs on every page.
+		// Same eleven links, same order, same hrefs on every page.
 		const links = within(navs[0] as HTMLElement).getAllByRole('link');
 		expect(links.map((link) => link.getAttribute('href'))).toEqual(
 			COMPONENT_PAGES.map((entry) => entry.href)
@@ -348,6 +348,13 @@ describe('persistent component page navigation', () => {
 		});
 		expect(trigger.className).toContain('w-56');
 		expect(trigger.className).toContain('h-11');
+		// Inline/picker switch keys on the nav's own container width,
+		// not the viewport, so a narrowed content column (rail or
+		// inspector open) falls back to the picker instead of overflowing.
+		expect(navs[0]?.className).toContain('@container');
+		expect(
+			within(navs[0] as HTMLElement).getByRole('link', { name: 'Data grid' }).getAttribute('href')
+		).toBe('/components/data-grid');
 	}
 
 	it('resolves each pathname, trailing slash included, to its page', () => {
@@ -359,7 +366,7 @@ describe('persistent component page navigation', () => {
 	});
 
 	it.each(COMPONENT_PAGES.map((entry) => [entry.href, entry.label] as const))(
-		'marks %s current with all ten links in order',
+		'marks %s current with all eleven links in order',
 		(href, label) => {
 			expectNav(href, label);
 		}

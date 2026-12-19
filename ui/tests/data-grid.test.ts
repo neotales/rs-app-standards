@@ -204,6 +204,12 @@ describe('data-grid demo page', () => {
 	it('shows the mode switch first and mounts a bounded virtual window', () => {
 		const { container } = render(DataGridRoute);
 		expect(screen.getByRole('heading', { name: 'Data grid', level: 1 })).toBeTruthy();
+		// Shared ComponentPageHeader: no page-local heading block, no
+		// redundant Index link, and no component-pages nav of its own
+		// (the layout owns the persistent nav).
+		expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+		expect(screen.queryByRole('navigation', { name: 'Component pages' })).toBeNull();
+		expect(screen.queryByRole('link', { name: 'Index' })).toBeNull();
 		expect(screen.getByText(/10,000 of 10,000 records shown/)).toBeTruthy();
 
 		const scrolling = screen.getByRole('radio', { name: 'Scrolling' });

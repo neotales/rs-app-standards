@@ -74,6 +74,13 @@
 			keywords: 'calendar month week agenda events day two weeks schedule'
 		},
 		{
+			name: 'Data grid',
+			description:
+				'Virtual scrolling or paged browsing over 10,000 sample work records, with sorting, filtering, selection, and column controls.',
+			href: '/components/data-grid',
+			keywords: 'data grid table virtual scroll paging sorting filter selection records'
+		},
+		{
 			name: 'Sign-in demo',
 			description:
 				'Labelled local fictional demo: choose an invented account on this page only — no real authentication.',

@@ -3,9 +3,9 @@
  *
  * One ordered list drives the persistent component navigation in
  * `ComponentsNav.svelte` (rendered by the components layout, so the
- * nav keeps one slot, order, and measurement on every page). Later
- * additions such as a Data Grid page should append their entry here
- * rather than duplicating link markup per page.
+ * nav keeps one slot, order, and measurement on every page). New
+ * pages append their entry here rather than duplicating link markup
+ * per page.
  */
 export const COMPONENT_PAGES = [
 	{ id: 'index', label: 'Index', href: '/components' },
@@ -37,7 +37,8 @@ export const COMPONENT_PAGES = [
 		id: 'calendar',
 		label: 'Calendar',
 		href: '/components/calendar'
-	}
+	},
+	{ id: 'data-grid', label: 'Data grid', href: '/components/data-grid' }
 ] as const;
 
 /** One component demo page: stable id, link label, and route. */

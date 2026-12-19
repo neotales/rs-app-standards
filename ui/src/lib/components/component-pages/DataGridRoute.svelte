@@ -18,8 +18,7 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 
-	// The shared component header/nav is wired up by the catalogue owner;
-	// this page carries its own heading and Index return path meanwhile.
+	import ComponentPageHeader from './ComponentPageHeader.svelte';
 
 	const COLUMNS: readonly DataGridColumn<WorkRecord>[] = [
 		{ id: 'title', header: 'Task', value: (row) => row.title, width: 220 },
@@ -62,20 +61,10 @@
 
 <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:py-6" data-vael-part="component-data-grid">
 	<div class="mx-auto w-full max-w-6xl space-y-5">
-		<div class="flex flex-wrap items-center gap-x-5 gap-y-3">
-			<div class="min-w-0 flex-1 space-y-1 max-sm:basis-full">
-				<h1 class="text-xl leading-7 font-semibold">Data grid</h1>
-				<p class="max-w-xl text-sm leading-6 text-muted-foreground">
-					Browse 10,000 work records by scrolling or paging. Sort and filter them, select rows, and
-					choose which columns show.
-				</p>
-			</div>
-			<nav aria-label="Component pages" class="flex flex-wrap gap-1">
-				<Button variant="ghost" size="sm" href="/components" class="h-11 min-h-11 px-3">
-					Index
-				</Button>
-			</nav>
-		</div>
+		<ComponentPageHeader
+			title="Data grid"
+			description="Browse 10,000 work records by scrolling or paging. Sort and filter them, select rows, and choose which columns show."
+		/>
 
 		<p class="text-xs leading-5 text-muted-foreground">
 			Sample records created on this page — nothing is sent or stored.

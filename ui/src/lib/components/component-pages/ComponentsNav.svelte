@@ -20,16 +20,20 @@
 	fixed height and sits outside the variable-width page wrappers
 	(max-w-5xl, Calendar's max-w-6xl, AI's full width), so its slot and
 	every link's box stay identical across pages, scrollbars included.
-	Below the lg breakpoint the inline links give way to a fixed-width
-	dropdown picker in the same slot instead of wrapping.
+	The switch to the compact picker is based on this nav's own
+	container width (the `@lg` container breakpoint), not the viewport:
+	when a collapsible rail or inspector narrows the content column,
+	the fixed-width dropdown picker replaces the inline links in the
+	same slot as soon as all eleven links no longer fit, instead of
+	wrapping or overflowing.
 -->
 <nav
 	aria-label="Component pages"
 	data-vael-part="components-nav"
-	class="hairline-b flex h-12 shrink-0 items-center px-4"
+	class="hairline-b @container flex h-12 shrink-0 items-center px-4"
 >
 	<div
-		class="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto lg:flex"
+		class="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto @lg:flex"
 		data-vael-part="components-nav-links"
 	>
 		{#each COMPONENT_PAGES as page (page.href)}
@@ -49,7 +53,7 @@
 		{/each}
 	</div>
 
-	<div class="lg:hidden" data-vael-part="components-nav-picker">
+	<div class="@lg:hidden" data-vael-part="components-nav-picker">
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
