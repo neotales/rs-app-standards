@@ -340,6 +340,7 @@ describe('static-mode views', () => {
 			'/logs',
 			'/diagnostics',
 			'/chat',
+			'/dashboard',
 			'/components',
 			'/layouts/overview',
 			'/appearance'
