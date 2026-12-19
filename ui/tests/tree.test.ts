@@ -33,6 +33,7 @@ describe('workspace tree from canonical sample paths', () => {
 
 		const lib = findDirectory(tree, 'src/lib');
 		expect(lib?.files.map((file) => file.path)).toEqual([
+			'src/lib/notes.go',
 			'src/lib/search.ts',
 			'src/lib/storage.ts',
 			'src/lib/theme.ts'

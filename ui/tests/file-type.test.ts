@@ -82,6 +82,7 @@ describe('bundledFileIconId', () => {
 			['src/App.svelte', 'svelte'],
 			['src/App.vue', 'vue'],
 			['src/main.rs', 'rust'],
+			['src/lib/notes.go', 'go'],
 			['SRC/MAIN.TS', 'typescript']
 		];
 		for (const [path, id] of expectations) {
@@ -156,6 +157,7 @@ function oklchHue(hex: string): number {
 const FILE_ICONS_DIR = join(process.cwd(), 'static/file-icons');
 const EXPECTED_ICON_FILES = [
 	'css.svg',
+	'go.svg',
 	'html.svg',
 	'javascript.svg',
 	'json.svg',

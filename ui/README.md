@@ -166,6 +166,16 @@ every build instead of 404ing.
   intelligence is not wired in: the installed vjs LSP only covers
   Vael-specific symbols, and bundling its type exports needs separate
   redistribution/performance review.)
+  Go files (`.go`, e.g. the bundled `src/lib/notes.go` sample) get
+  syntax-only editing in both engines — bundled local grammars only
+  (`@codemirror/lang-go` in CodeMirror; Monaco's registered `go`
+  language in Monaco), with tab indentation, `//` and `/* */` comments,
+  bracket matching/closing, and the shared palette roles. The textarea
+  fallback edits Go as plain text. There is no Go language service:
+  no gopls, no diagnostics, completions beyond CodeMirror's bundled
+  local-name/keyword data, and no Go code is ever run. `.go` files
+  never enter the bounded JS/TS worker snapshot, so TS/JS intelligence
+  bounds and behaviour are unchanged.
   Independent editor palettes (Personal settings → Editor palette,
   beside Appearance) restyle syntax, gutter, active line, selection,
   caret, and find-match in both engines the same way — see

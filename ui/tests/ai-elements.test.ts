@@ -163,6 +163,14 @@ describe('local answer engine', () => {
 		expectSourcesAccurate(main);
 	});
 
+	it('summarizes the Go sample file honestly', () => {
+		const go = buildLocalAnswer('Summarize src/lib/notes.go');
+		expect(go.kind).toBe('summary');
+		expect(go.body).toContain('src/lib/notes.go');
+		expect(go.body).toContain('lines');
+		expectSourcesAccurate(go);
+	});
+
 	it('searches quoted phrases literally and reports no matches honestly', () => {
 		const phrase = buildLocalAnswer('Find "tabSize" in the files');
 		expect(phrase.kind).toBe('search');

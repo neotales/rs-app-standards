@@ -51,7 +51,7 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 
 The same-origin SVGs in `file-icons/` (`typescript`, `typescript-def`,
 `javascript`, `react-ts`, `react`, `json`, `yaml`, `markdown`, `css`,
-`html`, `svelte`, `vue`, and `rust`) are copied from
+`html`, `svelte`, `vue`, `rust`, and `go`) are copied from
 [material-extensions/vscode-material-icon-theme](https://github.com/material-extensions/vscode-material-icon-theme)
 at commit `8d12ab25bf8ba6ba0de82496c8e0462f3538875c` (its `icons/`
 directory; `react-ts` comes from upstream `react_ts.svg`). That
@@ -69,8 +69,9 @@ trailing newline):
 - `typescript.svg`, `typescript-def.svg`, and `react-ts.svg`: fill
   `#0288d1` changed to `#3178C6`, the official TypeScript blue.
 - `react.svg`: fill `#00bcd4` changed to `#7e57c2`.
+- `go.svg`: fill `#00acc1` changed to `#4a90d9`.
 
-The TypeScript, JavaScript, React, Vue, Svelte, and Rust marks belong
+The TypeScript, JavaScript, React, Vue, Svelte, Rust, and Go marks belong
 to their respective owners. They are shown here only to identify file
 contents, not as this app's logo, and no endorsement is implied.
 

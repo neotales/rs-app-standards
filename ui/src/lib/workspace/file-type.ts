@@ -178,7 +178,8 @@ export type BundledFileIconId =
 	| 'html'
 	| 'svelte'
 	| 'vue'
-	| 'rust';
+	| 'rust'
+	| 'go';
 
 /** Extension (without dot) to bundled icon, for the simple one-to-one cases. */
 const BUNDLED_BY_EXTENSION = new Map<string, BundledFileIconId>([
@@ -203,7 +204,8 @@ const BUNDLED_BY_EXTENSION = new Map<string, BundledFileIconId>([
 	['htm', 'html'],
 	['svelte', 'svelte'],
 	['vue', 'vue'],
-	['rs', 'rust']
+	['rs', 'rust'],
+	['go', 'go']
 ]);
 
 /**

@@ -40,7 +40,7 @@ import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 import JsonWorker from 'monaco-editor/language/json/json.worker?worker';
 import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
 import { bindMonacoValidation, registerMonacoSchemaProviders } from './monaco-adapter.js';
-import { monacoLanguageIdForPath } from './languages.js';
+import { indentOptionsForPath, monacoLanguageIdForPath } from './languages.js';
 import {
 	boundSnapshot,
 	isJsTsPath,
@@ -161,6 +161,74 @@ function configureTypeScriptDefaults(): void {
 		}
 	} catch {
 		// Older/leaner builds: tokenization and the worker still apply.
+	}
+}
+
+let goLanguageConfigured = false;
+
+/**
+ * Register the Go language configuration Monaco's bundled tokenizer
+ * ships without: line/block comments, bracket pairs, and auto-closing
+ * pairs (identical to upstream Monaco's `go` configuration) plus Go
+ * indentation rules — insert a level after an opening brace/bracket
+ * or a trailing `:`/`(`/`[` continuation, remove one before a closer
+ * or a `case`/`default` label. Syntax editing only: no Go worker,
+ * service, diagnostics, or execution is registered for `go`.
+ */
+function configureGoLanguage(): void {
+	if (goLanguageConfigured) return;
+	goLanguageConfigured = true;
+	try {
+		monaco.languages.setLanguageConfiguration('go', {
+			comments: {
+				lineComment: '//',
+				blockComment: ['/*', '*/']
+			},
+			brackets: [
+				['{', '}'],
+				['[', ']'],
+				['(', ')']
+			],
+			autoClosingPairs: [
+				{ open: '{', close: '}' },
+				{ open: '[', close: ']' },
+				{ open: '(', close: ')' },
+				{ open: '`', close: '`', notIn: ['string'] },
+				{ open: '"', close: '"', notIn: ['string'] },
+				{ open: "'", close: "'", notIn: ['string', 'comment'] }
+			],
+			surroundingPairs: [
+				{ open: '{', close: '}' },
+				{ open: '[', close: ']' },
+				{ open: '(', close: ')' },
+				{ open: '`', close: '`' },
+				{ open: '"', close: '"' },
+				{ open: "'", close: "'" }
+			],
+			indentationRules: {
+				increaseIndentPattern: /^.*(?:\{[^}]*$|\(.*$|\[.*$|:\s*$)/,
+				decreaseIndentPattern: /^\s*(?:\)|\}|\]|case\b.*:|default\s*:)/
+			},
+			onEnterRules: [
+				{
+					beforeText: /^\s*(?:\)|\}|\])\s*$/,
+					afterText: /^\s*$/,
+					action: { indentAction: monaco.languages.IndentAction.Outdent }
+				},
+				{
+					beforeText: /^.*\{\s*$|^\s*(?:case\b.*|default\s*):\s*$/,
+					afterText: /^\s*$/,
+					action: { indentAction: monaco.languages.IndentAction.Indent }
+				},
+				{
+					beforeText: /^.*\{\s*$|^\s*(?:case\b.*|default\s*):\s*$/,
+					afterText: /^.*\}\s*$/,
+					action: { indentAction: monaco.languages.IndentAction.IndentOutdent }
+				}
+			]
+		});
+	} catch {
+		// The bundled tokenizer, comments, and brackets still apply.
 	}
 }
 
@@ -329,7 +397,21 @@ function applyFollowMonacoTheme(themeName: string): void {
 			{ token: 'regexp.js', foreground: chart2.slice(1) },
 			{ token: 'regexp.escape.js', foreground: chart2.slice(1) },
 			{ token: 'regexp.escape.control.js', foreground: chart2.slice(1) },
-			{ token: 'regexp.invalid.js', foreground: danger.slice(1) }
+			{ token: 'regexp.invalid.js', foreground: danger.slice(1) },
+			{ token: 'keyword.go', foreground: chart5.slice(1) },
+			{ token: 'string.go', foreground: chart2.slice(1) },
+			{ token: 'string.escape.go', foreground: chart2.slice(1) },
+			{ token: 'string.escape.invalid.go', foreground: danger.slice(1) },
+			{ token: 'string.invalid.go', foreground: danger.slice(1) },
+			{ token: 'number.go', foreground: chart1.slice(1) },
+			{ token: 'number.float.go', foreground: chart1.slice(1) },
+			{ token: 'number.hex.go', foreground: chart1.slice(1) },
+			{ token: 'number.octal.go', foreground: chart1.slice(1) },
+			{ token: 'number.binary.go', foreground: chart1.slice(1) },
+			{ token: 'comment.go', foreground: muted.slice(1), fontStyle: 'italic' },
+			{ token: 'comment.doc.go', foreground: muted.slice(1), fontStyle: 'italic' },
+			{ token: 'annotation.go', foreground: chart3.slice(1) },
+			{ token: 'delimiter.go', foreground: muted.slice(1) }
 		],
 		colors: {
 			'editor.background': background,
@@ -462,6 +544,7 @@ export class MonacoEngine implements EditorHandle {
 		installWorkerEnvironment();
 		disableBuiltinJsonFeatures();
 		configureTypeScriptDefaults();
+		configureGoLanguage();
 		const initialTheme = applyMonacoTheme(this.#palette);
 		const entry = await this.#modelFor(this.#path, content);
 		if (this.#destroyed) return;
@@ -481,8 +564,7 @@ export class MonacoEngine implements EditorHandle {
 			renderLineHighlight: 'all',
 			guides: { indentation: false },
 			ariaLabel: `Editing ${this.#path}`,
-			tabSize: 2,
-			insertSpaces: true
+			...indentOptionsForPath(this.#path)
 		});
 		this.#contentListener = this.#editor.onDidChangeModelContent(() => {
 			if (this.#destroyed || this.#suppress || !this.#editor) return;
@@ -885,7 +967,7 @@ export class MonacoEngine implements EditorHandle {
 				// in either direction; swap models if it did.
 				const current = this.#swapIfSizeCrossed(path, entry, this.#caretOffset);
 				this.#editor.setModel(current.model);
-				this.#editor.updateOptions({ ariaLabel: `Editing ${path}` });
+				this.#editor.updateOptions({ ariaLabel: `Editing ${path}`, ...indentOptionsForPath(path) });
 			} finally {
 				this.#suppress = false;
 			}
@@ -918,7 +1000,7 @@ export class MonacoEngine implements EditorHandle {
 			this.#suppress = true;
 			try {
 				this.#editor.setModel(entry.model);
-				this.#editor.updateOptions({ ariaLabel: `Editing ${path}` });
+				this.#editor.updateOptions({ ariaLabel: `Editing ${path}`, ...indentOptionsForPath(path) });
 				this.#editor.setPosition(entry.model.getPositionAt(0));
 			} finally {
 				this.#suppress = false;

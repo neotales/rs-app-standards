@@ -6,23 +6,26 @@
  * `yaml`, including the `workspace.*` configuration files), the
  * JavaScript family (`javascript`, `jsx`, `typescript`, and `tsx`
  * variants, including the module extensions `mjs`/`cjs` and
- * `mts`/`cts`), and plain text for everything else. Extension
- * matching is case-insensitive and uses the basename suffix only.
+ * `mts`/`cts`), Go (`go`), and plain text for everything else.
+ * Extension matching is case-insensitive and uses the basename
+ * suffix only.
  *
  * This module imports nothing, so the mapping logic runs headless
  * in tests and neither engine's chunk pulls in the other engine's
  * language support. Monaco collapses the variants onto its two
  * registered language ids (`javascript` covers JSX, `typescript`
  * covers TSX and the module extensions), matching the extensions
- * Monaco itself registers for those ids.
+ * Monaco itself registers for those ids; Go maps to Monaco's
+ * registered `go` id. Syntax only: neither mapping implies any
+ * Go language-service intelligence.
  */
 
 /** Syntax language a workspace path maps to, shared by both engines. */
 export type EditorLanguageId =
-	'json' | 'yaml' | 'javascript' | 'jsx' | 'typescript' | 'tsx' | 'plaintext';
+	'json' | 'yaml' | 'javascript' | 'jsx' | 'typescript' | 'tsx' | 'go' | 'plaintext';
 
 /** Monaco language ids the workspace paths map to. */
-export type MonacoLanguageId = 'json' | 'yaml' | 'javascript' | 'typescript' | 'plaintext';
+export type MonacoLanguageId = 'json' | 'yaml' | 'javascript' | 'typescript' | 'go' | 'plaintext';
 
 /**
  * The editor syntax language for a workspace-relative path, by
@@ -41,6 +44,7 @@ export function editorLanguageForPath(path: string): EditorLanguageId {
 	}
 	if (lower.endsWith('.json')) return 'json';
 	if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return 'yaml';
+	if (lower.endsWith('.go')) return 'go';
 	return 'plaintext';
 }
 
@@ -50,6 +54,23 @@ export function editorLanguageForPath(path: string): EditorLanguageId {
  * `typescript`, and JSX and the JavaScript module extensions under
  * `javascript`, so the CodeMirror variants collapse onto those ids.
  */
+/** Indentation a syntax language expects: Go uses tabs, the rest insert spaces. */
+export interface EditorIndentOptions {
+	tabSize: number;
+	insertSpaces: boolean;
+}
+
+/**
+ * The indent options for a workspace-relative path. Go follows the
+ * gofmt convention (tab indentation, width 4); every other mapped
+ * language keeps the workspace's two-space insertion.
+ */
+export function indentOptionsForPath(path: string): EditorIndentOptions {
+	return editorLanguageForPath(path) === 'go'
+		? { tabSize: 4, insertSpaces: false }
+		: { tabSize: 2, insertSpaces: true };
+}
+
 export function monacoLanguageIdForPath(path: string): MonacoLanguageId {
 	switch (editorLanguageForPath(path)) {
 		case 'json':
@@ -62,6 +83,8 @@ export function monacoLanguageIdForPath(path: string): MonacoLanguageId {
 		case 'tsx':
 		case 'typescript':
 			return 'typescript';
+		case 'go':
+			return 'go';
 		case 'plaintext':
 			return 'plaintext';
 	}

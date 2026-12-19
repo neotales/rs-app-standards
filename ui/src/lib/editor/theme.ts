@@ -540,7 +540,21 @@ export function editorPaletteMonacoTheme(palette: EditorPalette): MonacoPaletteT
 			{ token: 'regexp.js', foreground: bare(tokens.string) },
 			{ token: 'regexp.escape.js', foreground: bare(tokens.string) },
 			{ token: 'regexp.escape.control.js', foreground: bare(tokens.string) },
-			{ token: 'regexp.invalid.js', foreground: bare(tokens.error) }
+			{ token: 'regexp.invalid.js', foreground: bare(tokens.error) },
+			{ token: 'keyword.go', foreground: bare(tokens.keyword) },
+			{ token: 'string.go', foreground: bare(tokens.string) },
+			{ token: 'string.escape.go', foreground: bare(tokens.string) },
+			{ token: 'string.escape.invalid.go', foreground: bare(tokens.error) },
+			{ token: 'string.invalid.go', foreground: bare(tokens.error) },
+			{ token: 'number.go', foreground: bare(tokens.number) },
+			{ token: 'number.float.go', foreground: bare(tokens.number) },
+			{ token: 'number.hex.go', foreground: bare(tokens.number) },
+			{ token: 'number.octal.go', foreground: bare(tokens.number) },
+			{ token: 'number.binary.go', foreground: bare(tokens.number) },
+			{ token: 'comment.go', foreground: bare(tokens.comment), fontStyle: 'italic' },
+			{ token: 'comment.doc.go', foreground: bare(tokens.comment), fontStyle: 'italic' },
+			{ token: 'annotation.go', foreground: bare(tokens.type) },
+			{ token: 'delimiter.go', foreground: bare(tokens.punctuation) }
 		],
 		colors: {
 			'editor.background': tokens.background,

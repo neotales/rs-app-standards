@@ -27,14 +27,24 @@
  * `mjs`/`cjs`/`mts`/`cts` module extensions) is highlighted by
  * `@codemirror/lang-javascript`, so TypeScript files are coloured
  * like the JSON/YAML examples instead of rendering as plain text.
+ * Go files (`.go`) are highlighted by `@codemirror/lang-go` with
+ * its bundled indentation, comment tokens, and bracket data plus
+ * bracket matching/closing — syntax editing only, with no Go
+ * language service, diagnostics, or code execution.
  */
-import { completionKeymap } from '@codemirror/autocomplete';
+import { closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
 import { history, historyKeymap, defaultKeymap } from '@codemirror/commands';
+import { go as cmGo } from '@codemirror/lang-go';
 import { javascript as cmJavascript } from '@codemirror/lang-javascript';
 import { json as cmJson } from '@codemirror/lang-json';
 import { yaml as cmYaml } from '@codemirror/lang-yaml';
 import { tags } from '@lezer/highlight';
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import {
+	HighlightStyle,
+	bracketMatching,
+	indentOnInput,
+	syntaxHighlighting
+} from '@codemirror/language';
 import type { EditorState, Extension } from '@codemirror/state';
 import { EditorState as State } from '@codemirror/state';
 import { EditorView, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view';
@@ -100,10 +110,11 @@ export const vaelHighlightStyle = HighlightStyle.define([
 /**
  * The CodeMirror syntax extension for a workspace path, from the
  * shared language mapping (`languages.ts`): JSON and YAML keep
- * their dedicated parsers, and the JavaScript family is served by
+ * their dedicated parsers, the JavaScript family is served by
  * `@codemirror/lang-javascript` with the `typescript` and `jsx`
- * options for the TS/TSX variants. Plain-text files get no
- * language extension.
+ * options for the TS/TSX variants, and Go by
+ * `@codemirror/lang-go`. Plain-text files get no language
+ * extension.
  */
 export function codemirrorLanguageForPath(path: string): Extension | undefined {
 	switch (editorLanguageForPath(path)) {
@@ -111,6 +122,8 @@ export function codemirrorLanguageForPath(path: string): Extension | undefined {
 			return cmJson();
 		case 'yaml':
 			return cmYaml();
+		case 'go':
+			return cmGo();
 		case 'javascript':
 			return cmJavascript();
 		case 'jsx':
@@ -254,6 +267,9 @@ export class CodemirrorEngine implements EditorHandle {
 		tsProvider: TsIntelligenceProvider | null
 	): Extension[] {
 		const language = codemirrorLanguageForPath(path);
+		// Go indents with a tab (gofmt style); every other file keeps
+		// the two-space insertion the workspace has always used.
+		const tabInsert = editorLanguageForPath(path) === 'go' ? '\t' : '  ';
 		const extensions: Extension[] = [
 			lineNumbers(),
 			highlightActiveLine(),
@@ -262,7 +278,7 @@ export class CodemirrorEngine implements EditorHandle {
 				{
 					key: 'Tab',
 					run: (view) => {
-						view.dispatch(view.state.replaceSelection('  '));
+						view.dispatch(view.state.replaceSelection(tabInsert));
 						return true;
 					}
 				},
@@ -361,6 +377,20 @@ export class CodemirrorEngine implements EditorHandle {
 			);
 		} else if (language) {
 			extensions.push(language);
+			if (editorLanguageForPath(path) === 'go') {
+				// lang-go supplies the indentation rules, comment tokens,
+				// and bracket pairs as language data; these extensions
+				// turn that data on (re-indent on input, matched and
+				// auto-closed brackets). Local name/keyword completions
+				// bundled with lang-go stay available through the shared
+				// completion keymap, but no Go service or diagnostics run.
+				extensions.push(
+					indentOnInput(),
+					bracketMatching(),
+					closeBrackets(),
+					keymap.of(closeBracketsKeymap)
+				);
+			}
 		}
 		return extensions;
 	}

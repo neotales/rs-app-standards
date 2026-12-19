@@ -14,6 +14,13 @@ const entries = all.filter((e) =>
 );
 
 describe('layouts examples', () => {
+	it('includes the Go sample in the chart/layout inventory as kind GO', () => {
+		const go = all.find((entry) => entry.path === 'src/lib/notes.go');
+		expect(go?.kind).toBe('GO');
+		expect(go?.lines).toBeGreaterThan(10);
+		expect(go?.characters).toBe(go?.content.length);
+	});
+
 	it('projects overview searches real entries and toggles grid/list', async () => {
 		const onOpen = vi.fn();
 		render(ProjectsOverview, { props: { entries, onOpen } });

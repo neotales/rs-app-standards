@@ -26,6 +26,7 @@ exactly as written.
 - src/lib/search.ts — literal text search across every note.
 - src/lib/storage.ts — where notes are read from and written to.
 - src/lib/theme.ts — how the saved theme preference is applied.
+- src/lib/notes.go — the same note titles as a small Go example.
 - config/notes.json — which folders count as the notebook.
 - config/workspace.json and config/workspace.yaml — the same notebook
   settings in JSON and YAML, checked against one shared schema (try
@@ -211,6 +212,42 @@ export function applyTheme(
 }
 `;
 
+const notesGo = String.raw`// Note titles in Go: trim surrounding space and skip empty notes.
+package lib
+
+import "strings"
+
+// Title returns the trimmed title, or an empty string for a blank note.
+func Title(text string) string {
+	return strings.TrimSpace(text)
+}
+
+// Titles returns the non-empty titles, in the order they were given.
+func Titles(texts []string) []string {
+	titles := make([]string, 0, len(texts))
+	for _, text := range texts {
+		if title := Title(text); title != "" {
+			titles = append(titles, title)
+		}
+	}
+	return titles
+}
+
+/* A note keeps its title separate from its body text. */
+type Note struct {
+	Title string
+	Body  string
+}
+
+// Summary is a one-line description such as "Shopping: milk, eggs".
+func (n Note) Summary() string {
+	if n.Title == "" {
+		return n.Body
+	}
+	return n.Title + ": " + n.Body
+}
+`;
+
 const notesJson = String.raw`{
 	"notebook": "fieldnotes",
 	"folders": ["notes", "archive"],
@@ -262,5 +299,6 @@ export const SAMPLE_FILES: WorkspaceFile[] = [
 	{ path: 'src/main.ts', content: mainTs },
 	{ path: 'src/lib/search.ts', content: searchTs },
 	{ path: 'src/lib/storage.ts', content: storageTs },
-	{ path: 'src/lib/theme.ts', content: themeTs }
+	{ path: 'src/lib/theme.ts', content: themeTs },
+	{ path: 'src/lib/notes.go', content: notesGo }
 ];

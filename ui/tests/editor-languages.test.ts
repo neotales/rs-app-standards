@@ -3,8 +3,14 @@ import { EditorState } from '@codemirror/state';
 import { highlightTree } from '@lezer/highlight';
 import { describe, expect, it } from 'vitest';
 import { codemirrorLanguageForPath, vaelHighlightStyle } from '#lib/editor/codemirror-engine.js';
-import { editorLanguageForPath, monacoLanguageIdForPath } from '#lib/editor/languages.js';
+import {
+	editorLanguageForPath,
+	indentOptionsForPath,
+	monacoLanguageIdForPath
+} from '#lib/editor/languages.js';
 import { editorPaletteById, editorPaletteMonacoTheme } from '#lib/editor/theme.js';
+import { boundSnapshot, isJsTsPath } from '#lib/editor/ts-bounds.js';
+import { SAMPLE_FILES } from '#lib/workspace/files.js';
 
 /** The CSS rules behind the shared CodeMirror highlight style, by class name. */
 function highlightRules(): Map<string, string> {
@@ -68,6 +74,23 @@ export function View(): string {
 }
 `;
 
+const GO_DOC = `// a go module
+package lib
+
+import "strings"
+
+/* block comment */
+func Count(texts []string) int {
+	n := 42
+	for _, text := range texts {
+		if strings.TrimSpace(text) != "" {
+			n++
+		}
+	}
+	return n
+}
+`;
+
 describe('shared editor language mapping', () => {
 	it('maps the schema formats and keeps JSON/YAML handling unchanged', () => {
 		expect(editorLanguageForPath('config/workspace.json')).toBe('json');
@@ -100,6 +123,43 @@ describe('shared editor language mapping', () => {
 		expect(monacoLanguageIdForPath('src/module.mjs')).toBe('javascript');
 		expect(monacoLanguageIdForPath('src/legacy.cjs')).toBe('javascript');
 		expect(monacoLanguageIdForPath('src/View.jsx')).toBe('javascript');
+	});
+
+	it('maps Go files in both engines, case-insensitively', () => {
+		expect(editorLanguageForPath('src/lib/notes.go')).toBe('go');
+		expect(editorLanguageForPath('src/lib/NOTES.GO')).toBe('go');
+		expect(monacoLanguageIdForPath('src/lib/notes.go')).toBe('go');
+		expect(codemirrorLanguageForPath('src/lib/notes.go')).toBeDefined();
+	});
+
+	it('gives Go tab indentation and keeps two spaces elsewhere', () => {
+		expect(indentOptionsForPath('src/lib/notes.go')).toEqual({ tabSize: 4, insertSpaces: false });
+		expect(indentOptionsForPath('src/main.ts')).toEqual({ tabSize: 2, insertSpaces: true });
+		expect(indentOptionsForPath('config/workspace.json')).toEqual({
+			tabSize: 2,
+			insertSpaces: true
+		});
+	});
+
+	it('keeps Go files out of the bounded JS/TS worker snapshot', () => {
+		expect(isJsTsPath('src/lib/notes.go')).toBe(false);
+		const bounded = boundSnapshot(
+			{
+				'src/lib/notes.go': GO_DOC,
+				'src/main.ts': TS_DOC
+			},
+			'src/lib/notes.go'
+		);
+		expect(Object.keys(bounded)).toEqual(['src/main.ts']);
+	});
+
+	it('ships an idiomatic tab-indented Go sample file', () => {
+		const go = SAMPLE_FILES.find((file) => file.path === 'src/lib/notes.go');
+		if (!go) throw new Error('Go sample missing');
+		expect(go.content).toContain('package lib');
+		expect(go.content).toContain('func Title(text string) string {');
+		expect(go.content).toContain('\treturn strings.TrimSpace(text)');
+		expect(go.content).toContain('// Note titles in Go');
 	});
 
 	it('leaves other files as plain text in both engines', () => {
@@ -175,6 +235,25 @@ describe('CodeMirror JavaScript/TypeScript highlighting', () => {
 	});
 });
 
+describe('CodeMirror Go highlighting', () => {
+	it('colours keyword, string, comment, and number in .go files', () => {
+		expect(ruleAt('src/lib/notes.go', GO_DOC, '// a go')).toContain('var(--vael-editor-comment');
+		expect(ruleAt('src/lib/notes.go', GO_DOC, '/* block')).toContain('var(--vael-editor-comment');
+		expect(ruleAt('src/lib/notes.go', GO_DOC, 'package')).toContain('var(--vael-editor-keyword');
+		expect(ruleAt('src/lib/notes.go', GO_DOC, 'func')).toContain('var(--vael-editor-keyword');
+		expect(ruleAt('src/lib/notes.go', GO_DOC, '"strings"')).toContain('var(--vael-editor-string');
+		expect(ruleAt('src/lib/notes.go', GO_DOC, '42')).toContain('var(--vael-editor-number');
+		// The four roles stay visibly distinct from each other.
+		const rules = new Set([
+			ruleAt('src/lib/notes.go', GO_DOC, '// a go'),
+			ruleAt('src/lib/notes.go', GO_DOC, 'package'),
+			ruleAt('src/lib/notes.go', GO_DOC, '"strings"'),
+			ruleAt('src/lib/notes.go', GO_DOC, '42')
+		]);
+		expect(rules.size).toBe(4);
+	});
+});
+
 describe('Monaco palette theme JavaScript/TypeScript scopes', () => {
 	it('maps the .ts scopes onto the shared roles', () => {
 		const dracula = editorPaletteById('dracula');
@@ -205,5 +284,26 @@ describe('Monaco palette theme JavaScript/TypeScript scopes', () => {
 		expect(rule('number.js')?.foreground).toBe(latte.tokens.number.slice(1));
 		expect(rule('comment.js')?.foreground).toBe(latte.tokens.comment.slice(1));
 		expect(rule('type.identifier.js')?.foreground).toBe(latte.tokens.type.slice(1));
+	});
+
+	it('maps the .go scopes onto the shared roles', () => {
+		const dracula = editorPaletteById('dracula');
+		if (!dracula) throw new Error('dracula missing');
+		const theme = editorPaletteMonacoTheme(dracula);
+		const rule = (token: string) => theme.rules.find((entry) => entry.token === token);
+		expect(rule('keyword.go')?.foreground).toBe(dracula.tokens.keyword.slice(1));
+		expect(rule('string.go')?.foreground).toBe(dracula.tokens.string.slice(1));
+		expect(rule('string.escape.go')?.foreground).toBe(dracula.tokens.string.slice(1));
+		expect(rule('string.invalid.go')?.foreground).toBe(dracula.tokens.error.slice(1));
+		expect(rule('number.go')?.foreground).toBe(dracula.tokens.number.slice(1));
+		expect(rule('number.float.go')?.foreground).toBe(dracula.tokens.number.slice(1));
+		expect(rule('number.hex.go')?.foreground).toBe(dracula.tokens.number.slice(1));
+		expect(rule('comment.go')).toMatchObject({
+			foreground: dracula.tokens.comment.slice(1),
+			fontStyle: 'italic'
+		});
+		expect(rule('comment.doc.go')?.foreground).toBe(dracula.tokens.comment.slice(1));
+		expect(rule('annotation.go')?.foreground).toBe(dracula.tokens.type.slice(1));
+		expect(rule('delimiter.go')?.foreground).toBe(dracula.tokens.punctuation.slice(1));
 	});
 });

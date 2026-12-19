@@ -299,6 +299,7 @@ export function listExportedSymbols(files: WorkspaceFile[] = SAMPLE_FILES): Expo
 }
 
 function languageFor(path: string): string {
+	if (path.endsWith('.go')) return 'Go';
 	if (path.endsWith('.ts')) return 'TypeScript';
 	if (path.endsWith('.json')) return 'JSON';
 	if (path.endsWith('.yaml') || path.endsWith('.yml')) return 'YAML';

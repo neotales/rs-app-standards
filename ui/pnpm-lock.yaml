@@ -13,6 +13,9 @@ importers:
       '@codemirror/commands':
         specifier: 6.11.2
         version: 6.11.2
+      '@codemirror/lang-go':
+        specifier: 6.0.1
+        version: 6.0.1
       '@codemirror/lang-javascript':
         specifier: 6.2.5
         version: 6.2.5
@@ -197,6 +200,12 @@ packages:
     resolution:
       {
         integrity: sha512-NbH6Q9lmcXvf9s5/mMJIwL2Hjl2NEdsN/dDlezGnaFOQgNZ59dT7ndKUf21/PIjJacD/Ti2Ifi4TsBkO6WHvsg==
+      }
+
+  '@codemirror/lang-go@6.0.1':
+    resolution:
+      {
+        integrity: sha512-7fNvbyNylvqCphW9HD6WFnRpcDjr+KXX/FgqXy5H5ZS0eC5edDljukm/yNgYkwTsgp2busdod50AOTIy6Jikfg==
       }
 
   '@codemirror/lang-javascript@6.2.5':
@@ -467,6 +476,12 @@ packages:
     resolution:
       {
         integrity: sha512-3+3PN+M/3xSjrlQz8/wBPOl+JYGJ+G37ZszHfnhphFwj41qPUPxsz4WEic3ZyVpL23rX1qefaGqz0lA7jGUqwg==
+      }
+
+  '@lezer/go@1.0.3':
+    resolution:
+      {
+        integrity: sha512-7AyEJnfruE+WE1oqnU7EmQai9i1IjcdjfZpC3dX3pjJ1N5oLG6kqp7wk2phsdt3TRFmLPl97mdYXq+DGYl2IVg==
       }
 
   '@lezer/highlight@1.2.5':
@@ -3133,6 +3148,14 @@ snapshots:
       '@codemirror/view': 6.44.3
       '@lezer/common': 1.5.7
 
+  '@codemirror/lang-go@6.0.1':
+    dependencies:
+      '@codemirror/autocomplete': 6.20.4
+      '@codemirror/language': 6.13.1
+      '@codemirror/state': 6.7.6
+      '@lezer/common': 1.5.7
+      '@lezer/go': 1.0.3
+
   '@codemirror/lang-javascript@6.2.5':
     dependencies:
       '@codemirror/autocomplete': 6.20.4
@@ -3306,6 +3329,12 @@ snapshots:
       d3-time-format: 4.1.1
 
   '@lezer/common@1.5.7': {}
+
+  '@lezer/go@1.0.3':
+    dependencies:
+      '@lezer/common': 1.5.7
+      '@lezer/highlight': 1.2.5
+      '@lezer/lr': 1.4.14
 
   '@lezer/highlight@1.2.5':
     dependencies:
