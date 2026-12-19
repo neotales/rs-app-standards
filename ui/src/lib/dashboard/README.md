@@ -79,9 +79,9 @@ widgets:
 
 A launcher `url` must be either a known internal route (`/`, `/chat`,
 `/logs`, `/diagnostics`, `/appearance`, `/sign-in`, `/dashboard`,
-`/components`, `/layouts`, or one level below `components`/`layouts`)
-Duplicate launcher links are allowed; entries render by position.
+`/components`, `/layouts`, or one level below `components`/`layouts`),
 or an absolute `https:` URL with a valid host and no credentials.
+Duplicate launcher links are allowed; entries render by position.
 Other schemes, protocol-relative URLs, backslashes and unknown internal
 paths are rejected.
 
@@ -98,7 +98,9 @@ for the two chart kinds). `parse(export(config))` returns the same
 normalised config. The byte cap is enforced on the canonical form at
 every acceptance point (import, save, load): a schema-valid config
 whose canonical YAML would exceed 64 KiB (for example many multibyte
-notes) is refused rather than persisted, preserving prior data. Parsing uses the direct dependency
+notes, or a compact flow-style document that normalization expands)
+is refused at import — before preview/apply — and never persisted,
+preserving prior data. Parsing uses the direct dependency
 `yaml@2.8.3` (eemeli/yaml, MIT) — the already-transitive parser of
 `yaml-language-server`, now explicit; verified license and bundle
 footprint are recorded in the dashboard tests.

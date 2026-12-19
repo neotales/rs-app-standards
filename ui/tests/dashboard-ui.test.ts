@@ -3,6 +3,7 @@ import { axe } from 'vitest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DashboardRoute from '#lib/components/dashboard/DashboardRoute.svelte';
 import { DASHBOARD_STORAGE_KEY } from '#lib/dashboard/storage.js';
+import { utf8ByteLength } from '#lib/dashboard/yaml.js';
 import { projectEntries } from '#lib/layouts/projects.js';
 
 // layerchart observes container sizes; jsdom has no ResizeObserver.
@@ -229,6 +230,40 @@ describe('dashboard route', () => {
 		).toBe(true);
 		await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 		expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeTruthy();
+	});
+
+	it('canonical-over-limit import offers no preview and preserves state', async () => {
+		// Compact flow source (under 64 KiB) whose canonical form blows
+		// the cap: import acceptance must refuse it at preview time.
+		const itemText = 'x\n'.repeat(60);
+		let source = 'version: 1\ntitle: X\nwidgets:\n';
+		for (let w = 0; w < 8; w++) {
+			const items = Array.from(
+				{ length: 32 },
+				() => `{text: ${JSON.stringify(itemText)}, done: false}`
+			).join(',');
+			source += `  - {id: c${w}, kind: checklist, width: 4, title: T${w}, settings: {items: [${items}]}}\n`;
+		}
+		expect(utf8ByteLength(source)).toBeLessThan(65536);
+
+		render(DashboardRoute, { props: { entries } });
+		await screen.findByRole('heading', { name: 'Dashboard' });
+		await fireEvent.click(screen.getByRole('button', { name: 'YAML menu' }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Import YAML/ }));
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.input(within(dialog).getByLabelText('YAML'), { target: { value: source } });
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Preview import' }));
+		expect(
+			await within(dialog).findByText(/canonical YAML exceeds 65536 UTF-8 bytes/)
+		).toBeTruthy();
+		expect(within(dialog).queryByText(/Preview:/)).toBeNull();
+		expect(
+			(within(dialog).getByRole('button', { name: 'Apply preview' }) as HTMLButtonElement).disabled
+		).toBe(true);
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+		// Current view and saved state untouched.
+		expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeTruthy();
+		expect(localStorage.getItem(DASHBOARD_STORAGE_KEY)).toBeNull();
 	});
 
 	it('duplicate launcher links render by position without key collisions', async () => {

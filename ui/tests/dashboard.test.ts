@@ -3,6 +3,7 @@ import {
 	DASHBOARD_STORAGE_KEY,
 	DEFAULT_DASHBOARD,
 	exportDashboardYaml,
+	utf8ByteLength,
 	withinCanonicalByteCap,
 	isSafeDashboardUrl,
 	loadDashboard,
@@ -184,6 +185,56 @@ describe('dashboard browser-local storage', () => {
 		const result = saveDashboard(changed, storage);
 		expect(result.ok).toBe(false);
 		expect(loadDashboard(storage).config?.title).toBe(DEFAULT_DASHBOARD.title);
+	});
+
+	it('import rejects a compact document whose canonical form exceeds the byte cap', () => {
+		// Flow-style source with escaped newlines: 52,837 bytes (under the
+		// cap), but canonical block export expands line indentation and
+		// exceeds 220k bytes. Import must refuse at preview/apply time,
+		// not defer the failure to Save.
+		const itemText = 'x\n'.repeat(60);
+		let source = 'version: 1\ntitle: X\nwidgets:\n';
+		for (let w = 0; w < 8; w++) {
+			const items = Array.from(
+				{ length: 32 },
+				() => `{text: ${JSON.stringify(itemText)}, done: false}`
+			).join(',');
+			source += `  - {id: c${w}, kind: checklist, width: 4, title: T${w}, settings: {items: [${items}]}}\n`;
+		}
+		expect(utf8ByteLength(source)).toBeLessThan(65536);
+		// The document is schema-valid once normalized (defaults aside),
+		// so the rejection must come from the canonical byte cap.
+		const result = parseDashboardYaml(source);
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			expect(result.errors.join('\n')).toMatch(
+				/canonical YAML exceeds 65536 UTF-8 bytes after normalization/
+			);
+		}
+	});
+
+	it('a config just under the canonical byte cap imports and round-trips', () => {
+		// Tune 32 notes widgets so the canonical export lands within a
+		// few hundred bytes of the cap, then verify acceptance + round-trip.
+		const build = (perWidget: number) => ({
+			version: 1 as const,
+			title: 'Boundary',
+			widgets: Array.from({ length: 32 }, (_, i) => ({
+				id: `note-${i}`,
+				kind: 'notes' as const,
+				width: 4 as const,
+				title: `N${i}`,
+				settings: { text: 'x'.repeat(perWidget) }
+			}))
+		});
+		const emptyLen = utf8ByteLength(exportDashboardYaml(build(0)));
+		const perWidget = Math.min(2000, Math.floor((65536 - 128 - emptyLen) / 32));
+		const config = build(perWidget);
+		const canonical = exportDashboardYaml(config);
+		expect(utf8ByteLength(canonical)).toBeLessThanOrEqual(65536);
+		expect(utf8ByteLength(canonical)).toBeGreaterThan(65536 - 1024);
+		const reparsed = parseDashboardYaml(canonical);
+		expect(reparsed).toEqual({ ok: true, config });
 	});
 
 	it('canonical byte cap refuses multibyte-heavy configs and preserves prior save', () => {

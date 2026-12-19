@@ -129,7 +129,21 @@ export function parseDashboardYaml(text: string): ImportResult {
 			errors: [`document: ${error instanceof Error ? firstLine(error.message) : 'parse failed'}`]
 		};
 	}
-	return validateDashboardConfig(value);
+	const result = validateDashboardConfig(value);
+	if (!result.ok) return result;
+	// Canonical cap at import acceptance: normalization (materialized
+	// defaults, canonical block formatting) can grow a compact valid
+	// document past the byte limit even when the input itself fits.
+	// Refuse here — before preview/apply — rather than at Save time.
+	if (!withinCanonicalByteCap(result.config)) {
+		return {
+			ok: false,
+			errors: [
+				`document: canonical YAML exceeds ${DASHBOARD_LIMITS.maxYamlBytes} UTF-8 bytes after normalization (compact input expands on canonical export); reduce or shorten content and try again`
+			]
+		};
+	}
+	return result;
 }
 
 function orderedWidget(widget: DashboardConfig['widgets'][number]): Record<string, unknown> {
