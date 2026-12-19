@@ -57,7 +57,7 @@ export const WIDGET_REGISTRY: readonly WidgetDefinition[] = [
 	{
 		kind: 'area-chart',
 		label: 'Activity chart',
-		description: 'Lines per bundled sample file (sample data, labelled).',
+		description: 'Lines per bundled sample file (sample data, labelled; reflects local edits).',
 		icon: ChartArea as RegistryIcon,
 		defaultWidth: 8,
 		defaultSettings: () =>
@@ -66,7 +66,7 @@ export const WIDGET_REGISTRY: readonly WidgetDefinition[] = [
 	{
 		kind: 'donut-chart',
 		label: 'Category breakdown',
-		description: 'Line share by file kind (sample data, labelled).',
+		description: 'Line share by file kind (sample data, labelled; reflects local edits).',
 		icon: Donut as RegistryIcon,
 		defaultWidth: 4,
 		defaultSettings: () =>
@@ -74,8 +74,8 @@ export const WIDGET_REGISTRY: readonly WidgetDefinition[] = [
 	},
 	{
 		kind: 'recent-files',
-		label: 'Recent workspace files',
-		description: 'The bundled sample files, opened in the workspace.',
+		label: 'Workspace files',
+		description: 'Bundled sample workspace files in navigator order, opened in the workspace.',
 		icon: FolderOpen as RegistryIcon,
 		defaultWidth: 8,
 		defaultSettings: () =>

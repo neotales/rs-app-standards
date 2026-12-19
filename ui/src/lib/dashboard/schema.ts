@@ -65,16 +65,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Depth of a parsed value (`1` for a scalar), for the nesting bound. */
+/**
+ * Depth of a parsed value (`1` for a scalar), for the nesting bound.
+ * Iterative (explicit stack) so adversarially deep values return a
+ * large depth instead of overflowing the call stack; traversal stops
+ * as soon as the depth exceeds the bound.
+ */
 export function valueDepth(value: unknown): number {
-	if (Array.isArray(value)) {
-		return value.length === 0 ? 1 : 1 + Math.max(...value.map(valueDepth));
+	let max = 1;
+	const stack: { value: unknown; depth: number }[] = [{ value, depth: 1 }];
+	while (stack.length > 0) {
+		const { value: current, depth } = stack.pop() as { value: unknown; depth: number };
+		if (depth > max) max = depth;
+		if (max > DASHBOARD_LIMITS.maxDepth) return max;
+		if (Array.isArray(current)) {
+			for (const item of current) stack.push({ value: item, depth: depth + 1 });
+		} else if (isRecord(current)) {
+			for (const item of Object.values(current)) stack.push({ value: item, depth: depth + 1 });
+		}
 	}
-	if (isRecord(value)) {
-		const values = Object.values(value);
-		return values.length === 0 ? 1 : 1 + Math.max(...values.map(valueDepth));
-	}
-	return 1;
+	return max;
 }
 
 /**

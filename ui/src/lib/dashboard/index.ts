@@ -32,6 +32,8 @@ export {
 	YAML_PARSER_PACKAGE,
 	exportDashboardYaml,
 	parseDashboardYaml,
+	utf8ByteLength,
+	withinCanonicalByteCap,
 	type ImportResult
 } from './yaml.js';
 export {

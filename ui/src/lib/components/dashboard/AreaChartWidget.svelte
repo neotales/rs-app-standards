@@ -41,7 +41,9 @@
 {/snippet}
 
 <div class="space-y-3">
-	<p class="text-xs text-muted-foreground">Sample data — lines in each bundled workspace file.</p>
+	<p class="text-xs text-muted-foreground">
+		Sample data — lines in each bundled workspace file, reflecting current local edits.
+	</p>
 	{#if data.length === 0}
 		<p role="status" class="text-sm text-muted-foreground">No sample files to chart.</p>
 	{:else}

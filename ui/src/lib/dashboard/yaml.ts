@@ -24,32 +24,65 @@ function firstLine(message: string): string {
 	return message.split('\n')[0].replace(/:?\s*$/, '');
 }
 
-/** Reject aliases, anchors, explicit tags and merge keys anywhere in the AST. */
-function astProblems(node: Node | null, path: string, problems: string[]): void {
-	if (node === null || typeof node !== 'object') return;
-	if (node.constructor.name === 'Alias') {
-		problems.push(`${path}: aliases are not allowed`);
-		return;
-	}
-	const tagged = node as Node & { anchor?: unknown; tag?: unknown };
-	if (typeof tagged.anchor === 'string' && tagged.anchor !== '') {
-		problems.push(`${path}: anchors are not allowed`);
-	}
-	if (typeof tagged.tag === 'string' && tagged.tag !== '') {
-		problems.push(`${path}: tags are not allowed`);
-	}
-	const items = (node as { items?: unknown[] }).items;
-	if (Array.isArray(items)) {
-		items.forEach((item, i) => {
-			const pair = item as { key?: Node | null; value?: Node | null };
+/**
+ * Walk the AST iteratively (explicit stack, no recursion) rejecting
+ * aliases, anchors, explicit tags, merge keys — and enforcing the
+ * nesting bound *during* traversal, before any recursive conversion
+ * (`toJS`) can overflow the stack on a deeply nested document.
+ * Container depth counts maps/sequences only: parsed value depth is
+ * container depth + 1 (a scalar leaf), so containers may nest at most
+ * `maxDepth - 1` levels.
+ */
+function astProblems(root: Node | null): string[] {
+	const problems: string[] = [];
+	const maxContainers = DASHBOARD_LIMITS.maxDepth - 1;
+	type Frame = { node: Node; path: string; containers: number };
+	const stack: Frame[] = root === null ? [] : [{ node: root, path: 'document', containers: 0 }];
+	let depthReported = false;
+	while (stack.length > 0) {
+		const frame = stack.pop() as Frame;
+		const { node, path, containers } = frame;
+		if (node.constructor.name === 'Alias') {
+			problems.push(`${path}: aliases are not allowed`);
+			continue;
+		}
+		const tagged = node as Node & { anchor?: unknown; tag?: unknown };
+		if (typeof tagged.anchor === 'string' && tagged.anchor !== '') {
+			problems.push(`${path}: anchors are not allowed`);
+		}
+		if (typeof tagged.tag === 'string' && tagged.tag !== '') {
+			problems.push(`${path}: tags are not allowed`);
+		}
+		const items = (node as { items?: unknown[] }).items;
+		if (!Array.isArray(items)) continue;
+		const nextContainers = containers + 1;
+		if (nextContainers > maxContainers) {
+			if (!depthReported) {
+				problems.push(`document: nesting exceeds ${DASHBOARD_LIMITS.maxDepth} levels`);
+				depthReported = true;
+			}
+			continue;
+		}
+		// Push children in reverse so traversal order stays document order.
+		for (let i = items.length - 1; i >= 0; i -= 1) {
+			const pair = items[i] as { key?: Node | null; value?: Node | null };
+			const value = (pair.value ?? (items[i] as Node)) as Node;
 			if (pair.key && pair.key.constructor.name === 'Scalar') {
 				const keyValue = (pair.key as { value?: unknown }).value;
 				if (keyValue === '<<') problems.push(`${path}: merge keys are not allowed`);
 			}
-			astProblems(pair.key ?? null, `${path}[${i}].key`, problems);
-			astProblems(pair.value ?? (item as Node), `${path}[${i}]`, problems);
-		});
+			stack.push({ node: value, path: `${path}[${i}]`, containers: nextContainers });
+			if (pair.key) {
+				stack.push({ node: pair.key, path: `${path}[${i}].key`, containers: nextContainers });
+			}
+		}
 	}
+	return problems;
+}
+
+/** UTF-8 byte length of a string. */
+export function utf8ByteLength(text: string): number {
+	return new TextEncoder().encode(text).length;
 }
 
 export type ImportResult = ValidationResult;
@@ -81,9 +114,11 @@ export function parseDashboardYaml(text: string): ImportResult {
 	}
 	const doc = docs[0];
 	const errors: string[] = doc.errors.map((e) => `document: ${firstLine(e.message)}`);
-	const problems: string[] = [];
-	astProblems(doc.contents ?? null, 'document', problems);
-	errors.push(...problems);
+	try {
+		errors.push(...astProblems(doc.contents ?? null));
+	} catch (error) {
+		errors.push(`document: ${error instanceof Error ? firstLine(error.message) : 'parse failed'}`);
+	}
 	if (errors.length > 0) return { ok: false, errors };
 	let value: unknown;
 	try {
@@ -136,7 +171,10 @@ function orderedWidget(widget: DashboardConfig['widgets'][number]): Record<strin
 /**
  * Serialise a (normalised) config to canonical YAML v1. The input is
  * re-validated first; invalid configs throw rather than emit a document
- * this module would refuse to import back.
+ * this module would refuse to import back. The canonical form must also
+ * fit the import byte cap — schema-valid configs can exceed it (e.g.
+ * many multibyte notes), and those throw here instead of exporting a
+ * document this module would reject on re-import.
  */
 export function exportDashboardYaml(config: DashboardConfig): string {
 	const result = validateDashboardConfig(config);
@@ -148,5 +186,24 @@ export function exportDashboardYaml(config: DashboardConfig): string {
 		title: result.config.title,
 		widgets: result.config.widgets.map(orderedWidget)
 	};
-	return stringify(ordered, { indent: 2, lineWidth: 0 });
+	const text = stringify(ordered, { indent: 2, lineWidth: 0 });
+	if (utf8ByteLength(text) > DASHBOARD_LIMITS.maxYamlBytes) {
+		throw new Error(
+			`Canonical YAML exceeds ${DASHBOARD_LIMITS.maxYamlBytes} UTF-8 bytes; it would not re-import`
+		);
+	}
+	return text;
+}
+
+/**
+ * Whether a config's canonical YAML fits the import byte cap. Used at
+ * every acceptance point (save, load) so no path can persist a config
+ * whose export could not be imported back.
+ */
+export function withinCanonicalByteCap(config: DashboardConfig): boolean {
+	try {
+		return utf8ByteLength(exportDashboardYaml(config)) <= DASHBOARD_LIMITS.maxYamlBytes;
+	} catch {
+		return false;
+	}
 }

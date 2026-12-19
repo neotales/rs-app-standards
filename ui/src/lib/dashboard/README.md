@@ -63,7 +63,10 @@ widgets:
 ## Bounds and rejections
 
 - Document ≤ 64 KiB UTF-8; parsed nesting depth ≤ 8.
-- Exactly one YAML document; duplicate keys are errors.
+- Exactly one YAML document; duplicate keys are errors. Nesting is
+  rejected during an iterative walk, before any recursive conversion,
+  so deeply nested input within the byte cap returns an error instead
+  of overflowing the stack.
 - Tags, anchors, aliases and `<<` merge keys are rejected anywhere in
   the document.
 - Unknown keys or kinds, unknown versions, duplicate widget ids,
@@ -77,6 +80,7 @@ widgets:
 A launcher `url` must be either a known internal route (`/`, `/chat`,
 `/logs`, `/diagnostics`, `/appearance`, `/sign-in`, `/dashboard`,
 `/components`, `/layouts`, or one level below `components`/`layouts`)
+Duplicate launcher links are allowed; entries render by position.
 or an absolute `https:` URL with a valid host and no credentials.
 Other schemes, protocol-relative URLs, backslashes and unknown internal
 paths are rejected.
@@ -91,7 +95,10 @@ calls or VTS execution, and no third-party dashboard format is claimed.
 Export writes keys in stable order (`version`, `title`, `widgets`;
 per widget `id`, `kind`, `width`, `title`, `settings`; `settings` omitted
 for the two chart kinds). `parse(export(config))` returns the same
-normalised config. Parsing uses the direct dependency
+normalised config. The byte cap is enforced on the canonical form at
+every acceptance point (import, save, load): a schema-valid config
+whose canonical YAML would exceed 64 KiB (for example many multibyte
+notes) is refused rather than persisted, preserving prior data. Parsing uses the direct dependency
 `yaml@2.8.3` (eemeli/yaml, MIT) — the already-transitive parser of
 `yaml-language-server`, now explicit; verified license and bundle
 footprint are recorded in the dashboard tests.
@@ -112,7 +119,11 @@ current view and the saved layout.
 
 ## Widget data
 
-Charts and recent-files read the same bundled sample files as the rest
-of the web slice (`projectEntries`). Charts are labelled sample data
-and carry text equivalents (data table for the area chart, legend list
-for the donut). No live metrics are invented.
+Workspace-files and the charts read the same bundled sample files as
+the rest of the web slice (`projectEntries`), in navigator order — the
+`recent-files` kind shows the first `limit` of them in that
+deterministic order (it is not a recency ranking; no timestamps are
+read). Chart counts reflect the current browser-local drafts of those
+files, and are labelled as sample data with text equivalents (data
+table for the area chart, legend list for the donut). No live metrics
+are invented.

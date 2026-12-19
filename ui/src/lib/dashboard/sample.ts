@@ -3,7 +3,7 @@
  *
  * Asymmetric 12-column rhythm on wide screens: a broad launcher beside a
  * narrow note, a wide activity chart beside a narrow checklist, then the
- * category breakdown beside recent workspace files. On narrow screens the
+ * category breakdown beside the workspace files. On narrow screens the
  * same widgets stack in this reading order. Chart data is derived from
  * the bundled sample files at render time and labelled as sample data;
  * nothing here is a live metric.
@@ -45,7 +45,7 @@ export const DEFAULT_DASHBOARD: DashboardConfig = {
 			id: 'recent',
 			kind: 'recent-files',
 			width: 8,
-			title: 'Recent workspace files',
+			title: 'Workspace files',
 			settings: { limit: 6 }
 		}
 	]

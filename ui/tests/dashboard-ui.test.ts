@@ -31,6 +31,7 @@ describe('dashboard route', () => {
 		expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy();
 		expect(screen.getByText('Layout is stored in this browser only.')).toBeTruthy();
 		expect(screen.getByRole('heading', { name: 'Launch' })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: 'Workspace files' })).toBeTruthy();
 		expect(screen.getByRole('link', { name: /Workspace/ })).toBeTruthy();
 		expect(screen.getAllByText(/Sample data/).length).toBe(2);
 		expect(screen.getByRole('button', { name: 'Show data table' })).toBeTruthy();
@@ -170,6 +171,92 @@ describe('dashboard route', () => {
 			vi.spyOn(Storage.prototype, 'setItem').mockRestore();
 			Storage.prototype.setItem = original;
 		}
+	});
+
+	it('editing renders launcher previews inert and blocks invalid schemes', async () => {
+		const { container } = render(DashboardRoute, { props: { entries } });
+		await screen.findByRole('heading', { name: 'Dashboard' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
+
+		// No actionable anchor exists inside the dashboard while editing.
+		const dash = container.querySelector('[data-vael-part="dashboard"]');
+		expect(dash?.querySelector('a[href="/chat"]')).toBeNull();
+		expect(screen.getByLabelText(/Workspace \(preview, not a link\)/)).toBeTruthy();
+
+		// Type a dangerous URL: still inert preview text, no href emitted.
+		const urlInput = screen.getAllByLabelText('Link')[0] as HTMLInputElement;
+		await fireEvent.input(urlInput, { target: { value: 'javascript:alert(1)' } });
+		expect(dash?.querySelector('a[href^="javascript:"]')).toBeNull();
+		expect(screen.getByText('javascript:alert(1)')).toBeTruthy();
+
+		// Save surfaces the validation error and keeps the draft/storage.
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(await screen.findByText(/\.url: must be a known internal route/)).toBeTruthy();
+		expect(localStorage.getItem(DASHBOARD_STORAGE_KEY)).toBeNull();
+		expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
+	});
+
+	it('invalidating the import text clears a stale preview', async () => {
+		render(DashboardRoute, { props: { entries } });
+		await screen.findByRole('heading', { name: 'Dashboard' });
+		await fireEvent.click(screen.getByRole('button', { name: 'YAML menu' }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: /Import YAML/ }));
+		const dialog = await screen.findByRole('dialog');
+		const area = within(dialog).getByLabelText('YAML');
+		await fireEvent.input(area, {
+			target: {
+				value:
+					'version: 1\ntitle: First\nwidgets:\n  - id: n\n    kind: notes\n    width: 4\n    title: First note\n'
+			}
+		});
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Preview import' }));
+		expect(await within(dialog).findByText(/Preview: “First”/)).toBeTruthy();
+		const apply = within(dialog).getByRole('button', {
+			name: 'Apply preview'
+		}) as HTMLButtonElement;
+		expect(apply.disabled).toBe(false);
+
+		// Edit the text: the preview for the old text must not survive.
+		await fireEvent.input(area, {
+			target: {
+				value:
+					'version: 1\ntitle: Second\nwidgets:\n  - id: n\n    kind: notes\n    width: 4\n    title: Second note\n'
+			}
+		});
+		expect(within(dialog).queryByText(/Preview: “First”/)).toBeNull();
+		expect(
+			(within(dialog).getByRole('button', { name: 'Apply preview' }) as HTMLButtonElement).disabled
+		).toBe(true);
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+		expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeTruthy();
+	});
+
+	it('duplicate launcher links render by position without key collisions', async () => {
+		localStorage.setItem(
+			DASHBOARD_STORAGE_KEY,
+			JSON.stringify({
+				version: 1,
+				title: 'Dupes',
+				widgets: [
+					{
+						id: 'l',
+						kind: 'launcher',
+						width: 8,
+						title: 'Launch',
+						settings: {
+							links: [
+								{ label: 'Same', url: '/chat', icon: 'message' },
+								{ label: 'Same', url: '/chat', icon: 'message' }
+							]
+						}
+					}
+				]
+			})
+		);
+		render(DashboardRoute, { props: { entries } });
+		await screen.findByRole('heading', { name: 'Dupes' });
+		const list = screen.getByRole('list', { name: 'Launch shortcuts' });
+		expect(within(list).getAllByRole('link', { name: /Same/ }).length).toBe(2);
 	});
 
 	it('passes axe with charts and edit controls presented', async () => {

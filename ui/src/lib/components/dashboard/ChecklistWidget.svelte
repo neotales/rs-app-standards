@@ -14,7 +14,7 @@
 	<p class="text-sm text-muted-foreground">Nothing on this list. Edit the layout to add items.</p>
 {:else}
 	<ul class="space-y-1" aria-label="Checklist">
-		{#each items as item (item.text)}
+		{#each items as item, i (i)}
 			<li class="flex min-h-11 items-center gap-3 px-1 py-1.5">
 				<Checkbox
 					checked={item.done}

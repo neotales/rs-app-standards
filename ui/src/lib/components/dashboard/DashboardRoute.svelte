@@ -36,6 +36,7 @@
 		type WidgetWidth
 	} from '#lib/dashboard/index.js';
 	import { defaultDashboard } from '#lib/dashboard/sample.js';
+	import { saveAriaKeyShortcuts } from '#lib/keyboard/shortcuts.js';
 	import { projectEntries, type ProjectEntry } from '#lib/layouts/projects.js';
 	import AreaChartWidget from './AreaChartWidget.svelte';
 	import ChecklistWidget from './ChecklistWidget.svelte';
@@ -68,6 +69,7 @@
 	let importText = $state('');
 	let importErrors = $state<string[]>([]);
 	let importPreview = $state<DashboardConfig | null>(null);
+	let importPreviewFor = $state('');
 	let exportText = $state('');
 
 	const shown = $derived(editing ? draft : saved);
@@ -123,14 +125,6 @@
 		editing = false;
 		saveErrors = [];
 		statusMessage = 'Layout saved in this browser.';
-	}
-
-	function onKeydown(event: KeyboardEvent): void {
-		if (!editing) return;
-		if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-			event.preventDefault();
-			saveEdit();
-		}
 	}
 
 	function patchWidget(id: string, patch: (widget: DashboardWidget) => DashboardWidget): void {
@@ -238,15 +232,26 @@
 		const result = parseDashboardYaml(importText);
 		if (result.ok) {
 			importPreview = result.config;
+			importPreviewFor = importText;
 			importErrors = [];
 		} else {
 			importPreview = null;
+			importPreviewFor = '';
 			importErrors = result.errors;
 		}
 	}
 
+	/** Any edit to the import text invalidates the stale preview. */
+	function onImportTextInput(): void {
+		importPreview = null;
+		importPreviewFor = '';
+		importErrors = [];
+	}
+
 	function applyImport(): void {
-		if (!importPreview) return;
+		// Apply only the exact text that was previewed — never a stale
+		// preview left over from an earlier edit of the textarea.
+		if (!importPreview || importText !== importPreviewFor) return;
 		// Atomic apply into the editing copy only: the saved layout is
 		// untouched until the user saves. A rejected import never reaches
 		// here, so current and saved state are preserved on error.
@@ -285,9 +290,12 @@
 	).map(([value, label]) => ({ value, label }));
 </script>
 
-<svelte:window onkeydown={onKeydown} />
-
-<section data-vael-part="dashboard" class="min-h-0 flex-1 overflow-y-auto" aria-label="Dashboard">
+<section
+	data-vael-part="dashboard"
+	data-vael-save-scope={editing || undefined}
+	class="min-h-0 flex-1 overflow-y-auto"
+	aria-label="Dashboard"
+>
 	<header class="hairline-b flex flex-wrap items-end gap-3 px-4 pt-4 pb-3 sm:px-6">
 		<div class="min-w-40 flex-1 basis-64">
 			{#if editing}
@@ -317,7 +325,12 @@
 				<Button variant="outline" class="min-h-11" onclick={() => (chooserOpen = true)}>
 					<Plus aria-hidden="true" /> Add widget
 				</Button>
-				<Button class="min-h-11" onclick={saveEdit}>
+				<Button
+					class="min-h-11"
+					data-vael-save-action
+					aria-keyshortcuts={saveAriaKeyShortcuts()}
+					onclick={saveEdit}
+				>
 					<Save aria-hidden="true" /> Save
 				</Button>
 				<Button variant="ghost" class="min-h-11" onclick={cancelEdit}>
@@ -489,7 +502,7 @@
 							</div>
 
 							{#if widget.kind === 'launcher'}
-								<LauncherWidget links={widget.settings.links} />
+								<LauncherWidget links={widget.settings.links} interactive={!editing} />
 								{#if editing}
 									<div class="mt-4 space-y-3">
 										{#each widget.settings.links as link, i (i)}
@@ -704,7 +717,7 @@
 							{:else if widget.kind === 'recent-files'}
 								<RecentFilesWidget
 									entries={entries.slice(0, widget.settings.limit)}
-									onOpen={onOpenFile}
+									onOpen={editing ? undefined : onOpenFile}
 								/>
 								{#if editing}
 									<div class="mt-3 flex items-center gap-2">
@@ -787,6 +800,7 @@
 			<Textarea
 				id="dashboard-import-text"
 				bind:value={importText}
+				oninput={onImportTextInput}
 				rows={12}
 				class="font-mono text-[13px]"
 				placeholder={IMPORT_PLACEHOLDER}

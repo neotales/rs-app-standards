@@ -3,6 +3,7 @@ import {
 	DASHBOARD_STORAGE_KEY,
 	DEFAULT_DASHBOARD,
 	exportDashboardYaml,
+	withinCanonicalByteCap,
 	isSafeDashboardUrl,
 	loadDashboard,
 	parseDashboardYaml,
@@ -183,6 +184,71 @@ describe('dashboard browser-local storage', () => {
 		const result = saveDashboard(changed, storage);
 		expect(result.ok).toBe(false);
 		expect(loadDashboard(storage).config?.title).toBe(DEFAULT_DASHBOARD.title);
+	});
+
+	it('canonical byte cap refuses multibyte-heavy configs and preserves prior save', () => {
+		// 32 notes widgets × 2000 multibyte chars: schema-valid, but the
+		// canonical YAML far exceeds the 64 KiB import cap.
+		const heavy = defaultDashboard();
+		heavy.widgets = Array.from({ length: 32 }, (_, i) => ({
+			id: `note-${i}`,
+			kind: 'notes' as const,
+			width: 4 as const,
+			title: `N${i}`,
+			settings: { text: 'é'.repeat(2000) }
+		}));
+		expect(validateDashboardConfig(heavy).ok).toBe(true);
+		expect(withinCanonicalByteCap(heavy)).toBe(false);
+		expect(() => exportDashboardYaml(heavy)).toThrow(/exceeds 65536 UTF-8 bytes/);
+
+		const storage = fakeStorage();
+		expect(saveDashboard(defaultDashboard(), storage).ok).toBe(true);
+		const refused = saveDashboard(heavy, storage);
+		expect(refused.ok).toBe(false);
+		if (!refused.ok) expect(refused.error).toMatch(/could not be re-imported/);
+		// Prior saved data preserved.
+		expect(loadDashboard(storage).config?.title).toBe(DEFAULT_DASHBOARD.title);
+	});
+
+	it('deeply nested YAML is a validation error, never a stack overflow', () => {
+		const deep = `[${'['.repeat(200)}${']'.repeat(200)}]`;
+		const yaml = `version: 1\ntitle: X\nwidgets: ${deep}\n`;
+		const result = parseDashboardYaml(yaml);
+		expect(result.ok).toBe(false);
+		if (!result.ok) expect(result.errors.join('\n')).toMatch(/nesting exceeds|must be a mapping/);
+
+		// Extreme depth within the byte cap must also return, not throw.
+		const extreme = `[${'['.repeat(5000)}${']'.repeat(5000)}]`;
+		expect(() => parseDashboardYaml(`version: 1\ntitle: X\nwidgets: ${extreme}\n`)).not.toThrow();
+		const extremeResult = parseDashboardYaml(`version: 1\ntitle: X\nwidgets: ${extreme}\n`);
+		expect(extremeResult.ok).toBe(false);
+
+		// Schema-side depth check is iterative too.
+		let nested: unknown = 1;
+		for (let i = 0; i < 5000; i++) nested = [nested];
+		const validated = validateDashboardConfig(nested);
+		expect(validated.ok).toBe(false);
+		if (!validated.ok) expect(validated.errors[0]).toMatch(/nesting exceeds/);
+	});
+
+	it('duplicate launcher links parse (rendering keys by position)', () => {
+		const result = parseDashboardYaml(`version: 1
+title: X
+widgets:
+  - id: l
+    kind: launcher
+    width: 8
+    title: L
+    settings:
+      links:
+        - label: Same
+          url: /chat
+          icon: message
+        - label: Same
+          url: /chat
+          icon: message
+`);
+		expect(result.ok).toBe(true);
 	});
 
 	it('corrupt stored data falls back with an error, never a throw', () => {

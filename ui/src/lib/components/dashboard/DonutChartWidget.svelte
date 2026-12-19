@@ -47,7 +47,9 @@
 {/snippet}
 
 <div class="space-y-3">
-	<p class="text-xs text-muted-foreground">Sample data — share of lines by file kind.</p>
+	<p class="text-xs text-muted-foreground">
+		Sample data — share of lines by file kind, reflecting current local edits.
+	</p>
 	{#if totals.length === 0}
 		<p role="status" class="text-sm text-muted-foreground">No sample files to chart.</p>
 	{:else}

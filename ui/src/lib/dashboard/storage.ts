@@ -9,6 +9,8 @@
  * the same schema as YAML imports.
  */
 import { validateDashboardConfig } from './schema.js';
+import { withinCanonicalByteCap } from './yaml.js';
+import { DASHBOARD_LIMITS } from './types.js';
 import type { DashboardConfig } from './types.js';
 
 /** The one localStorage key this surface owns. */
@@ -50,6 +52,15 @@ export function loadDashboard(
 	if (raw === null) return { config: null, error: null };
 	try {
 		const result = validateDashboardConfig(JSON.parse(raw) as unknown);
+		// A stored config whose canonical YAML exceeds the import cap
+		// could never be re-imported; treat it like invalid data (the
+		// stored value itself is left untouched).
+		if (result.ok && !withinCanonicalByteCap(result.config)) {
+			return {
+				config: null,
+				error: `Saved dashboard exceeds the ${DASHBOARD_LIMITS.maxYamlBytes}-byte YAML limit. Showing the default layout.`
+			};
+		}
 		if (result.ok) return { config: result.config, error: null };
 		return {
 			config: null,
@@ -77,6 +88,15 @@ export function saveDashboard(
 	const result = validateDashboardConfig(config);
 	if (!result.ok) {
 		return { ok: false, error: `Dashboard not saved: ${result.errors.join('; ')}` };
+	}
+	// Enforce the canonical byte cap before persisting: a schema-valid
+	// config (many multibyte notes) can serialize beyond what import
+	// would accept, and must never be saved in that state.
+	if (!withinCanonicalByteCap(result.config)) {
+		return {
+			ok: false,
+			error: `Dashboard not saved: its YAML exceeds ${DASHBOARD_LIMITS.maxYamlBytes} UTF-8 bytes, so it could not be re-imported. Remove or shorten some content.`
+		};
 	}
 	if (storage === null) {
 		return { ok: false, error: 'Dashboard not saved: browser storage is unavailable.' };

@@ -702,13 +702,16 @@ The `/dashboard` route is a configurable start page independent of
 layout** and a **YAML** menu right, no hero) over an asymmetric
 12-column grid — broad launcher shortcuts with Lucide icons, a narrow
 notes/checklist column, a wide labelled sample activity chart with a
-data table, a category breakdown donut, and recent workspace files.
+data table, a category breakdown donut, and the bundled workspace
+files in navigator order (the `recent-files` kind; not a recency ranking).
 Narrow screens stack the same widgets in reading order. Widgets come
 from a typed registry (`src/lib/dashboard/registry.ts`) and can be
 added through the shadcn-svelte chooser, configured in place, removed,
 reordered (move buttons, arrow keys on the drag handle, or pointer
-drag) and resized (4/6/8/12 width select). **Save** (or `Ctrl+S` while
-editing) persists the editing copy; **Cancel** discards it. Storage is
+drag) and resized (4/6/8/12 width select). **Save** (or the shell-routed `Ctrl+S` while
+editing — the dashboard opts in via `data-vael-save-scope` /
+`data-vael-save-action` for the shell's capture-phase save routing,
+which owns repeat/IME/modal behaviour) persists the editing copy; **Cancel** discards it. Storage is
 browser-local only under the dedicated key
 `app-standards:dashboard:v1`, and the page says so.
 

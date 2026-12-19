@@ -16,7 +16,7 @@
 {#if entries.length === 0}
 	<p class="text-sm text-muted-foreground">No workspace files to show.</p>
 {:else}
-	<ul class="flex flex-col" aria-label="Recent workspace files">
+	<ul class="flex flex-col" aria-label="Workspace files">
 		{#each entries as entry (entry.id)}
 			{@const parts = splitProjectPath(entry.path)}
 			<li class="hairline-b last:border-b-0">
