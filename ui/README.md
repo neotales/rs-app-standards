@@ -695,6 +695,39 @@ shorter; all-day events are unaffected because calendar dates always exist
 exactly once. Controls are the shared shadcn-svelte primitives (tabs,
 select, switch, dialog, sheet, alert dialog, buttons, inputs).
 
+### Dashboard (local, browser-only; route held for reviewer signoff)
+
+The `/dashboard` route is a configurable start page independent of
+`/layouts/overview`: a compact top bar (dashboard name left, **Edit
+layout** and a **YAML** menu right, no hero) over an asymmetric
+12-column grid — broad launcher shortcuts with Lucide icons, a narrow
+notes/checklist column, a wide labelled sample activity chart with a
+data table, a category breakdown donut, and recent workspace files.
+Narrow screens stack the same widgets in reading order. Widgets come
+from a typed registry (`src/lib/dashboard/registry.ts`) and can be
+added through the shadcn-svelte chooser, configured in place, removed,
+reordered (move buttons, arrow keys on the drag handle, or pointer
+drag) and resized (4/6/8/12 width select). **Save** (or `Ctrl+S` while
+editing) persists the editing copy; **Cancel** discards it. Storage is
+browser-local only under the dedicated key
+`app-standards:dashboard:v1`, and the page says so.
+
+YAML v1 is data only (see `src/lib/dashboard/README.md` for the full
+contract: exact root keys, per-kind settings with defaults, 64 KiB /
+nesting bounds, safe-link rules, canonical round-trip export via the
+direct `yaml@2.8.3` dependency). Import previews and reports
+path-addressed errors without touching the current or saved layout;
+export writes stable-ordered YAML. Links are never prefetched or
+followed on import — only explicit user navigation follows them. There
+are no remote embeds, fetches, arbitrary scripts, secrets, backend
+calls or VTS execution.
+
+Integration (not done here, pending reviewer signoff on the public
+route/schema): this change adds only the route, its modules and tests.
+To surface it, add a navigation/command entry pointing at `/dashboard`
+in `AppShell` (or the account menu) in a follow-up change; do not alter
+the shell in the dashboard change itself.
+
 ## Themes and components
 
 Colours come from the shared Astra theme sheet, imported directly at
