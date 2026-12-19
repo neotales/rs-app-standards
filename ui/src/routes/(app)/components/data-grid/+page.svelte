@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>Data grid — Fieldnotes</title>
+	<title>Data grid — Vaelstan</title>
 </svelte:head>
 
 <DataGridRoute />
