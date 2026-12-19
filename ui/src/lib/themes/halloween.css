@@ -44,14 +44,30 @@ html[data-vael-theme='halloween'] [data-vael-part='app-header'] nav [data-slot='
 	letter-spacing: 0.04em;
 	color: var(--vael-text-secondary);
 }
-/* Smoky violet selection; orange stays reserved for actions. */
+/* Smoky violet selection; orange stays reserved for actions. The
+   bottom rule is a pseudo-element strip, not an inset shadow, so it
+   stays a straight horizontal line with square ends instead of
+   curving with the button's corners. */
 html[data-vael-theme='halloween']
 	[data-vael-part='app-header']
 	nav
 	[data-slot='button'][aria-current='page'] {
+	position: relative;
 	color: var(--vael-accent-text);
 	background: var(--vael-accent-tint);
-	box-shadow: inset 0 -2px 0 var(--vael-accent-solid);
+}
+html[data-vael-theme='halloween']
+	[data-vael-part='app-header']
+	nav
+	[data-slot='button'][aria-current='page']::after {
+	content: '';
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	height: 2px;
+	background: var(--vael-accent-solid);
+	pointer-events: none;
 }
 html[data-vael-theme='halloween'] [data-vael-part='status'] {
 	height: auto;

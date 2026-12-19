@@ -138,7 +138,7 @@
 
 	function chipStyle(event: SampleCalendarEvent): string {
 		const color = calendarOf(event)?.colorToken ?? 'var(--vael-accent-text)';
-		return `border-left: 3px solid ${color}; background-color: color-mix(in srgb, ${color} 12%, var(--vael-bg-surface));`;
+		return `border: none; background-color: color-mix(in srgb, ${color} 12%, var(--vael-bg-surface));`;
 	}
 
 	function placementStyle(placement: TimedPlacement): string {
@@ -519,6 +519,7 @@
 													data-event-id={event.id}
 													aria-label="Open {event.title}, {formatEventWhen(event)}"
 													class="h-auto min-h-11 w-full flex-wrap justify-start gap-x-2.5 gap-y-0.5 px-2 py-1.5 text-left whitespace-normal"
+													style="border: none;"
 													onclick={() => openEvent(event)}
 												>
 													<span
