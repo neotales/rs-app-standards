@@ -8,6 +8,8 @@ import type { EditorPalette, EditorPaletteOverrideReason } from '#lib/editor/the
 import type { LogsController } from '#lib/logs/controller.svelte.js';
 import type { MetricsController } from '#lib/metrics/controller.svelte.js';
 import type { WorkspaceController } from '#lib/workspace/controller.svelte.js';
+import type { PersonalBackgroundController } from '#lib/background/controller.svelte.js';
+import type { PersonalBackgroundSuppressedReason } from '#lib/background/personal-background.js';
 
 /** Tabs of the global diagnostics dock (overlay over any route). */
 export type DiagnosticsDockTab = 'logs' | 'traces' | 'metrics' | 'errors';
@@ -42,6 +44,16 @@ export interface AppShellContext {
 	readonly expressiveThemeId: string | null;
 	/** Whether theme art files may be fetched under the data-saving gates. */
 	readonly themeArtEnabled: boolean;
+	/**
+	 * Personal background state, owned by the shell. Theme-independent:
+	 * it works under ordinary themes too and is never gated on
+	 * `themeArtEnabled`.
+	 */
+	personalBackground: PersonalBackgroundController;
+	/** Whether the personal backdrop may show right now. */
+	readonly personalBackgroundVisible: boolean;
+	/** Why the personal backdrop is suppressed, or null when it may show. */
+	readonly personalBackgroundSuppressedReason: PersonalBackgroundSuppressedReason | null;
 	/** Choose an app theme (attribute-only; records local activity). */
 	onThemeChange: (value: string) => void;
 	/** Choose an editor palette (records local activity). */

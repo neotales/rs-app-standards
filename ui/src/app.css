@@ -249,6 +249,37 @@
 }
 
 /*
+ * Personal background (shell-owned, theme-independent): while the
+ * backdrop is on, the large container surfaces mix their token colour
+ * with transparency so the faint image shows in the surrounding and
+ * empty space, while text and controls keep a near-opaque surface
+ * (84–90% token colour under at most a 30% image). Cards, inputs,
+ * dialogs, menus, and the editor gutter keep their own opaque token
+ * backgrounds and are untouched. The editor surface needs !important
+ * because its background is set inline from the editor palette.
+ */
+[data-vael-personal-background='on'] [data-vael-part='app-header'],
+[data-vael-personal-background='on'] [data-vael-part='status'] {
+	background-color: color-mix(in srgb, var(--vael-bg-canvas) 90%, transparent);
+}
+[data-vael-personal-background='on'] [data-vael-part='view-panel'] {
+	background-color: color-mix(in srgb, var(--vael-bg-canvas) 84%, transparent) !important;
+}
+[data-vael-personal-background='on'] [data-vael-part='work-panel'] {
+	background-color: color-mix(in srgb, var(--vael-bg-surface) 84%, transparent) !important;
+}
+[data-vael-personal-background='on'] [data-vael-part='navigator-panel'] {
+	background-color: color-mix(in srgb, var(--vael-bg-sunken) 84%, transparent) !important;
+}
+[data-vael-personal-background='on'] [data-vael-part='editor-surface'] {
+	background-color: color-mix(
+		in srgb,
+		var(--vael-editor-background, var(--vael-bg-surface)) 86%,
+		transparent
+	) !important;
+}
+
+/*
  * Placeholder ink: muted text nudged toward primary text. It stays at or
  * above the text-muted contrast on every surface in every theme (the
  * mix only moves luminance away from the surface), while looking
@@ -307,7 +338,8 @@
 		[data-vael-part='theme-backdrop'],
 		[data-vael-part='content-backdrop'],
 		[data-vael-part='theme-companion'],
-		[data-vael-part='theme-rail']
+		[data-vael-part='theme-rail'],
+		[data-vael-part='personal-background']
 	) {
 		display: none !important;
 	}

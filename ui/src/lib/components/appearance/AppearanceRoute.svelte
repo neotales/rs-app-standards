@@ -1,6 +1,19 @@
 <script lang="ts">
 	import { PersonalSettingsController } from '#lib/account/controller.svelte.js';
+	import { PersonalBackgroundController } from '#lib/background/controller.svelte.js';
+	import {
+		DEFAULT_BACKGROUND_OPACITY_PERCENT,
+		MAX_BACKGROUND_OPACITY_PERCENT,
+		MIN_BACKGROUND_OPACITY_PERCENT,
+		personalBackgroundSuppressedMessage,
+		type PersonalBackgroundSuppressedReason
+	} from '#lib/background/personal-background.js';
 	import ThemeArt from '#lib/components/app/ThemeArt.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { Slider } from '#lib/components/ui/slider/index.js';
+	import { ImagePlus, RotateCcw, Save, Trash2 } from '@lucide/svelte';
 	import EditorPalettePicker from '#lib/components/workspace/EditorPalettePicker.svelte';
 	import EditorPaletteSample from '#lib/components/workspace/EditorPaletteSample.svelte';
 	import ThemePicker from '#lib/components/workspace/ThemePicker.svelte';
@@ -41,6 +54,9 @@
 		onEditorPaletteChange?: (value: string) => void;
 		editorPaletteEffective?: EditorPalette | null;
 		editorPaletteForcedReason?: EditorPaletteOverrideReason | null;
+		/** Personal background overrides (tests); default to shell context. */
+		personalBackground?: PersonalBackgroundController;
+		personalBackgroundSuppressedReason?: PersonalBackgroundSuppressedReason | null;
 	}
 
 	let {
@@ -50,13 +66,23 @@
 		editorPaletteValue: editorPaletteValueProp,
 		onEditorPaletteChange: onEditorPaletteChangeProp,
 		editorPaletteEffective: editorPaletteEffectiveProp,
-		editorPaletteForcedReason: editorPaletteForcedReasonProp
+		editorPaletteForcedReason: editorPaletteForcedReasonProp,
+		personalBackground: personalBackgroundProp,
+		personalBackgroundSuppressedReason: suppressedReasonProp
 	}: Props = $props();
 
 	const shell = getContext<AppShellContext | undefined>(APP_SHELL_CONTEXT);
 	// svelte-ignore state_referenced_locally
 	const standaloneAccount = accountProp ?? shell?.account ?? new PersonalSettingsController();
 	const account = standaloneAccount;
+	// svelte-ignore state_referenced_locally
+	const background =
+		personalBackgroundProp ?? shell?.personalBackground ?? new PersonalBackgroundController();
+
+	const backgroundSuppressedReason = $derived(
+		suppressedReasonProp ?? shell?.personalBackgroundSuppressedReason ?? null
+	);
+	let backgroundFileInput = $state<HTMLInputElement | null>(null);
 
 	let localTheme = $state<string>('system');
 	let localPalette = $state<EditorPalettePreference>('follow');
@@ -88,6 +114,36 @@
 	onMount(() => {
 		// Standalone rendering (tests) has no shell to load settings.
 		if (!shell && !accountProp) account.load();
+		if (!shell) void background.load();
+	});
+
+	function handleBackgroundFile(event: Event): void {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		// Clear the value so choosing the same file again still fires.
+		input.value = '';
+		if (file) void background.chooseFile(file);
+	}
+
+	function handleBackgroundOpacityChange(value: number): void {
+		background.setOpacityPercent(value);
+	}
+
+	const backgroundStatusText = $derived.by(() => {
+		if (background.busy) return 'Working…';
+		if (background.blob === null) {
+			return background.hasSavedRecord
+				? 'No background is showing in this tab. A saved background is still in this browser — remove it below to delete it, or choose a new image.'
+				: 'No background chosen.';
+		}
+		switch (background.origin) {
+			case 'saved':
+				return 'Saved in this browser. It will show again in new tabs.';
+			case 'changed':
+				return 'Showing changes that are not saved yet. The saved background is unchanged.';
+			default:
+				return 'Showing in this tab only. It will not be kept after this tab closes unless you save it.';
+		}
 	});
 
 	function handleThemeChange(value: string): void {
@@ -124,7 +180,7 @@
 
 <div class="min-h-0 flex-1 overflow-y-auto px-4 py-6">
 	<div
-		class="mx-auto grid w-full max-w-5xl gap-x-8 gap-y-6 [grid-template-areas:'head'_'theme'_'preview'_'palette'] lg:grid-cols-[minmax(0,1fr)_360px] lg:[grid-template-areas:'head_head'_'theme_preview'_'palette_preview']"
+		class="mx-auto grid w-full max-w-5xl gap-x-8 gap-y-6 [grid-template-areas:'head'_'theme'_'preview'_'palette'_'background'] lg:grid-cols-[minmax(0,1fr)_360px] lg:[grid-template-areas:'head_head'_'theme_preview'_'palette_preview'_'background_preview']"
 	>
 		<div class="space-y-2 [grid-area:head]">
 			<h1 class="text-xl leading-7 font-semibold">Appearance</h1>
@@ -235,6 +291,142 @@
 				<p class="text-xs text-muted-foreground">
 					Syntax colours only, for both editor engines. Independent of the whole theme above;
 					drafts, caret, selection, and undo are kept.
+				</p>
+			{/if}
+		</section>
+
+		<section
+			aria-labelledby="appearance-background-heading"
+			class="space-y-3 [grid-area:background]"
+		>
+			<h2 id="appearance-background-heading" class="text-base leading-6 font-semibold">
+				Background
+			</h2>
+			<p class="text-sm text-muted-foreground">
+				Show your own image faintly behind the workspace and other views, under the panels. It does
+				not change your theme, and text and controls keep their usual surfaces.
+			</p>
+			<p id="background-sharing-notice" class="text-sm text-muted-foreground">
+				A background is kept only in this browser profile, and only when you choose Save below.
+				Anyone who uses this profile on this device can see a saved background. Nothing is uploaded.
+			</p>
+
+			<div class="space-y-2">
+				<Label for="background-file-input">Background image</Label>
+				<div class="flex flex-wrap items-center gap-2">
+					<Button type="button" variant="secondary" onclick={() => backgroundFileInput?.click()}>
+						<ImagePlus />
+						{background.blob === null ? 'Choose image' : 'Replace image'}
+					</Button>
+					<Input
+						bind:ref={backgroundFileInput}
+						id="background-file-input"
+						type="file"
+						accept="image/png,image/jpeg,image/webp"
+						class="sr-only"
+						aria-describedby="background-limits background-sharing-notice"
+						onchange={handleBackgroundFile}
+					/>
+					<p id="background-limits" class="text-xs text-muted-foreground">
+						Still PNG, JPEG, or WebP, up to 8 MB and 4096 pixels on each side. Animated images and
+						SVG are not used.
+					</p>
+				</div>
+			</div>
+
+			{#if background.objectUrl !== null}
+				<div
+					data-vael-part="background-preview"
+					class="relative aspect-[16/9] w-full overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-surface)]"
+					aria-hidden="true"
+				>
+					<img
+						src={background.objectUrl}
+						alt=""
+						class="absolute inset-0 h-full w-full object-cover"
+						style="opacity: {background.opacityPercent / 100}"
+					/>
+					<div
+						class="absolute top-3 left-3 max-w-[240px] rounded-[var(--vael-radius-sm)] bg-[var(--vael-bg-surface)] p-3 shadow-sm"
+					>
+						<p class="text-sm font-medium">Sample text stays readable</p>
+						<p class="text-xs text-muted-foreground">The image sits behind panels like this one.</p>
+					</div>
+				</div>
+			{/if}
+
+			<div class="max-w-sm space-y-2">
+				<div class="flex items-center justify-between">
+					<Label for="background-opacity">Image strength</Label>
+					<output class="font-mono text-sm" aria-live="polite">
+						{background.opacityPercent}%
+					</output>
+				</div>
+				<Slider
+					id="background-opacity"
+					type="single"
+					value={background.opacityPercent}
+					min={MIN_BACKGROUND_OPACITY_PERCENT}
+					max={MAX_BACKGROUND_OPACITY_PERCENT}
+					step={1}
+					disabled={background.blob === null}
+					aria-label="Image strength"
+					onValueChange={handleBackgroundOpacityChange}
+				/>
+				<p class="text-xs text-muted-foreground">
+					From none to {MAX_BACKGROUND_OPACITY_PERCENT}%. The default is {DEFAULT_BACKGROUND_OPACITY_PERCENT}%.
+				</p>
+			</div>
+
+			<div class="flex flex-wrap items-center gap-2">
+				<Button type="button" disabled={!background.canSave} onclick={() => void background.save()}>
+					<Save />
+					Save in this browser
+				</Button>
+				<Button
+					type="button"
+					variant="outline"
+					disabled={background.blob === null && !background.hasSavedRecord}
+					onclick={() => void background.remove()}
+				>
+					<Trash2 />
+					Remove background
+				</Button>
+				{#if background.origin === 'changed' && background.hasSavedRecord}
+					<Button type="button" variant="ghost" onclick={() => background.resetToSaved()}>
+						<RotateCcw />
+						Reset to saved
+					</Button>
+				{/if}
+				<Button
+					type="button"
+					variant="ghost"
+					disabled={background.opacityPercent === DEFAULT_BACKGROUND_OPACITY_PERCENT}
+					onclick={() => background.resetOpacity()}
+				>
+					<RotateCcw />
+					Reset strength to {DEFAULT_BACKGROUND_OPACITY_PERCENT}%
+				</Button>
+			</div>
+
+			<p aria-live="polite" class="text-sm text-muted-foreground">{backgroundStatusText}</p>
+			{#if background.storageUnavailable && !background.hasSavedRecord}
+				<p class="text-xs text-muted-foreground">
+					Saving in this browser is unavailable here, so backgrounds show in this tab only.
+				</p>
+			{/if}
+			{#if backgroundSuppressedReason !== null}
+				<p class="text-xs text-muted-foreground">
+					{personalBackgroundSuppressedMessage(backgroundSuppressedReason)}
+				</p>
+			{/if}
+			{#if background.error !== null}
+				<p
+					role="alert"
+					data-vael-part="status-alert"
+					class="rounded-md bg-[var(--vael-status-danger-tint)] px-3 py-2 text-sm text-[var(--vael-status-danger)]"
+				>
+					{background.error}
 				</p>
 			{/if}
 		</section>

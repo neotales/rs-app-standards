@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { PersonalSettingsController } from '#lib/account/controller.svelte.js';
+	import { PersonalBackgroundController } from '#lib/background/controller.svelte.js';
+	import type { PersonalBackgroundSuppressedReason } from '#lib/background/personal-background.js';
 	import { AppSettingsController } from '#lib/app-settings.svelte.js';
 	import {
 		effectiveThemeArtId,
@@ -18,6 +20,7 @@
 	import GlobalSettingsSheet from '#lib/components/app/GlobalSettingsSheet.svelte';
 	import HolidayMotion from '#lib/components/app/HolidayMotion.svelte';
 	import HolidayTrim from '#lib/components/app/HolidayTrim.svelte';
+	import PersonalBackground from '#lib/components/app/PersonalBackground.svelte';
 	import ThemeArt from '#lib/components/app/ThemeArt.svelte';
 	import CommandPalette from '#lib/components/app/CommandPalette.svelte';
 	import VaelstanMark from '#lib/components/app/VaelstanMark.svelte';
@@ -49,6 +52,7 @@
 	import { loadThemeStructure } from '#lib/theme-structure.js';
 	import {
 		isEditorPalettePreference,
+		isHighContrastAppTheme,
 		readEditorPalettePreference,
 		resolveEffectiveEditorPaletteForTheme,
 		storeEditorPalettePreference,
@@ -100,6 +104,8 @@
 		metrics?: MetricsController;
 		diagnostics?: DiagnosticsController;
 		account?: PersonalSettingsController;
+		/** Personal background controller override (tests). */
+		personalBackground?: PersonalBackgroundController;
 	}
 
 	let {
@@ -114,7 +120,8 @@
 		metrics: metricsProp,
 		diagnostics: diagnosticsProp,
 		account: accountProp,
-		appSettings: appSettingsProp
+		appSettings: appSettingsProp,
+		personalBackground: personalBackgroundProp
 	}: Props = $props();
 
 	// Controllers are created exactly once, here in the shell that
@@ -143,6 +150,8 @@
 		});
 	// svelte-ignore state_referenced_locally
 	const appSettings = appSettingsProp ?? new AppSettingsController();
+	// svelte-ignore state_referenced_locally
+	const personalBackground = personalBackgroundProp ?? new PersonalBackgroundController();
 	// svelte-ignore state_referenced_locally
 	const mode: BackendMode = modeProp ?? capability.mode;
 
@@ -395,6 +404,31 @@
 	);
 	const editorPaletteForEditor = $derived(effectiveEditorPalette.palette);
 
+	/**
+	 * Personal background gates, independent of theme art: ordinary
+	 * themes must show a personal background, so `shouldLoadThemeArt`
+	 * never applies here. Forced colours and high-contrast themes are
+	 * the strongest gates, then the app-wide artwork switch, then the
+	 * data-saving facts already tracked for theme art. Suppression
+	 * keeps the saved choice intact; it only hides the backdrop.
+	 */
+	const personalBackgroundSuppressedReason = $derived<PersonalBackgroundSuppressedReason | null>(
+		forcedColors
+			? 'forced-colors'
+			: isHighContrastAppTheme(resolvedAppThemeId)
+				? 'high-contrast'
+				: !appSettings.settings.decorativeArtwork
+					? 'artwork-off'
+					: themeArtEnv.saveData
+						? 'save-data'
+						: themeArtEnv.reducedData
+							? 'reduced-data'
+							: null
+	);
+	const personalBackgroundVisible = $derived(
+		personalBackgroundSuppressedReason === null && personalBackground.objectUrl !== null
+	);
+
 	// Record each view once per pathname (initial load included) with the
 	// route enum only — never the URL beyond the known route.
 	let lastViewPath: string | null = null;
@@ -430,6 +464,7 @@
 		editorPaletteValue = readEditorPalettePreference();
 		account.load();
 		appSettings.load();
+		void personalBackground.load();
 
 		themeArtEnv = readThemeArtEnv();
 		const forcedQuery = window.matchMedia('(forced-colors: active)');
@@ -484,6 +519,7 @@
 		window.addEventListener('keydown', handleKeydown, { capture: true });
 		return () => {
 			window.removeEventListener('keydown', handleKeydown, { capture: true });
+			personalBackground.dispose();
 			stopStructure();
 			connection?.removeEventListener?.('change', syncConnection);
 			window.removeEventListener('storage', syncStorage);
@@ -629,6 +665,13 @@
 		get themeArtEnabled() {
 			return themeArtEnabled;
 		},
+		personalBackground,
+		get personalBackgroundVisible() {
+			return personalBackgroundVisible;
+		},
+		get personalBackgroundSuppressedReason() {
+			return personalBackgroundSuppressedReason;
+		},
 		appSettings,
 		openGlobalSettings: () => openGlobalSettings('global-settings-cog'),
 		openDiagnosticsDock: (tab?: DiagnosticsDockTab) => openDiagnosticsDock(tab),
@@ -642,17 +685,14 @@
 <div
 	data-vael-part="shell"
 	data-vael-artwork={themeArtEnabled ? 'on' : 'off'}
+	data-vael-personal-background={personalBackgroundVisible ? 'on' : 'off'}
 	class="relative flex h-dvh bg-background text-foreground"
 >
-	<!-- Primary navigation: labelled list on wide screens, icon rail when
-	     collapsed or on the mobile sheet below. One list, no header twin. -->
-	<aside
-		id="primary-navigation"
-		data-vael-part="primary-nav"
-		aria-label="Primary"
-		class={navCollapsed
-			? 'hairline-r hidden w-[60px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] motion-safe:transition-[width] md:flex'
-			: 'hairline-r hidden w-[192px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] motion-safe:transition-[width] md:flex'}
+	<PersonalBackground
+		src={personalBackground.objectUrl}
+		opacityPercent={personalBackground.opacityPercent}
+		visible={personalBackgroundSuppressedReason === null}
+	/>
 	>
 		<div class="flex h-12 shrink-0 items-center px-2">
 			<Button
