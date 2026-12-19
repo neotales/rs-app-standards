@@ -68,6 +68,7 @@
 	import {
 		Activity,
 		FileCode,
+		LayoutDashboard,
 		LayoutGrid,
 		Menu,
 		MessageSquare,
@@ -273,6 +274,7 @@
 	const isWorkspace = $derived(pathname === '/');
 	const isComponents = $derived(pathname === '/components' || pathname.startsWith('/components/'));
 	const isLayouts = $derived(pathname.startsWith('/layouts'));
+	const isDashboard = $derived(pathname === '/dashboard');
 
 	/** Human label for the current location, shown in the top bar. */
 	const locationLabel = $derived(
@@ -284,15 +286,17 @@
 					? 'Diagnostics'
 					: pathname === '/chat'
 						? 'Chat'
-						: pathname === '/appearance'
-							? 'Appearance'
-							: pathname === '/sign-in'
-								? 'Sign in'
-								: isComponents
-									? 'Components'
-									: isLayouts
-										? 'Layouts'
-										: 'Vaelstan'
+						: isDashboard
+							? 'Dashboard'
+							: pathname === '/appearance'
+								? 'Appearance'
+								: pathname === '/sign-in'
+									? 'Sign in'
+									: isComponents
+										? 'Components'
+										: isLayouts
+											? 'Layouts'
+											: 'Vaelstan'
 	);
 
 	/** Layouts view switcher shown at the top of the centre column. */
@@ -313,6 +317,12 @@
 			active: pathname === '/diagnostics'
 		},
 		{ href: '/chat', label: 'Chat', icon: MessageSquare, active: pathname === '/chat' },
+		{
+			href: '/dashboard',
+			label: 'Dashboard',
+			icon: LayoutDashboard,
+			active: isDashboard
+		},
 		{
 			href: '/components',
 			label: 'Components',
@@ -1071,6 +1081,17 @@
 					>
 						<MessageSquare />
 						Chat
+					</Button>
+					<Button
+						variant={isDashboard ? 'secondary' : 'ghost'}
+						size="sm"
+						href="/dashboard"
+						class="h-11 min-h-11 justify-start px-3"
+						aria-current={isDashboard ? 'page' : undefined}
+						onclick={() => (navSheetOpen = false)}
+					>
+						<LayoutDashboard />
+						Dashboard
 					</Button>
 					<Button
 						variant={isComponents ? 'secondary' : 'ghost'}

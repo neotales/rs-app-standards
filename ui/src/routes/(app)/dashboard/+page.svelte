@@ -19,7 +19,7 @@
 </script>
 
 <svelte:head>
-	<title>Dashboard — Fieldnotes</title>
+	<title>Dashboard — Vaelstan</title>
 </svelte:head>
 
 <DashboardRoute {entries} onOpenFile={shell ? open : undefined} />

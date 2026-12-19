@@ -47,6 +47,7 @@
 		{ label: 'Logs', href: '/logs' },
 		{ label: 'Diagnostics', href: '/diagnostics', keywords: ['metrics', 'traces', 'errors'] },
 		{ label: 'Chat', href: '/chat' },
+		{ label: 'Dashboard', href: '/dashboard', keywords: ['widgets', 'yaml', 'home'] },
 		{ label: 'Components', href: '/components' },
 		{ label: 'Components: Forms', href: '/components/forms' },
 		{ label: 'Components: Inputs', href: '/components/inputs' },

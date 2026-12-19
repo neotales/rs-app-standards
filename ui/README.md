@@ -725,11 +725,11 @@ followed on import — only explicit user navigation follows them. There
 are no remote embeds, fetches, arbitrary scripts, secrets, backend
 calls or VTS execution.
 
-Integration (not done here, pending reviewer signoff on the public
-route/schema): this change adds only the route, its modules and tests.
-To surface it, add a navigation/command entry pointing at `/dashboard`
-in `AppShell` (or the account menu) in a follow-up change; do not alter
-the shell in the dashboard change itself.
+Integration: the route is wired into the shell — primary rail and
+mobile sheet nav entries, the top-bar location label, and a command
+palette route — with the title “Dashboard — Vaelstan”. Public
+route/schema signoff is still pending; the surface stays
+browser-local and labelled as such.
 
 ## Themes and components
 

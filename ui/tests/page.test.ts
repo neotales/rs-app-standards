@@ -1016,6 +1016,7 @@ describe('sample workspace page', () => {
 			'/logs',
 			'/diagnostics',
 			'/chat',
+			'/dashboard',
 			'/components',
 			'/layouts/overview',
 			'/appearance'
@@ -1025,6 +1026,7 @@ describe('sample workspace page', () => {
 			'Logs',
 			'Diagnostics',
 			'Chat',
+			'Dashboard',
 			'Components',
 			'Layouts',
 			'Appearance'

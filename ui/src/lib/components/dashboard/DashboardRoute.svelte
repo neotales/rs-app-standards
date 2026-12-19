@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -92,11 +93,23 @@
 		return JSON.parse(JSON.stringify(widget)) as DashboardWidget;
 	}
 
+	/** Refocus the Edit layout button after an edit session ends (its
+	    Save/Cancel buttons unmount with the session, which would
+	    otherwise strand keyboard focus on <body>). */
+	async function focusEditButton(): Promise<void> {
+		await tick();
+		document.querySelector<HTMLElement>('#dashboard-edit-button')?.focus();
+	}
+
 	function startEdit(): void {
 		draft = cloneConfig(saved);
 		saveErrors = [];
 		statusMessage = null;
 		editing = true;
+		// The Edit button unmounts when the session starts; move focus
+		// to the title field so keyboard users land in the editor (and
+		// Ctrl+S routing has the right active surface) instead of body.
+		void tick().then(() => document.querySelector<HTMLElement>('#dashboard-edit-title')?.focus());
 	}
 
 	function cancelEdit(): void {
@@ -104,6 +117,7 @@
 		editing = false;
 		saveErrors = [];
 		statusMessage = 'Edit cancelled. Your saved layout is unchanged.';
+		void focusEditButton();
 	}
 
 	function saveEdit(): void {
@@ -125,6 +139,7 @@
 		editing = false;
 		saveErrors = [];
 		statusMessage = 'Layout saved in this browser.';
+		void focusEditButton();
 	}
 
 	function patchWidget(id: string, patch: (widget: DashboardWidget) => DashboardWidget): void {
@@ -337,7 +352,7 @@
 					<X aria-hidden="true" /> Cancel
 				</Button>
 			{:else}
-				<Button variant="outline" class="min-h-11" onclick={startEdit}>
+				<Button id="dashboard-edit-button" variant="outline" class="min-h-11" onclick={startEdit}>
 					<Pencil aria-hidden="true" /> Edit layout
 				</Button>
 				<DropdownMenu.Root>

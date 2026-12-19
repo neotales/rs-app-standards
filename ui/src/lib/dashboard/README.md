@@ -1,13 +1,14 @@
 # Configurable dashboard — YAML v1 contract
 
-Status: implemented on `feat/vaelstan-dashboard`; public route/schema held
-for reviewer signoff (see integration notes in `ui/README.md`).
+Status: implemented and integrated locally (shell nav, location label,
+and command palette entry wired in the assembled tree); public
+route/schema signoff still pending (see `ui/README.md`).
 
 The dashboard (`/dashboard`) is a local, browser-only surface in the
 Dashy/Glance/Homarr tradition: premade widgets placed on a 12-column
 grid, editable in place, importable/exportable as one YAML document.
-It is independent of `/layouts/overview` and adds no shell/navigation
-entries; wiring it into shared navigation is an integration step.
+It is independent of `/layouts/overview`; it appears in the primary
+rail, mobile sheet, top-bar location label, and command palette.
 
 ## Document shape (data only)
 

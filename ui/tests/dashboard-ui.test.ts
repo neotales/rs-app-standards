@@ -27,6 +27,20 @@ afterEach(() => {
 });
 
 describe('dashboard route', () => {
+	it('moves focus into the title field on entering edit mode and back on cancel', async () => {
+		render(DashboardRoute, { props: { entries } });
+		await screen.findByRole('heading', { name: 'Dashboard' });
+		const editButton = screen.getByRole('button', { name: 'Edit layout' });
+		editButton.focus();
+		await fireEvent.click(editButton);
+		const titleInput = await screen.findByLabelText('Dashboard title');
+		await vi.waitFor(() => expect(document.activeElement).toBe(titleInput));
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		await vi.waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit layout' }))
+		);
+	});
+
 	it('renders the default asymmetric layout with labelled sample charts', async () => {
 		render(DashboardRoute, { props: { entries } });
 		expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy();
