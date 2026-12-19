@@ -19,11 +19,23 @@
 	import HolidayMotion from '#lib/components/app/HolidayMotion.svelte';
 	import HolidayTrim from '#lib/components/app/HolidayTrim.svelte';
 	import ThemeArt from '#lib/components/app/ThemeArt.svelte';
+	import CommandPalette from '#lib/components/app/CommandPalette.svelte';
 	import VaelstanMark from '#lib/components/app/VaelstanMark.svelte';
 	import ThemePicker from '#lib/components/workspace/ThemePicker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import {
+		commandPaletteAriaKeyShortcuts,
+		commandPaletteShortcutLabel,
+		findUniqueSaveTarget,
+		isComposingEvent,
+		matchesCommandPalette,
+		matchesSave,
+		routeSaveForActiveElement,
+		submitForm
+	} from '#lib/keyboard/shortcuts.js';
 	import Editor from '#lib/components/workspace/Editor.svelte';
 	import Navigator from '#lib/components/workspace/Navigator.svelte';
 	import {
@@ -62,6 +74,7 @@
 		PanelLeftOpen,
 		PanelRight,
 		ScrollText,
+		Search,
 		Settings,
 		Shapes,
 		X
@@ -198,6 +211,26 @@
 		}
 		wasGlobalSettingsOpen = open;
 	});
+	/** Command palette (Ctrl/Cmd+Shift+P or the header button). */
+	let commandPaletteOpen = $state(false);
+	let commandPaletteOpener: HTMLElement | null = $state(null);
+	const paletteShortcutLabel = commandPaletteShortcutLabel();
+	const paletteAriaKeyShortcuts = commandPaletteAriaKeyShortcuts();
+
+	/**
+	 * Open the palette, remembering the element to refocus on a plain
+	 * close. Re-opening while already open keeps the original opener.
+	 */
+	function openCommandPalette(opener?: HTMLElement | null): void {
+		if (commandPaletteOpen) return;
+		const active = document.activeElement;
+		commandPaletteOpener =
+			opener ??
+			(active instanceof HTMLElement && active !== document.body ? active : null) ??
+			document.getElementById('command-palette-trigger');
+		commandPaletteOpen = true;
+	}
+
 	let navSheetOpen = $state(false);
 	/** Primary rail collapsed to icons; persisted across visits (new key,
 	    existing storage keys unchanged). Narrow windows start collapsed. */
@@ -444,7 +477,14 @@
 			applyThemePreference(preference, document.documentElement);
 		};
 		window.addEventListener('storage', syncStorage);
+		// Capture phase: the shell chord routing runs before any editor
+		// (CodeMirror, Monaco, textarea) or dialog keydown handler, so
+		// Ctrl/Cmd+S and the palette chord behave identically in both
+		// rich engines and can never double-save through an editor's
+		// own binding. Unrelated keys (Tab, Escape, typing) are untouched.
+		window.addEventListener('keydown', handleKeydown, { capture: true });
 		return () => {
+			window.removeEventListener('keydown', handleKeydown, { capture: true });
 			stopStructure();
 			connection?.removeEventListener?.('change', syncConnection);
 			window.removeEventListener('storage', syncStorage);
@@ -456,6 +496,17 @@
 
 	async function openFile(path: string): Promise<void> {
 		navigatorSheetOpen = false;
+		await workspace.openFile(path);
+	}
+
+	/**
+	 * Open a file chosen from the command palette. Off the workspace
+	 * route the shell first navigates home (client-side); the editor
+	 * and every file's draft stay mounted in the shell throughout, so
+	 * no draft is lost by switching views or files.
+	 */
+	async function openFileFromPalette(path: string): Promise<void> {
+		if (!isWorkspace) await onGoHome?.();
 		await workspace.openFile(path);
 	}
 
@@ -492,24 +543,64 @@
 		else if (changed) activity.record('appearance.theme_changed', 'ok');
 	}
 
+	/**
+	 * Shell keyboard routing, registered in the capture phase (see
+	 * `onMount`) so both rich editors and the textarea fallback see
+	 * the same chords and neither can swallow or double-handle them.
+	 *
+	 * - Palette chord opens the command palette from any surface,
+	 *   including inside a dialog or editor; Escape then closes only
+	 *   the palette layer (dialogs handle their own Escape).
+	 * - Save chord routes only to the active surface: an opted-in
+	 *   form/scope containing the focus (`requestSubmit`, so existing
+	 *   validation and status run), else — on the workspace route
+	 *   only — the editor file, else the single unambiguous opted-in
+	 *   save on the page. A non-opted form (chat, sign-in), a modal
+	 *   with no save for this focus, or the palette itself blocks the
+	 *   chord: it is swallowed (no browser Save dialog) but never
+	 *   falls through to a background editor or hidden form.
+	 * - IME composition events are never routed; key repeats are
+	 *   swallowed without acting, so a held chord fires once.
+	 */
 	function handleKeydown(event: KeyboardEvent): void {
-		// The editor save shortcut applies only on the workspace view and
-		// never while typing in chat or filtering logs.
-		if (!isWorkspace) return;
-		const targetId = (event.target as HTMLElement | null)?.id;
-		if (
-			targetId === 'chat-composer' ||
-			targetId === 'log-filter' ||
-			targetId === 'local-log-filter' ||
-			targetId === 'pipeline-log-filter' ||
-			targetId === 'metrics-range'
-		) {
+		if (isComposingEvent(event)) return;
+
+		if (matchesCommandPalette(event)) {
+			event.preventDefault();
+			event.stopPropagation();
+			if (!event.repeat) openCommandPalette();
 			return;
 		}
-		if (event.key.toLowerCase() === 's' && (event.metaKey || event.ctrlKey)) {
-			event.preventDefault();
-			workspace.saveActive();
+		if (!matchesSave(event)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (event.repeat) return;
+
+		const target =
+			event.target instanceof Element
+				? event.target
+				: document.activeElement instanceof Element
+					? document.activeElement
+					: null;
+		const routing = routeSaveForActiveElement(target);
+		if (routing.kind === 'form') {
+			submitForm(routing.form);
+			return;
 		}
+		if (routing.kind === 'action') {
+			routing.element.click();
+			return;
+		}
+		if (routing.kind === 'blocked') return;
+
+		// Neutral ground: no form or modal contains the focus.
+		if (isWorkspace) {
+			workspace.saveActive();
+			return;
+		}
+		const unique = findUniqueSaveTarget(document);
+		if (unique.kind === 'form') submitForm(unique.form);
+		else if (unique.kind === 'action') unique.element.click();
 	}
 
 	const shellContext: AppShellContext = {
@@ -548,8 +639,6 @@
 	};
 	setContext(APP_SHELL_CONTEXT, shellContext);
 </script>
-
-<svelte:window onkeydown={handleKeydown} />
 
 <div
 	data-vael-part="shell"
@@ -769,22 +858,52 @@
 					</nav>
 				{/if}
 
-				<!-- Command trigger slot: reserved for the command palette
-				     integration (Ctrl+Shift+P discoverable button). The flex slot
-				     keeps the right-hand cluster anchored without a dead control.
-				     Until that control lands its empty area also hosts the one
-				     bounded theme companion illustration (h-12, no layout gap). -->
+				<!-- Command trigger slot: compact visible command-palette trigger
+				     (Ctrl+Shift+P) in the reserved slot; the bounded theme companion
+				     illustration stays beside it on wide screens (h-12, no layout gap). -->
 				<div
 					data-vael-part="command-trigger-slot"
-					class="hidden min-w-0 flex-1 items-center justify-end xl:flex"
-					aria-hidden="true"
+					class="flex min-w-0 items-center justify-end gap-2 xl:flex-1"
 				>
+					<Tooltip.Provider delayDuration={600}>
+						<Tooltip.Root>
+							<Tooltip.Trigger>
+								{#snippet child({ props })}
+									<Button
+										{...props}
+										id="command-palette-trigger"
+										variant="ghost"
+										size="sm"
+										class="h-11 min-h-11 gap-2 px-2"
+										aria-label="Open command palette"
+										aria-keyshortcuts={paletteAriaKeyShortcuts}
+										aria-haspopup="dialog"
+										onclick={(event) => openCommandPalette(event.currentTarget)}
+									>
+										<Search />
+										<span class="hidden lg:inline">Commands</span>
+										<kbd
+											aria-hidden="true"
+											class="hidden rounded border border-border bg-muted px-1 font-mono text-[0.65rem] text-muted-foreground xl:inline"
+											>
+											{paletteShortcutLabel}
+										</kbd>
+									</Button>
+								{/snippet}
+							</Tooltip.Trigger>
+							<Tooltip.Content>
+								<p>
+									Command palette · <span class="font-mono">{paletteShortcutLabel}</span>
+								</p>
+							</Tooltip.Content>
+						</Tooltip.Root>
+					</Tooltip.Provider>
 					<ThemeArt
 						themeId={artThemeId}
 						variant="companion"
 						artEnabled={themeArtEnabled}
 						part="theme-companion"
-						class="pointer-events-none h-12 w-16 shrink-0"
+						class="pointer-events-none hidden h-12 w-16 shrink-0 xl:block"
 					/>
 				</div>
 
@@ -830,6 +949,16 @@
 		</header>
 
 		<GlobalSettingsSheet bind:open={globalSettingsOpen} controller={appSettings} />
+
+		<CommandPalette
+			bind:open={commandPaletteOpen}
+			{workspace}
+			opener={commandPaletteOpener}
+			onOpenFile={openFileFromPalette}
+			onSaveActiveFile={() => workspace.saveActive()}
+			onOpenDiagnostics={(tab) => openDiagnosticsDock(tab)}
+			onOpenGlobalSettings={() => openGlobalSettings('command-palette-trigger')}
+		/>
 
 		{#if diagnosticsDockComponent !== null}
 			{@const DiagnosticsDock = diagnosticsDockComponent}

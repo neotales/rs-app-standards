@@ -12,6 +12,7 @@
 		type EditorHandle
 	} from '#lib/editor/types.js';
 	import { editorPaletteCssVariables, type EditorPalette } from '#lib/editor/theme.js';
+	import { saveAriaKeyShortcuts, saveShortcutLabel } from '#lib/keyboard/shortcuts.js';
 	import { onDestroy, onMount, tick } from 'svelte';
 
 	interface Props {
@@ -520,7 +521,8 @@
 				size="sm"
 				class="h-11 min-h-11 px-3"
 				disabled={!dirty}
-				title="Save (Ctrl+S)"
+				title={`Save (${saveShortcutLabel()})`}
+				aria-keyshortcuts={saveAriaKeyShortcuts()}
 				onclick={onSave}
 			>
 				Save

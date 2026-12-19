@@ -103,7 +103,7 @@
 		</div>
 	{/if}
 
-	<form class="max-w-md space-y-4" onsubmit={handleSubmit} novalidate>
+	<form class="max-w-md space-y-4" data-vael-save-form onsubmit={handleSubmit} novalidate>
 		<div class="space-y-1.5">
 			<Label for="validation-name">Display name</Label>
 			<Input
@@ -172,7 +172,7 @@
 		</div>
 
 		<div class="flex flex-wrap items-center gap-2">
-			<Button type="submit" class="min-h-11">Check details</Button>
+			<Button type="submit" data-vael-save-submit class="min-h-11">Check details</Button>
 			<Button type="button" variant="outline" class="min-h-11" onclick={reset}>Reset</Button>
 		</div>
 

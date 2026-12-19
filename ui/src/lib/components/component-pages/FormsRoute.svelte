@@ -132,7 +132,7 @@
 			{onThemeChange}
 		/>
 
-		<form novalidate onsubmit={handleSubmit} class="max-w-3xl space-y-8">
+		<form novalidate data-vael-save-form onsubmit={handleSubmit} class="max-w-3xl space-y-8">
 			<section aria-labelledby="forms-entry-heading" class="space-y-4">
 				<h2 id="forms-entry-heading" class="text-base leading-6 font-semibold">Entry</h2>
 
@@ -279,7 +279,9 @@
 
 			<div class="space-y-3 border-t border-[var(--vael-border-subtle)] pt-4">
 				<div class="flex flex-wrap items-center gap-2">
-					<Button type="submit" size="sm" class="h-11 min-h-11 px-4">Save entry</Button>
+					<Button type="submit" data-vael-save-submit size="sm" class="h-11 min-h-11 px-4">
+						Save entry
+					</Button>
 					<Button
 						type="button"
 						variant="secondary"

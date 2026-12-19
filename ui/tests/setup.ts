@@ -11,6 +11,26 @@ if (typeof Element !== 'undefined' && typeof Element.prototype.scrollIntoView !=
 }
 
 /**
+ * jsdom has no ResizeObserver. Bits popper layers (tooltips, popovers)
+ * construct one when their content mounts and surface the missing
+ * constructor as an unhandled rejection. Stub a no-op observer with
+ * the standard surface; layout-dependent behaviour stays untested in
+ * jsdom and is verified in a real browser instead.
+ */
+if (typeof globalThis.ResizeObserver !== 'function') {
+	class ResizeObserverStub {
+		observe(): void {}
+		unobserve(): void {}
+		disconnect(): void {}
+	}
+	Object.defineProperty(globalThis, 'ResizeObserver', {
+		value: ResizeObserverStub,
+		configurable: true,
+		writable: true
+	});
+}
+
+/**
  * jsdom has no Web Locks API. Production code fails closed (memory-only
  * history) when `navigator.locks` is missing, so tests install an
  * in-memory serializing LockManager with the same exclusive-request

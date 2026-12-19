@@ -616,6 +616,37 @@ every build instead of 404ing.
     saved copy stays as-is) rather than resuming — and a local-demo
     conversation is never sent to the server.
 
+### Keyboard shortcuts
+
+Two chords are routed by the shell (capture phase, so both editor
+engines and the textarea fallback behave identically), with platform
+labels shown in the UI (`⌘` on macOS):
+
+- **Command palette** — `Ctrl+Shift+P` / `Cmd+Shift+P`, or the header
+  **Commands** button (which shows the chord as a hint and carries it
+  as `aria-keyshortcuts`). It searches grouped real routes, workspace
+  files (opening one keeps every file's draft), and actions such as
+  saving the current file or opening a diagnostics dock tab. Escape
+  closes only the palette layer and returns focus to whatever opened
+  it — including when it was opened over another dialog. Some
+  browsers reserve the chord before the page sees it (Firefox opens a
+  private window; DevTools owns it while DevTools has focus), which
+  is why the visible button always works.
+- **Save** — `Ctrl+S` / `Cmd+S` — saves only the active surface:
+  an explicitly opted-in form (`data-vael-save-form`, submitted via
+  `requestSubmit()` so its own validation, focus, and status run —
+  the Forms entry, the Validation demo, and the calendar event form),
+  the profile dialog's **Save name**, or, on the workspace route, the
+  active editor file. It never submits chat/send or sign-in forms,
+  never reaches a background editor or a hidden form behind a modal,
+  and never runs a destructive action. Holding the chord down
+  (key repeat) fires once, and keystrokes being composed by an IME
+  are never treated as the chord. Where a handled chord has no
+  eligible surface it is swallowed without acting, so the browser's
+  own Save dialog does not appear; where the browser reserves the
+  chord itself, the page cannot intercept it — use the on-screen
+  Save buttons. Native `Tab` / `Shift+Tab` order is untouched.
+
 ### Sign-in demo (local fictional demo only)
 
 The `/sign-in` route is a labelled local fictional demo, not

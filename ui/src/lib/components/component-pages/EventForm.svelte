@@ -118,7 +118,7 @@
 	}
 </script>
 
-<form novalidate onsubmit={handleSubmit} class="space-y-4">
+<form novalidate data-vael-save-form onsubmit={handleSubmit} class="space-y-4">
 	<div class="space-y-1.5">
 		<Label for="{idPrefix}-title">Title</Label>
 		<Input
@@ -273,7 +273,9 @@
 	{/if}
 
 	<div class="flex flex-wrap gap-2 pt-1">
-		<Button type="submit" size="sm" class="h-11 min-h-11 px-4">{submitLabel}</Button>
+		<Button type="submit" data-vael-save-submit size="sm" class="h-11 min-h-11 px-4">
+			{submitLabel}
+		</Button>
 		{#if onCancel}
 			<Button
 				type="button"

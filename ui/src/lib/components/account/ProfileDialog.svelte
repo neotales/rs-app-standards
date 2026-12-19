@@ -162,6 +162,7 @@
 <Dialog.Root bind:open>
 	<Dialog.Content
 		data-vael-part="profile-dialog"
+		data-vael-save-scope
 		class="flex max-h-[88dvh] w-full max-w-[calc(100%_-_2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
 	>
 		<Dialog.Header class="shrink-0 px-4 pt-4 pr-14 pb-2">
@@ -211,6 +212,7 @@
 					/>
 					<Button
 						class="min-h-11"
+						data-vael-save-action
 						disabled={!nameChanged || draftName.trim() === ''}
 						onclick={saveName}
 					>
