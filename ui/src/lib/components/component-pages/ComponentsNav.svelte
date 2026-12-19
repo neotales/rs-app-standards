@@ -22,8 +22,9 @@
 	every link's box stay identical across pages, scrollbars included.
 	The switch to the compact picker is based on this nav's own
 	container width, not the viewport: the eleven links need 946px
-	(measured link row 914px + nav padding), so inline links show
-	only at the `@min-[960px]` container width. When a collapsible
+	(measured link row 914px; container queries measure the
+	content box), so inline links show only at the
+	`@min-[930px]` container width. When a collapsible
 	rail or inspector narrows the content column below that, the
 	fixed-width dropdown picker replaces them in the same slot
 	instead of wrapping or overflowing. (Tailwind's `@lg` container
@@ -36,7 +37,7 @@
 	class="hairline-b @container flex h-12 shrink-0 items-center px-4"
 >
 	<div
-		class="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto @min-[960px]:flex"
+		class="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto @min-[930px]:flex"
 		data-vael-part="components-nav-links"
 	>
 		{#each COMPONENT_PAGES as page (page.href)}
@@ -56,7 +57,7 @@
 		{/each}
 	</div>
 
-	<div class="@min-[960px]:hidden" data-vael-part="components-nav-picker">
+	<div class="@min-[930px]:hidden" data-vael-part="components-nav-picker">
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}

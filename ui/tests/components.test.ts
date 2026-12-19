@@ -355,7 +355,7 @@ describe('persistent component page navigation', () => {
 		expect(
 			within(navs[0] as HTMLElement).getByRole('link', { name: 'Data grid' }).parentElement
 				?.className
-		).toContain('@min-[960px]:flex');
+		).toContain('@min-[930px]:flex');
 		expect(
 			within(navs[0] as HTMLElement)
 				.getByRole('link', { name: 'Data grid' })
