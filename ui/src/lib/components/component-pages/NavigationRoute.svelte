@@ -16,7 +16,6 @@
 		<ComponentPageHeader
 			title="Navigation"
 			description="Animated tabs, accordion, collapsible, breadcrumb, pagination, context menu, and hover card."
-			current="navigation"
 			{themeValue}
 			{onThemeChange}
 		/>

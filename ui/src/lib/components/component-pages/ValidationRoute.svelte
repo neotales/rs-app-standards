@@ -16,7 +16,6 @@
 		<ComponentPageHeader
 			title="Validation"
 			description="Blur and submit validation with a linked error summary, focus to the first error, and reset."
-			current="validation"
 			{themeValue}
 			{onThemeChange}
 		/>

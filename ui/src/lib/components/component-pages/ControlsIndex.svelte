@@ -104,7 +104,6 @@
 		<ComponentPageHeader
 			title="Components"
 			description="Searchable index of the working control demos in this sample. Every linked page runs real controls over the bundled sample files."
-			current="index"
 		/>
 
 		<section aria-labelledby="components-search-heading" class="max-w-md space-y-2">

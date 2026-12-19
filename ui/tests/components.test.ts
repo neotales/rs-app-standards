@@ -3,6 +3,8 @@ import { axe } from 'vitest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AiElementsRoute from '#lib/components/ai-elements/AiElementsRoute.svelte';
 import CalendarRoute from '#lib/components/component-pages/CalendarRoute.svelte';
+import ComponentsNav from '#lib/components/component-pages/ComponentsNav.svelte';
+import { COMPONENT_PAGES, componentPageForPath } from '#lib/components/component-pages/nav.js';
 import FormsRoute from '#lib/components/component-pages/FormsRoute.svelte';
 import ListsRoute from '#lib/components/component-pages/ListsRoute.svelte';
 import {
@@ -49,7 +51,7 @@ describe('forms component page', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('shows the labelled entry fields, states, and sibling link', async () => {
+	it('shows the labelled entry fields and states', async () => {
 		render(FormsRoute);
 		expect(screen.getByRole('heading', { name: 'Forms', level: 1 })).toBeTruthy();
 		expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe(
@@ -74,10 +76,6 @@ describe('forms component page', () => {
 		expect(code.value).toBe('FN-104');
 		const archived = screen.getByLabelText('Archived entry title') as HTMLInputElement;
 		expect(archived.disabled).toBe(true);
-
-		const listsLink = screen.getByRole('link', { name: 'Lists & dialogs' });
-		expect(listsLink.getAttribute('href')).toBe('/components/lists');
-		expect(screen.getByRole('link', { name: 'Forms' }).getAttribute('aria-current')).toBe('page');
 	});
 
 	it('validates inline, focuses the first invalid field, and saves without storage', async () => {
@@ -169,10 +167,6 @@ describe('lists component page', () => {
 		render(ListsRoute);
 		expect(screen.getByRole('heading', { name: 'Lists & dialogs', level: 1 })).toBeTruthy();
 		expect(screen.getByText('8 entries shown')).toBeTruthy();
-		expect(screen.getByRole('link', { name: 'Forms' }).getAttribute('href')).toBe(
-			'/components/forms'
-		);
-
 		await fireEvent.input(screen.getByLabelText('Search entries'), {
 			target: { value: 'harbour' }
 		});
@@ -323,7 +317,7 @@ describe('lists component page', () => {
 	});
 });
 
-describe('component page sibling navigation', () => {
+describe('persistent component page navigation', () => {
 	afterEach(() => {
 		cleanup();
 		localStorage.clear();
@@ -331,51 +325,80 @@ describe('component page sibling navigation', () => {
 		vi.unstubAllGlobals();
 	});
 
-	const siblings: Array<{ name: string; href: string }> = [
-		{ name: 'Index', href: '/components' },
-		{ name: 'Forms', href: '/components/forms' },
-		{ name: 'Lists & dialogs', href: '/components/lists' },
-		{ name: 'AI elements', href: '/components/ai' },
-		{ name: 'Inputs', href: '/components/inputs' },
-		{ name: 'Validation', href: '/components/validation' },
-		{ name: 'Feedback', href: '/components/feedback' },
-		{ name: 'Navigation', href: '/components/navigation' },
-		{ name: 'Charts', href: '/components/charts' },
-		{ name: 'Calendar', href: '/components/calendar' }
-	];
-
-	function expectSiblingNav(currentName: string): void {
-		// One page heading only (shared header, no duplicate page header)
-		// and the shared theme picker on every component page.
-		expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-		expect(screen.getByRole('button', { name: /Appearance:/ })).toBeTruthy();
-		for (const sibling of siblings) {
-			const link = screen.getByRole('link', { name: sibling.name });
-			expect(link.getAttribute('href')).toBe(sibling.href);
-			expect(link.getAttribute('aria-current')).toBe(sibling.name === currentName ? 'page' : null);
+	function expectNav(pathname: string, currentName: string): void {
+		render(ComponentsNav, { props: { pathname } });
+		// Exactly one "Component pages" landmark: the layout owns the
+		// nav, routes never render a second one.
+		const navs = screen.getAllByRole('navigation', { name: 'Component pages' });
+		expect(navs).toHaveLength(1);
+		expect(navs[0]?.getAttribute('data-vael-part')).toBe('components-nav');
+		// Same ten links, same order, same hrefs on every page.
+		const links = within(navs[0] as HTMLElement).getAllByRole('link');
+		expect(links.map((link) => link.getAttribute('href'))).toEqual(
+			COMPONENT_PAGES.map((entry) => entry.href)
+		);
+		for (const entry of COMPONENT_PAGES) {
+			const link = screen.getByRole('link', { name: entry.label });
+			expect(link.getAttribute('aria-current')).toBe(entry.label === currentName ? 'page' : null);
 		}
+		// The narrow-width picker is a fixed-width trigger naming the
+		// current page, so its box cannot depend on the active label.
+		const trigger = screen.getByRole('button', {
+			name: `Component pages, current page: ${currentName}`
+		});
+		expect(trigger.className).toContain('w-56');
+		expect(trigger.className).toContain('h-11');
 	}
 
-	it('links Forms to Lists and AI with Forms current', () => {
+	it('resolves each pathname, trailing slash included, to its page', () => {
+		for (const entry of COMPONENT_PAGES) {
+			expect(componentPageForPath(entry.href)?.href).toBe(entry.href);
+		}
+		expect(componentPageForPath('/components/')?.id).toBe('index');
+		expect(componentPageForPath('/componentsdata')).toBeUndefined();
+	});
+
+	it.each(COMPONENT_PAGES.map((entry) => [entry.href, entry.label] as const))(
+		'marks %s current with all ten links in order',
+		(href, label) => {
+			expectNav(href, label);
+		}
+	);
+
+	it('opens the picker menu with the same links and current page', async () => {
+		render(ComponentsNav, { props: { pathname: '/components/calendar' } });
+		await fireEvent.click(
+			screen.getByRole('button', { name: 'Component pages, current page: Calendar' })
+		);
+		const menu = await screen.findByRole('menu');
+		const scoped = within(menu);
+		for (const entry of COMPONENT_PAGES) {
+			const item = scoped.getByRole('menuitem', { name: entry.label });
+			expect(item.getAttribute('href')).toBe(entry.href);
+			expect(item.getAttribute('aria-current')).toBe(entry.label === 'Calendar' ? 'page' : null);
+		}
+	});
+
+	it('has no axe violations', async () => {
+		const { container } = render(ComponentsNav, { props: { pathname: '/components/forms' } });
+		expect((await axe(container)).violations).toEqual([]);
+	});
+
+	it('routes render no component-pages nav of their own', () => {
+		// The nav lives in the components layout; a route rendered on
+		// its own keeps only its heading, theme picker, and actions.
 		render(FormsRoute);
-		expectSiblingNav('Forms');
-	});
-
-	it('links Lists to Forms and AI with Lists current', () => {
-		render(ListsRoute);
-		expectSiblingNav('Lists & dialogs');
-	});
-
-	it('links AI elements to Forms and Lists with AI current and the local-demo label', () => {
-		render(AiElementsRoute);
-		expectSiblingNav('AI elements');
-		expect(screen.getByText('Local demo · no model connected')).toBeTruthy();
-	});
-
-	it('links Calendar with Calendar current, one heading, and the Index return path', () => {
+		expect(screen.queryByRole('navigation', { name: 'Component pages' })).toBeNull();
+		expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+		expect(screen.getByRole('button', { name: /Appearance:/ })).toBeTruthy();
+		cleanup();
 		render(CalendarRoute);
-		expectSiblingNav('Calendar');
+		expect(screen.queryByRole('navigation', { name: 'Component pages' })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Add event' })).toBeTruthy();
 		expect(screen.getByText(/Local sample events only/)).toBeTruthy();
-		expect(screen.getByRole('link', { name: 'Index' }).getAttribute('href')).toBe('/components');
+		cleanup();
+		render(AiElementsRoute);
+		expect(screen.queryByRole('navigation', { name: 'Component pages' })).toBeNull();
+		expect(screen.getByText('Local demo · no model connected')).toBeTruthy();
 	});
 });

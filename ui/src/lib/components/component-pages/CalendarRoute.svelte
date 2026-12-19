@@ -346,7 +346,6 @@
 		<ComponentPageHeader
 			title="Calendar"
 			description="Browse days, weeks, and months, then add or edit sample events. Select a date to use it for a new event."
-			current="calendar"
 			{themeValue}
 			{onThemeChange}
 		>

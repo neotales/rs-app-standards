@@ -128,7 +128,6 @@
 		<ComponentPageHeader
 			title="Forms"
 			description="Write a sample notebook entry with the shared controls. Change the colour theme above and your edits stay."
-			current="forms"
 			{themeValue}
 			{onThemeChange}
 		/>

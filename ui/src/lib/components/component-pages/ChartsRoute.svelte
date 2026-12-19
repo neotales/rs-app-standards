@@ -16,7 +16,6 @@
 		<ComponentPageHeader
 			title="Charts"
 			description="Interactive line, bar, and donut charts over the bundled files, with filtering and a data table."
-			current="charts"
 			{themeValue}
 			{onThemeChange}
 		/>

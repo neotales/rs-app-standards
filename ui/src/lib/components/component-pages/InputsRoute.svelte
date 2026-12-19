@@ -16,7 +16,6 @@
 		<ComponentPageHeader
 			title="Inputs"
 			description="Checkbox, combobox, slider, toggle group, calendar/range pickers, and a code input over live sample state."
-			current="inputs"
 			{themeValue}
 			{onThemeChange}
 		/>

@@ -287,7 +287,6 @@
 		<ComponentPageHeader
 			title="Lists & dialogs"
 			description="Browse the sample notebook index, open an entry, and file or remove it. Changes stay on this page."
-			current="lists"
 			{themeValue}
 			{onThemeChange}
 		/>

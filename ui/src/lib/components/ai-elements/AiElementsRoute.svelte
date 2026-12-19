@@ -236,7 +236,6 @@
 		<ComponentPageHeader
 			title="AI elements"
 			description="Notebook assistant — answered from the bundled sample files."
-			current="ai"
 		>
 			{#snippet actions()}
 				<p

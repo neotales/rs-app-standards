@@ -16,7 +16,6 @@
 		<ComponentPageHeader
 			title="Feedback"
 			description="Alerts, badges, tooltips, popovers, progress, loading states, and toasts with undo."
-			current="feedback"
 			{themeValue}
 			{onThemeChange}
 		/>
