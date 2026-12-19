@@ -377,6 +377,73 @@ describe('data-grid demo page', () => {
 		expect(mountedRowIds(container)).toHaveLength(10);
 	});
 
+	it('keeps exactly one tab stop on the new page after paging, without stealing control focus', async () => {
+		const { container } = render(DataGridRoute);
+		await fireEvent.click(screen.getByRole('radio', { name: 'Paged' }));
+		const firstCell = cell(container, 'work-00001', 0);
+		firstCell.focus();
+		expect(document.activeElement).toBe(firstCell);
+
+		const nextPage = screen.getByRole('button', { name: 'Go to next page' });
+		nextPage.focus();
+		await fireEvent.click(nextPage);
+		await vi.waitFor(() => {
+			expect(mountedRowIds(container)[0]).toBe('work-00026');
+		});
+		// The roving tab stop moved with the page: exactly one, on its
+		// first row, so Tab can re-enter the grid here.
+		const stops = [...container.querySelectorAll<HTMLElement>('[data-grid-cell][tabindex="0"]')];
+		expect(stops).toHaveLength(1);
+		expect(stops[0].dataset.gridCell).toBe('work-00026:0');
+		// Focus stayed on the pagination control: sync never steals it.
+		expect(document.activeElement).toBe(nextPage);
+	}, 20_000);
+
+	it('restores focus to the new tab stop when virtual scrolling unmounts the focused row', async () => {
+		const { container } = render(DataGridRoute);
+		const scroller = container.querySelector<HTMLElement>('[data-grid-scroller]');
+		expect(scroller).toBeTruthy();
+		const firstCell = cell(container, 'work-00001', 0);
+		firstCell.focus();
+		expect(document.activeElement).toBe(firstCell);
+
+		// Pointer/wheel scrolling far down unmounts row 1 entirely.
+		scroller!.scrollTop = 36 * 60;
+		await fireEvent.scroll(scroller!);
+		await vi.waitFor(() => {
+			const stops = [...container.querySelectorAll<HTMLElement>('[data-grid-cell][tabindex="0"]')];
+			expect(stops).toHaveLength(1);
+			expect(mountedRowIds(container)).not.toContain('work-00001');
+			// Focus was inside the grid and its cell unmounted: it lands
+			// on the new tab stop instead of being stranded on <body>.
+			expect(document.activeElement).toBe(stops[0]);
+		});
+	}, 20_000);
+
+	it('keeps a tab stop after density and filter changes', async () => {
+		const { container } = render(DataGridRoute);
+		cell(container, 'work-00001', 0).focus();
+		// Density change re-windows the virtual grid under a focused cell.
+		await fireEvent.click(screen.getByRole('switch', { name: 'Compact rows' }));
+		await vi.waitFor(() => {
+			const stops = [...container.querySelectorAll<HTMLElement>('[data-grid-cell][tabindex="0"]')];
+			expect(stops).toHaveLength(1);
+		});
+		// Filtering to a subset re-anchors the tab stop inside it.
+		await fireEvent.input(screen.getByLabelText('Search records'), {
+			target: { value: 'Ada Birch' }
+		});
+		await vi.waitFor(() => {
+			const stops = [...container.querySelectorAll<HTMLElement>('[data-grid-cell][tabindex="0"]')];
+			expect(stops).toHaveLength(1);
+			expect(stops[0].dataset.gridCell).toMatch(/^work-/);
+		});
+		await fireEvent.input(screen.getByLabelText('Search records'), {
+			target: { value: 'no-such-person-zzz' }
+		});
+		expect(container.querySelectorAll('[data-grid-cell][tabindex="0"]')).toHaveLength(0);
+	}, 20_000);
+
 	it('hides and resizes columns from the Columns popover', async () => {
 		const { container } = render(DataGridRoute);
 		await fireEvent.click(screen.getByRole('button', { name: 'Columns' }));

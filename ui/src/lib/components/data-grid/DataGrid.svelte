@@ -82,6 +82,14 @@
 	let activeRowIndex = $state(0);
 	/** Active cell column, where 0 is the selection column. */
 	let activeColumnIndex = $state(0);
+	// Focus bookkeeping for roving-tabindex sync (not reactive state):
+	// whether focus is currently inside the scroller, and whether the
+	// focused cell was unmounted (focus lost to <body>) so the next
+	// rendered tab stop should regain focus. Deliberately separate:
+	// moving focus to a control outside the grid clears the first
+	// without setting the second, so sync never steals focus back.
+	let focusInsideGrid = false;
+	let pendingFocusRestore = false;
 	let columnsOpen = $state(false);
 
 	// Column widths/visibility start from the column definitions. The
@@ -127,6 +135,20 @@
 					index: (paged.page - 1) * pageSize + offset
 				}))
 	);
+	/**
+	 * Row carrying the single `tabindex=0` stop: the active row when it
+	 * is mounted, otherwise the nearest mounted edge row. Deriving it
+	 * (rather than trusting `activeRowIndex` alone) keeps exactly one
+	 * tab stop in the DOM even in the frame before the sync effect
+	 * below re-anchors `activeRowIndex` after a page, window, filter,
+	 * sort, or density change unmounts the previously active row.
+	 */
+	const tabStopIndex = $derived.by(() => {
+		const first = displayed[0]?.index;
+		const last = displayed[displayed.length - 1]?.index;
+		if (first === undefined || last === undefined) return -1;
+		return Math.min(Math.max(activeRowIndex, first), last);
+	});
 	const displayedIds = $derived(displayed.map((entry) => getRowId(entry.row)));
 	const displayedSelectedCount = $derived(displayedIds.filter((id) => selectedIds.has(id)).length);
 	const allDisplayedSelected = $derived(
@@ -161,6 +183,72 @@
 		if (scrollerEl !== null) scrollerEl.scrollTop = 0;
 		page = 1;
 	});
+
+	/** Focus the cell for a row id + column, if it is currently mounted. */
+	function focusCell(rowIndex: number, columnIndex: number): void {
+		const row = sortedRows[rowIndex];
+		if (row === undefined || scrollerEl === null) return;
+		const column = Math.min(Math.max(0, columnIndex), Math.max(0, columnCount - 1));
+		const cellKey = `${getRowId(row)}:${column}`;
+		const escapedKey =
+			typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+				? CSS.escape(cellKey)
+				: cellKey.replaceAll(':', '\\:');
+		scrollerEl.querySelector<HTMLElement>(`[data-grid-cell="${escapedKey}"]`)?.focus();
+	}
+
+	// Synchronize the roving active row with whatever is mounted after
+	// paging, virtual scrolling, filtering, sorting, or a density change
+	// (which changes the virtual window). When the active row falls
+	// outside the mounted window it is re-anchored to the nearest edge;
+	// `tabStopIndex` already kept one tab stop in the DOM meanwhile.
+	// Focus is restored only when it was inside the grid and its cell
+	// unmounted (focus lost to <body>, recorded in `handleGridFocusOut`)
+	// or when the active row was unmounted under a still-inside focus —
+	// never when focus sits on a control outside the grid.
+	$effect(() => {
+		void displayed;
+		void density;
+		const first = displayed[0]?.index;
+		const last = displayed[displayed.length - 1]?.index;
+		if (first === undefined || last === undefined) return;
+		const restore = pendingFocusRestore;
+		pendingFocusRestore = false;
+		const clamped = Math.min(Math.max(activeRowIndex, first), last);
+		const needsSync = clamped !== activeRowIndex;
+		if (needsSync) activeRowIndex = clamped;
+		// Restore only when focus was lost to <body> (cell unmounted) or
+		// is still inside the scroller while the active row moved out.
+		// If a control outside the grid now holds focus, never steal it.
+		const activeEl =
+			typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null);
+		const focusLostToBody = activeEl === null || activeEl === document.body;
+		const focusStillInside =
+			focusInsideGrid && activeEl !== null && scrollerEl?.contains(activeEl) === true;
+		if (
+			(restore && focusLostToBody) ||
+			(needsSync && focusStillInside) ||
+			(needsSync && focusInsideGrid && focusLostToBody)
+		) {
+			const target = clamped;
+			const column = activeColumnIndex;
+			void tick().then(() => focusCell(target, column));
+		}
+	});
+
+	function handleGridFocusIn(): void {
+		focusInsideGrid = true;
+	}
+
+	function handleGridFocusOut(event: FocusEvent): void {
+		const next = event.relatedTarget as Node | null;
+		if (next !== null && scrollerEl !== null && scrollerEl.contains(next)) return;
+		focusInsideGrid = false;
+		// Focus went nowhere (relatedTarget null): the focused cell was
+		// unmounted under it. Remember to restore to the new tab stop;
+		// a real move to another control or element must not be stolen.
+		if (next === null) pendingFocusRestore = true;
+	}
 
 	function columnWidth(column: DataGridColumn<Row>): number {
 		return clampColumnWidth(
@@ -248,14 +336,7 @@
 			if (nextPage !== page) page = nextPage;
 		}
 		await tick();
-		const rowId = getRowId(sortedRows[clampedRow]);
-		const cellKey = `${rowId}:${clampedColumn}`;
-		const escapedKey =
-			typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-				? CSS.escape(cellKey)
-				: cellKey.replaceAll(':', '\\:');
-		const cell = scrollerEl?.querySelector<HTMLElement>(`[data-grid-cell="${escapedKey}"]`);
-		cell?.focus();
+		focusCell(clampedRow, clampedColumn);
 	}
 
 	function handleCellKeydown(event: KeyboardEvent, rowIndex: number, columnIndex: number): void {
@@ -405,6 +486,8 @@
 		class="relative max-h-[26.25rem] min-h-40 overflow-auto border border-border"
 		style="border-radius: var(--vael-radius-md)"
 		onscroll={handleScroll}
+		onfocusin={handleGridFocusIn}
+		onfocusout={handleGridFocusOut}
 	>
 		<Table.Root
 			role="grid"
@@ -513,7 +596,7 @@
 								role="gridcell"
 								aria-colindex={1}
 								aria-selected={isSelected}
-								tabindex={entry.index === activeRowIndex && activeColumnIndex === 0 ? 0 : -1}
+								tabindex={entry.index === tabStopIndex && activeColumnIndex === 0 ? 0 : -1}
 								data-grid-cell="{rowId}:0"
 								class="w-10 outline-none focus-visible:bg-muted focus-visible:shadow-[inset_0_0_0_2px_var(--vael-focus-ring)] {density ===
 								'comfortable'
@@ -538,7 +621,7 @@
 									role="gridcell"
 									aria-colindex={cellColumnIndex + 1}
 									aria-selected={isSelected}
-									tabindex={entry.index === activeRowIndex && activeColumnIndex === cellColumnIndex
+									tabindex={entry.index === tabStopIndex && activeColumnIndex === cellColumnIndex
 										? 0
 										: -1}
 									data-grid-cell="{rowId}:{cellColumnIndex}"
