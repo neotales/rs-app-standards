@@ -69,13 +69,21 @@ export const CHART_SLOTS: readonly ChartSlotOption[] = [
 
 /**
  * Percentage of a calendar's chart colour mixed into the surface
- * colour for event tints. Strong enough that the five slots stay
- * clearly distinct from each other, light enough that primary and
- * secondary event text keep their contrast on the tint in every
- * theme (tinted chips therefore use `--vael-text-secondary`, not the
- * weaker muted token, for their time/location lines).
+ * colour for event tints. This is a contrast-derived budget, not a
+ * taste choice: at 24% the secondary time/location text fell below
+ * 4.5:1 on the tint in 42 theme/slot combinations across the 52
+ * shipped themes (worst 2.84:1). At 8% every theme/slot keeps both
+ * `--vael-text-primary` and `--vael-text-secondary` at or above
+ * 4.5:1 on the tint (worst 4.71:1, pinned by an automated regression
+ * over all 52 themes × 5 slots in `tests/calendar.test.ts`). Slot
+ * identity does not rest on the tint alone: chips also carry a
+ * full-strength inset accent bar in the chart colour (see
+ * `chipStyle` in CalendarRoute), which carries no text and so is
+ * not bound by the text-contrast budget. Tinted chips therefore use
+ * `--vael-text-secondary`, never the weaker muted token, for their
+ * time/location lines.
  */
-export const EVENT_TINT_PERCENT = 24;
+export const EVENT_TINT_PERCENT = 8;
 
 /** The shared theme token a chart slot resolves through. */
 export function chartTokenForSlot(slot: ChartSlot): string {

@@ -1,4 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { axe } from 'vitest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CalendarRoute from '#lib/components/component-pages/CalendarRoute.svelte';
@@ -380,6 +382,75 @@ describe('calendar sample data and draft validation', () => {
 		expect(parseChartSlot('')).toBeNull();
 		expect(EVENT_TINT_PERCENT).toBeGreaterThan(0);
 		expect(EVENT_TINT_PERCENT).toBeLessThanOrEqual(50);
+	});
+
+	it('keeps primary and secondary event text at 4.5:1+ on the tint in all 52 themes x 5 slots', () => {
+		// Regression for the extension-pack contrast review: at a 24% tint
+		// the secondary time/location text fell below 4.5:1 in 42
+		// theme/slot combinations. The tint percentage is now a
+		// contrast-derived budget (see EVENT_TINT_PERCENT); this test
+		// recomputes the real rendered mix (chart colour at
+		// EVENT_TINT_PERCENT over --vael-bg-surface, channels rounded to
+		// bytes as browsers paint) for every shipped theme from the
+		// committed token JSON, so a future token or percentage change
+		// that breaks the contract fails here.
+		function luminance(hex: string): number {
+			const channels = [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16) / 255);
+			const linear = channels.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+			return 0.2126 * (linear[0] ?? 0) + 0.7152 * (linear[1] ?? 0) + 0.0722 * (linear[2] ?? 0);
+		}
+		function contrast(a: string, b: string): number {
+			const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+			return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+		}
+		function mixOverSurface(color: string, surface: string): string {
+			const channel = (hex: string, i: number): number =>
+				parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+			const part = (i: number): string =>
+				Math.round(
+					channel(color, i) * (EVENT_TINT_PERCENT / 100) +
+						channel(surface, i) * (1 - EVENT_TINT_PERCENT / 100)
+				)
+					.toString(16)
+					.padStart(2, '0');
+			return `#${part(0)}${part(1)}${part(2)}`;
+		}
+		interface ThemeFile {
+			id: string;
+			tokens: Record<string, string>;
+		}
+		const builtins = join(process.cwd(), '../app-standards-themes/src/builtins');
+		const loadThemes = (dir: string, keep: (f: string) => boolean): ThemeFile[] =>
+			readdirSync(dir)
+				.filter(keep)
+				.map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')) as ThemeFile);
+		const allThemes = [
+			...loadThemes(builtins, (f) => f.endsWith('.json') && !f.startsWith('picker')),
+			...loadThemes(join(builtins, 'pack'), (f) => f.endsWith('.json'))
+		];
+		expect(allThemes).toHaveLength(52);
+		const failures: string[] = [];
+		for (const theme of allThemes) {
+			const surface = theme.tokens['--vael-bg-surface'] ?? '';
+			const slotColors = CHART_SLOTS.map(
+				(option) => theme.tokens[`--vael-chart-${option.slot}`] ?? ''
+			);
+			// Slot identity floor: the five chart colours differ from each
+			// other and every tint differs from the bare surface.
+			expect(new Set(slotColors).size, `${theme.id} chart slots distinct`).toBe(5);
+			for (const option of CHART_SLOTS) {
+				const tint = mixOverSurface(theme.tokens[`--vael-chart-${option.slot}`] ?? '', surface);
+				expect(tint, `${theme.id} slot ${option.slot} tint differs from surface`).not.toBe(
+					surface.toLowerCase()
+				);
+				for (const textToken of ['--vael-text-primary', '--vael-text-secondary'] as const) {
+					const ratio = contrast(theme.tokens[textToken] ?? '', tint);
+					if (ratio < 4.5)
+						failures.push(`${theme.id} slot ${option.slot} ${textToken}: ${ratio.toFixed(2)}`);
+				}
+			}
+		}
+		expect(failures).toEqual([]);
 	});
 
 	it('gives sample calendars distinct default accent slots', () => {

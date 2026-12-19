@@ -168,7 +168,11 @@
 			calendarOf(event) === undefined
 				? 'var(--vael-accent-text)'
 				: accentTokenFor(event.calendarId);
-		return `border: none; background-color: color-mix(in srgb, ${color} ${EVENT_TINT_PERCENT}%, var(--vael-bg-surface));`;
+		// Borderless tint at the contrast-safe percentage (see
+		// EVENT_TINT_PERCENT) plus a full-strength inset accent bar so
+		// the slot stays identifiable without deepening the tint under
+		// the event text.
+		return `border: none; box-shadow: inset 3px 0 0 ${color}; background-color: color-mix(in srgb, ${color} ${EVENT_TINT_PERCENT}%, var(--vael-bg-surface));`;
 	}
 
 	function placementStyle(placement: TimedPlacement): string {
