@@ -35,14 +35,87 @@ export type CalendarViewMode = 'day' | 'week' | 'two-week' | 'month' | 'agenda';
 /** Which day a week row starts on. */
 export type WeekStart = 'sunday' | 'monday';
 
+/**
+ * Which of the five shared theme chart slots a calendar uses for its
+ * accent. The slots are the `--vael-chart-1` … `--vael-chart-5` theme
+ * tokens: the same slot resolves to a different colour in every
+ * whole theme, so a calendar's accent follows the active theme
+ * automatically instead of carrying a fixed colour of its own.
+ */
+export type ChartSlot = 1 | 2 | 3 | 4 | 5;
+
+/** Display label and slot number for one chart accent choice. */
+export interface ChartSlotOption {
+	/** Chart slot number (1–5). */
+	slot: ChartSlot;
+	/** Plain-language label shown in the accent choice. */
+	label: string;
+}
+
+/**
+ * The five accent choices, in slot order. Labels are positional on
+ * purpose: slot hues are reassigned by expressive themes (chart-2 is
+ * green in most themes but rose in Fantasy Christmas), so naming a
+ * slot after one theme's colour would lie in another. The choice is
+ * always paired with a live dot in the current theme's colour.
+ */
+export const CHART_SLOTS: readonly ChartSlotOption[] = [
+	{ slot: 1, label: 'Accent 1' },
+	{ slot: 2, label: 'Accent 2' },
+	{ slot: 3, label: 'Accent 3' },
+	{ slot: 4, label: 'Accent 4' },
+	{ slot: 5, label: 'Accent 5' }
+];
+
+/**
+ * Percentage of a calendar's chart colour mixed into the surface
+ * colour for event tints. Strong enough that the five slots stay
+ * clearly distinct from each other, light enough that primary and
+ * secondary event text keep their contrast on the tint in every
+ * theme (tinted chips therefore use `--vael-text-secondary`, not the
+ * weaker muted token, for their time/location lines).
+ */
+export const EVENT_TINT_PERCENT = 24;
+
+/** The shared theme token a chart slot resolves through. */
+export function chartTokenForSlot(slot: ChartSlot): string {
+	return `var(--vael-chart-${slot})`;
+}
+
+/** Display label for a chart slot. */
+export function chartSlotLabel(slot: ChartSlot): string {
+	return CHART_SLOTS.find((option) => option.slot === slot)?.label ?? 'Accent 1';
+}
+
+/**
+ * Parses a select value (`'1'` … `'5'`) into a chart slot at the UI
+ * boundary, returning `null` for anything else instead of casting.
+ */
+export function parseChartSlot(value: string): ChartSlot | null {
+	switch (value) {
+		case '1':
+			return 1;
+		case '2':
+			return 2;
+		case '3':
+			return 3;
+		case '4':
+			return 4;
+		case '5':
+			return 5;
+		default:
+			return null;
+	}
+}
+
 /** One synthetic calendar whose events can be shown or hidden. */
 export interface SampleCalendar {
 	/** Stable sample id (never a user value). */
 	id: string;
 	/** Calendar name shown in the filter list and event form. */
 	name: string;
-	/** Shared `--vael-*` token used for this calendar's marker colour. */
-	colorToken: string;
+	/** Default chart accent slot; the page keeps its own in-memory choices. */
+	accentSlot: ChartSlot;
 }
 
 /**
@@ -621,9 +694,9 @@ export function visibleCalendarIdSet(
 /** A fresh copy of the synthetic calendar list (reset restores this). */
 export function sampleCalendars(): SampleCalendar[] {
 	return [
-		{ id: 'personal', name: 'Personal', colorToken: 'var(--vael-chart-1)' },
-		{ id: 'reading-group', name: 'Reading group', colorToken: 'var(--vael-chart-2)' },
-		{ id: 'workshop', name: 'Workshop', colorToken: 'var(--vael-chart-5)' }
+		{ id: 'personal', name: 'Personal', accentSlot: 1 },
+		{ id: 'reading-group', name: 'Reading group', accentSlot: 2 },
+		{ id: 'workshop', name: 'Workshop', accentSlot: 5 }
 	];
 }
 

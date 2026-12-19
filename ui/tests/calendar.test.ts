@@ -3,7 +3,11 @@ import { axe } from 'vitest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CalendarRoute from '#lib/components/component-pages/CalendarRoute.svelte';
 import {
+	CHART_SLOTS,
+	EVENT_TINT_PERCENT,
 	addDaysYmd,
+	chartSlotLabel,
+	chartTokenForSlot,
 	daysBetweenYmd,
 	eventLastYmd,
 	eventOccursOnYmd,
@@ -14,6 +18,7 @@ import {
 	isValidLocalDateTime,
 	isValidYmd,
 	layoutTimedEvents,
+	parseChartSlot,
 	rangeLabel,
 	rangeStepLabel,
 	sampleCalendars,
@@ -359,6 +364,27 @@ describe('calendar sample data and draft validation', () => {
 		expect(events.every((e) => calendars.some((c) => c.id === e.calendarId))).toBe(true);
 		// Sample ids stay unique.
 		expect(new Set(events.map((e) => e.id)).size).toBe(events.length);
+	});
+
+	it('maps chart slots to theme tokens and parses select values at the boundary', () => {
+		expect(CHART_SLOTS.map((option) => option.slot)).toEqual([1, 2, 3, 4, 5]);
+		expect(new Set(CHART_SLOTS.map((option) => option.label)).size).toBe(5);
+		for (const option of CHART_SLOTS) {
+			expect(chartTokenForSlot(option.slot)).toBe(`var(--vael-chart-${option.slot})`);
+			expect(chartSlotLabel(option.slot)).toBe(option.label);
+			expect(parseChartSlot(String(option.slot))).toBe(option.slot);
+		}
+		expect(parseChartSlot('0')).toBeNull();
+		expect(parseChartSlot('6')).toBeNull();
+		expect(parseChartSlot('amber')).toBeNull();
+		expect(parseChartSlot('')).toBeNull();
+		expect(EVENT_TINT_PERCENT).toBeGreaterThan(0);
+		expect(EVENT_TINT_PERCENT).toBeLessThanOrEqual(50);
+	});
+
+	it('gives sample calendars distinct default accent slots', () => {
+		expect(calendars.map((calendar) => calendar.accentSlot)).toEqual([1, 2, 5]);
+		expect(new Set(calendars.map((calendar) => calendar.accentSlot)).size).toBe(3);
 	});
 
 	it('accepts valid timed and all-day drafts', () => {
@@ -969,6 +995,76 @@ describe('calendar component page', () => {
 			screen.getByRole('heading', { name: rangeLabel([savedStart], 'day'), level: 2 })
 		).toBeTruthy();
 		await expectAddDraftStartsAt(savedStart);
+	});
+
+	it('changes a calendar accent in memory and retints its events only', async () => {
+		render(CalendarRoute);
+		const chipStyle = (eventId: string): string =>
+			document.querySelector(`[data-event-id="${eventId}"]`)?.getAttribute('style') ?? '';
+
+		// Defaults: Personal on chart-1, others untouched.
+		expect(chipStyle('renew-library-books')).toContain('var(--vael-chart-1)');
+		expect(chipStyle('renew-library-books')).toContain(`${EVENT_TINT_PERCENT}%`);
+		expect(screen.getByRole('combobox', { name: /Personal accent:/ }).textContent).toContain(
+			'Accent 1'
+		);
+		expect(screen.getByRole('combobox', { name: /Reading group accent:/ }).textContent).toContain(
+			'Accent 2'
+		);
+		expect(screen.getByRole('combobox', { name: /Workshop accent:/ }).textContent).toContain(
+			'Accent 5'
+		);
+
+		async function chooseAccent(calendarName: string, label: string): Promise<void> {
+			await fireEvent.click(
+				screen.getByRole('combobox', { name: new RegExp(`${calendarName} accent:`) })
+			);
+			// Bits Select items commit on pointerup, not click.
+			const option = await screen.findByRole('option', { name: label });
+			await fireEvent.pointerDown(option);
+			await fireEvent.pointerUp(option);
+		}
+
+		await chooseAccent('Personal', 'Accent 4');
+		expect(screen.getByRole('combobox', { name: /Personal accent:/ }).textContent).toContain(
+			'Accent 4'
+		);
+		expect(chipStyle('renew-library-books')).toContain('var(--vael-chart-4)');
+		// The filter dot follows the same choice…
+		const filterDot = document
+			.getElementById('calendar-filter-personal')
+			?.parentElement?.querySelector('span');
+		expect(filterDot?.getAttribute('style')).toContain('var(--vael-chart-4)');
+		// …while the other calendars keep their accents.
+		expect(screen.getByRole('combobox', { name: /Reading group accent:/ }).textContent).toContain(
+			'Accent 2'
+		);
+		expect(screen.getByRole('combobox', { name: /Workshop accent:/ }).textContent).toContain(
+			'Accent 5'
+		);
+
+		// Sharing another calendar's slot is allowed and consistent.
+		await chooseAccent('Personal', 'Accent 5');
+		expect(chipStyle('renew-library-books')).toContain('var(--vael-chart-5)');
+
+		// Changing the accent while hidden applies when shown again.
+		await fireEvent.click(screen.getByRole('switch', { name: 'Show Personal events' }));
+		expect(document.querySelector('[data-event-id="renew-library-books"]')).toBeNull();
+		await chooseAccent('Personal', 'Accent 3');
+		await fireEvent.click(screen.getByRole('switch', { name: 'Show Personal events' }));
+		expect(chipStyle('renew-library-books')).toContain('var(--vael-chart-3)');
+		expect(screen.getByRole('combobox', { name: /Personal accent:/ }).textContent).toContain(
+			'Accent 3'
+		);
+
+		// In-memory only: nothing about the choice reaches storage.
+		let stored = '';
+		for (let index = 0; index < localStorage.length; index += 1) {
+			const key = localStorage.key(index);
+			if (key !== null) stored += `${key} ${localStorage.getItem(key) ?? ''}`;
+		}
+		expect(stored).not.toContain('var(--vael-chart-');
+		expect(stored).not.toContain('Accent 3');
 	});
 
 	it('has no axe violations', async () => {

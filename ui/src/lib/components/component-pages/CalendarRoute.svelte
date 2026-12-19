@@ -12,7 +12,11 @@
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import {
 		CALENDAR_VIEW_MODES,
+		CHART_SLOTS,
+		EVENT_TINT_PERCENT,
 		addDaysYmd,
+		chartSlotLabel,
+		chartTokenForSlot,
 		draftFromEvent,
 		eventFromDraft,
 		eventOccursOnYmd,
@@ -24,6 +28,7 @@
 		formatYmdShort,
 		isValidYmd,
 		layoutTimedEvents,
+		parseChartSlot,
 		rangeLabel,
 		rangeStepLabel,
 		sampleCalendars,
@@ -35,6 +40,7 @@
 		visibleCalendarIdSet,
 		visibleDays,
 		type CalendarViewMode,
+		type ChartSlot,
 		type EventDraft,
 		type SampleCalendar,
 		type SampleCalendarEvent,
@@ -70,6 +76,11 @@
 	let selectedYmd = $state(initialToday);
 	let visibleByCalendar = $state<Record<string, boolean>>(
 		Object.fromEntries(calendars.map((calendar) => [calendar.id, true]))
+	);
+	// Per-calendar chart accent choices, kept in page memory only —
+	// like the sample events themselves, they are never stored or sent.
+	let accentByCalendar = $state<Record<string, ChartSlot>>(
+		Object.fromEntries(calendars.map((calendar) => [calendar.id, calendar.accentSlot]))
 	);
 	let addOpen = $state(false);
 	let sheetOpen = $state(false);
@@ -136,9 +147,28 @@
 		return calendarById.get(event.calendarId);
 	}
 
+	/** Theme token for a calendar's currently chosen chart accent. */
+	function accentTokenFor(calendarId: string): string {
+		const slot =
+			accentByCalendar[calendarId] ??
+			calendars.find((calendar) => calendar.id === calendarId)?.accentSlot ??
+			1;
+		return chartTokenForSlot(slot);
+	}
+
+	function handleAccentChange(calendarId: string, value: string): void {
+		const slot = parseChartSlot(value);
+		if (slot === null) return;
+		accentByCalendar = { ...accentByCalendar, [calendarId]: slot };
+		statusMessage = '';
+	}
+
 	function chipStyle(event: SampleCalendarEvent): string {
-		const color = calendarOf(event)?.colorToken ?? 'var(--vael-accent-text)';
-		return `border: none; background-color: color-mix(in srgb, ${color} 12%, var(--vael-bg-surface));`;
+		const color =
+			calendarOf(event) === undefined
+				? 'var(--vael-accent-text)'
+				: accentTokenFor(event.calendarId);
+		return `border: none; background-color: color-mix(in srgb, ${color} ${EVENT_TINT_PERCENT}%, var(--vael-bg-surface));`;
 	}
 
 	function placementStyle(placement: TimedPlacement): string {
@@ -329,12 +359,14 @@
 			<span class="truncate">{event.allDay ? '' : `${timeLabel(event.start)} `}{event.title}</span>
 		{:else}
 			<span class="flex min-w-0 flex-col">
-				<span class="text-[11px] leading-4 text-muted-foreground tabular-nums">
+				<span class="text-[11px] leading-4 text-[var(--vael-text-secondary)] tabular-nums">
 					{event.allDay ? 'All day' : formatEventWhen(event)}
 				</span>
 				<span class="text-xs leading-4 font-medium wrap-anywhere">{event.title}</span>
 				{#if event.location !== ''}
-					<span class="truncate text-[11px] leading-4 text-muted-foreground">{event.location}</span>
+					<span class="truncate text-[11px] leading-4 text-[var(--vael-text-secondary)]">
+						{event.location}
+					</span>
 				{/if}
 			</span>
 		{/if}
@@ -458,11 +490,12 @@
 				<p id="calendar-filters-label" class="text-sm leading-none font-medium">Calendars</p>
 				<div class="flex flex-wrap gap-x-5 gap-y-2">
 					{#each calendars as calendar (calendar.id)}
-						<div class="flex min-h-11 items-center gap-2">
+						{@const accentSlot = accentByCalendar[calendar.id] ?? calendar.accentSlot}
+						<div class="flex min-h-11 flex-wrap items-center gap-2">
 							<span
 								aria-hidden="true"
 								class="size-2.5 shrink-0 rounded-full"
-								style={`background-color: ${calendar.colorToken};`}
+								style={`background-color: ${accentTokenFor(calendar.id)};`}
 							></span>
 							<Switch
 								id="calendar-filter-{calendar.id}"
@@ -472,6 +505,36 @@
 									(visibleByCalendar = { ...visibleByCalendar, [calendar.id]: checked })}
 							/>
 							<Label for="calendar-filter-{calendar.id}">{calendar.name}</Label>
+							<Select.Root
+								type="single"
+								value={String(accentSlot)}
+								onValueChange={(value: string) => handleAccentChange(calendar.id, value)}
+							>
+								<Select.Trigger
+									id="calendar-accent-{calendar.id}"
+									class="h-11 min-h-11 w-32 px-2"
+									aria-label="{calendar.name} accent: {chartSlotLabel(accentSlot)}"
+								>
+									<span
+										aria-hidden="true"
+										class="size-2.5 shrink-0 rounded-full"
+										style={`background-color: ${chartTokenForSlot(accentSlot)};`}
+									></span>
+									<span class="truncate">{chartSlotLabel(accentSlot)}</span>
+								</Select.Trigger>
+								<Select.Content>
+									{#each CHART_SLOTS as option (option.slot)}
+										<Select.Item value={String(option.slot)} label={option.label} class="min-h-11">
+											<span
+												aria-hidden="true"
+												class="size-2.5 shrink-0 rounded-full"
+												style={`background-color: ${chartTokenForSlot(option.slot)};`}
+											></span>
+											{option.label}
+										</Select.Item>
+									{/each}
+								</Select.Content>
+							</Select.Root>
 						</div>
 					{/each}
 				</div>
@@ -524,7 +587,7 @@
 													<span
 														aria-hidden="true"
 														class="size-2.5 shrink-0 rounded-full"
-														style={`background-color: ${calendar?.colorToken ?? 'var(--vael-accent-text)'};`}
+														style={`background-color: ${calendar === undefined ? 'var(--vael-accent-text)' : accentTokenFor(calendar.id)};`}
 													></span>
 													<span
 														class="basis-full text-xs font-medium text-muted-foreground tabular-nums sm:w-36 sm:shrink-0 sm:basis-auto"
@@ -601,11 +664,15 @@
 										<span class="block truncate text-xs leading-4 font-medium">
 											{placement.event.title}
 										</span>
-										<span class="block text-[11px] leading-4 text-muted-foreground tabular-nums">
+										<span
+											class="block text-[11px] leading-4 text-[var(--vael-text-secondary)] tabular-nums"
+										>
 											{timeLabel(placement.event.start)} – {timeLabel(placement.event.end)}
 										</span>
 										{#if placement.event.location !== ''}
-											<span class="block truncate text-[11px] leading-4 text-muted-foreground">
+											<span
+												class="block truncate text-[11px] leading-4 text-[var(--vael-text-secondary)]"
+											>
 												{placement.event.location}
 											</span>
 										{/if}
@@ -832,3 +899,15 @@
 		</AlertDialog.Content>
 	</AlertDialog.Root>
 </div>
+
+<style>
+	/* Forced colors remove the tinted event backgrounds (and the accent
+	   dots): keep events individually distinguishable with a CanvasText
+	   outline, and rely on their text labels — never colour alone. */
+	@media (forced-colors: active) {
+		:global([data-event-id]) {
+			outline: 1px solid CanvasText;
+			outline-offset: -1px;
+		}
+	}
+</style>
