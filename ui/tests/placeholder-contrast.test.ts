@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -33,12 +33,16 @@ describe('placeholder contrast across all built-in themes', () => {
 		const dir = join(process.cwd(), '../app-standards-themes/src/builtins');
 		// Derived from the generated registry, never hand-listed: a newly
 		// registered theme is covered automatically.
-		const picker = JSON.parse(readFileSync(join(dir, 'picker.json'), 'utf8')) as {
+		const picker = JSON.parse(readFileSync(join(dir, 'picker-extended.json'), 'utf8')) as {
 			themes: Array<{ id: string }>;
 		};
 		const ids = picker.themes.map((theme) => theme.id).filter((id) => id !== 'system');
+		expect(ids.length).toBe(52);
 		for (const id of ids) {
-			const theme = JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8')) as {
+			const path = existsSync(join(dir, `${id}.json`))
+				? join(dir, `${id}.json`)
+				: join(dir, 'pack', `${id}.json`);
+			const theme = JSON.parse(readFileSync(path, 'utf8')) as {
 				tokens: Record<string, string>;
 			};
 			const ink = placeholderInk(

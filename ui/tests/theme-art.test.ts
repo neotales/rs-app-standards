@@ -59,6 +59,14 @@ const ART_THEMES = [
 	['fantasy-christmas', 'Fantasy Christmas']
 ] as const;
 
+/**
+ * Expressive-group themes whose tokens have shipped but whose Layer 1
+ * structure / Layer 2 art are owned by separate work and not yet landed.
+ * White Christmas tokens are in the pack; its scenes/trim follow
+ * separately, so it is token-only until then.
+ */
+const PENDING_ART_THEME_IDS = ['white-christmas'] as const;
+
 type ArtTheme = (typeof ART_THEMES)[number];
 /** Panorama-scene themes: none currently ship panorama art. */
 const SCENE_THEMES: ArtTheme[] = [];
@@ -83,7 +91,13 @@ describe('whole-theme scene catalogue', () => {
 		const pickerExpressive = THEME_OPTIONS.filter((option) => option.group === 'expressive').map(
 			(option) => option.value
 		);
-		expect(pickerExpressive).toEqual(ART_THEMES.map(([id]) => id));
+		expect(pickerExpressive).toEqual([...ART_THEMES.map(([id]) => id), ...PENDING_ART_THEME_IDS]);
+		for (const id of PENDING_ART_THEME_IDS) {
+			// Token-only for now: no scene, no trim, until its art lands.
+			expect(themeScene(id), id).toBeUndefined();
+			expect(isHolidayTrimTheme(id), id).toBe(false);
+			expect(isExpressiveThemeId(id), id).toBe(true);
+		}
 		// Only Pixel Chronicle registers art (landscape spot, no panorama).
 		expect(THEME_SCENES.map((scene) => scene.themeId)).toEqual(['pixel-chronicle']);
 		for (const [id, label] of ART_THEMES) {

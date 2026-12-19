@@ -4,9 +4,12 @@ use app_standards_themes::{
     Color, LEGACY_SKIN_MIGRATION, LEGACY_THEME_PREFERENCE_STORAGE_KEY, MODE_LUMINANCE_THRESHOLD,
     PERSONAL_SETTINGS_STORAGE_KEY, SYSTEM_DARK_ID, SYSTEM_LIGHT_ID, THEME_GROUPS,
     THEME_PREFERENCE_STORAGE_KEY, TOKEN_NAMES, Theme, ThemeGroup, ThemeId, ThemeMode, ThemeTokens,
-    WholeThemePreference, builtin_picker_entries, builtin_themes, check_builtin_css_parity,
-    check_builtin_generated_parity, embedded_css_snapshot, embedded_picker_snapshot,
-    embedded_prepaint_snapshot, generate_css, generate_picker_json, generate_prepaint_js,
+    WholeThemePreference, all_themes, builtin_picker_entries, builtin_themes,
+    check_all_generated_parity, check_builtin_css_parity, check_builtin_generated_parity,
+    check_pack_css_parity, embedded_all_picker_snapshot, embedded_all_prepaint_snapshot,
+    embedded_css_snapshot, embedded_pack_css_snapshot, embedded_picker_snapshot,
+    embedded_prepaint_snapshot, generate_all_picker_json, generate_all_prepaint_js, generate_css,
+    generate_pack_css, generate_picker_json, generate_prepaint_js, pack_themes,
     resolve_whole_theme_preference,
 };
 use flate2::Compression;
@@ -72,7 +75,7 @@ fn builtin_set_is_sorted_complete_and_system_free() {
             ("shades-of-jade", ThemeMode::Dark),
             ("spring-easter", ThemeMode::Light),
             ("st-patricks", ThemeMode::Light),
-            ("storybook", ThemeMode::Light),
+            ("storybook", ThemeMode::Dark),
             ("vercel", ThemeMode::Dark),
             ("winter-yuletide", ThemeMode::Dark),
         ]
@@ -700,6 +703,9 @@ fn registry_covers_builtins_groups_swatches_and_files() {
         let path = entry.expect("dir entry").path();
         if path.extension().is_some_and(|ext| ext == "json")
             && path.file_name().is_some_and(|name| name != "picker.json")
+            && path
+                .file_name()
+                .is_some_and(|name| name != "picker-extended.json")
         {
             file_ids.push(
                 path.file_stem()
@@ -1016,6 +1022,208 @@ fn expressive_palettes_are_bespoke_and_distinct() {
     assert_eq!(builtin("halloween").mode(), ThemeMode::Dark);
     assert_eq!(builtin("st-patricks").mode(), ThemeMode::Light);
     assert_eq!(builtin("spring-easter").mode(), ThemeMode::Light);
-    assert_eq!(builtin("storybook").mode(), ThemeMode::Light);
+    // Storybook was re-tokened as a dark midnight-indigo theme (same ID);
+    // the legacy skin migration still resolves to it (see migration tests).
+    assert_eq!(builtin("storybook").mode(), ThemeMode::Dark);
     assert_eq!(builtin("pixel-chronicle").mode(), ThemeMode::Dark);
+}
+
+fn gzipped_len(css: &str) -> usize {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
+    encoder.write_all(css.as_bytes()).expect("gzip write");
+    encoder.finish().expect("gzip finish").len()
+}
+
+fn named_selectors(css: &str) -> Vec<String> {
+    css.split("[data-vael-theme=\"")
+        .skip(1)
+        .map(|rest| rest.split('"').next().expect("selector id").to_owned())
+        .collect()
+}
+
+#[test]
+fn pack_set_is_additive_and_disjoint() {
+    let core = builtin_themes().expect("core");
+    let pack = pack_themes().expect("pack");
+    let all = all_themes().expect("all");
+    assert_eq!(core.len(), 22);
+    assert_eq!(pack.len(), 30);
+    assert_eq!(all.len(), 52);
+    let core_ids: std::collections::HashSet<&str> = core.iter().map(|t| t.id().as_str()).collect();
+    for theme in &pack {
+        assert!(
+            !core_ids.contains(theme.id().as_str()),
+            "pack id duplicated in core: {}",
+            theme.id()
+        );
+        assert!(
+            !theme.is_high_contrast(),
+            "pack theme {} must not be high-contrast",
+            theme.id()
+        );
+        assert_eq!(theme.tokens().iter().count(), 31);
+    }
+    // Combined set is sorted and covers exactly core + pack.
+    let mut ids: Vec<&str> = all.iter().map(|t| t.id().as_str()).collect();
+    let sorted = {
+        let mut v = ids.clone();
+        v.sort_unstable();
+        v
+    };
+    assert_eq!(ids, sorted);
+    ids.retain(|id| core_ids.contains(id));
+    assert_eq!(ids.len(), 22);
+}
+
+#[test]
+fn pack_css_layout_budgets_and_cascade_cases() {
+    let pack = pack_themes().expect("pack");
+    let css = generate_pack_css(&pack).expect("pack css generates");
+    assert_eq!(css, generate_pack_css(&pack).expect("pack css regenerates"));
+    assert_eq!(css, embedded_pack_css_snapshot());
+    check_pack_css_parity().expect("no pack drift");
+
+    // Two-sheet budget: each sheet <= 4096 gzipped (flate2 best), sum <= 8192.
+    let core_css = generate_css(&builtin_themes().expect("core")).expect("core css");
+    let core_gz = gzipped_len(&core_css);
+    let pack_gz = gzipped_len(&css);
+    assert!(core_gz <= 4096, "core sheet gzips to {core_gz}, over 4096");
+    assert!(pack_gz <= 4096, "pack sheet gzips to {pack_gz}, over 4096");
+    assert!(
+        core_gz + pack_gz <= 8192,
+        "both sheets gzip to {}, over 8192 combined",
+        core_gz + pack_gz
+    );
+
+    // Cascade safety: the pack sheet carries no bare-:root or media fallback
+    // blocks (those live only in the core sheet), so a bare `system`
+    // preference is untouched by the pack. Every [data-theme=...] attribute
+    // selector is paired with an exact pack ID selector in the same block:
+    // unknown IDs, wrong modes, and data-theme alone match nothing.
+    assert!(
+        !css.contains("\n:root {"),
+        "pack must not redefine bare :root"
+    );
+    assert!(!css.contains("@media"), "pack must not redefine fallbacks");
+    assert!(!css.contains("data-vael-theme=\"system\""));
+    assert_eq!(
+        css.matches("[data-theme=").count(),
+        css.matches("[data-vael-theme=").count(),
+        "every pack mode selector must be paired with an exact ID selector"
+    );
+    for theme in &pack {
+        let selector = format!(
+            ":root[data-vael-theme=\"{}\"][data-theme=\"{}\"]",
+            theme.id(),
+            theme.mode()
+        );
+        assert_eq!(
+            css.matches(&selector).count(),
+            1,
+            "{selector} must appear exactly once"
+        );
+        let block = block_for(&css, &selector);
+        for name in TOKEN_NAMES {
+            assert!(
+                block.contains(&format!("{name}: #")),
+                "{name} missing in {selector}"
+            );
+        }
+        // Ordinary (non-high-contrast) pack themes inherit the core 1px
+        // border width; the pack sheet never emits border-width of its own.
+        assert!(!block.contains("--vael-border-width:"), "{selector}");
+    }
+    assert!(
+        !css.contains("--vael-border-width:"),
+        "pack inherits border width from core"
+    );
+
+    // No selector is defined in both sheets.
+    let core_ids: std::collections::HashSet<String> =
+        named_selectors(&core_css).into_iter().collect();
+    for id in named_selectors(&css) {
+        assert!(
+            !core_ids.contains(&id),
+            "selector {id} duplicated across sheets"
+        );
+    }
+}
+
+#[test]
+fn pack_css_requires_exact_pack_set() {
+    let pack = pack_themes().expect("pack");
+    assert!(
+        generate_pack_css(&[]).is_err_and(|e| e.to_string().contains("no themes")),
+        "empty set must fail as empty"
+    );
+    let subset = &pack[..pack.len() - 1];
+    assert!(
+        generate_pack_css(subset).is_err_and(|e| e.to_string().contains("mismatch")),
+        "subset must fail as registry mismatch"
+    );
+    let mut superset = pack.clone();
+    superset.push(builtin("vercel"));
+    assert!(
+        generate_pack_css(&superset).is_err_and(|e| e.to_string().contains("mismatch")),
+        "core+pack set must fail as registry mismatch"
+    );
+}
+
+#[test]
+fn extended_picker_and_prepaint_cover_all_52() {
+    let all = all_themes().expect("all");
+    let picker = generate_all_picker_json(&all).expect("extended picker");
+    assert_eq!(picker, embedded_all_picker_snapshot());
+    let prepaint = generate_all_prepaint_js(&all).expect("extended prepaint");
+    assert_eq!(prepaint, embedded_all_prepaint_snapshot());
+    check_all_generated_parity().expect("core + pack + extended parity");
+
+    // Every ID present exactly once as a picker entry; storybook is dark.
+    for theme in &all {
+        let needle = format!("\"id\": \"{}\"", theme.id());
+        assert_eq!(
+            picker.matches(&needle).count(),
+            1,
+            "{needle} must appear once"
+        );
+    }
+    assert!(
+        picker.contains("\"storybook\": \"dark\""),
+        "storybook prepaint mode must be dark"
+    );
+    assert!(prepaint.contains("\"storybook\": \"dark\""));
+    // Fallback pair unchanged in the extended metadata.
+    assert!(picker.contains("\"dark\": \"obsidian-amethyst\""));
+    assert!(picker.contains("\"light\": \"alabaster-amethyst\""));
+    assert!(!picker.contains("\"id\": \"system\",\n      \"label\": \"Vercel\""));
+
+    // Wrong sets fail as registry mismatch on both extended generators.
+    let core = builtin_themes().expect("core");
+    assert!(generate_all_picker_json(&core).is_err_and(|e| e.to_string().contains("mismatch")));
+    assert!(generate_all_prepaint_js(&core).is_err_and(|e| e.to_string().contains("mismatch")));
+    assert!(generate_all_picker_json(&pack_themes().expect("pack")).is_err());
+}
+
+#[test]
+fn pack_files_match_embedded_pack_themes() {
+    let pack_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/builtins/pack");
+    let mut file_ids: Vec<String> = Vec::new();
+    for entry in std::fs::read_dir(&pack_dir).expect("pack dir reads") {
+        let path = entry.expect("dir entry").path();
+        if path.extension().is_some_and(|ext| ext == "json") {
+            file_ids.push(
+                path.file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .expect("file stem is UTF-8")
+                    .to_owned(),
+            );
+        }
+    }
+    file_ids.sort_unstable();
+    let theme_ids: Vec<String> = pack_themes()
+        .expect("pack")
+        .iter()
+        .map(|t| t.id().as_str().to_owned())
+        .collect();
+    assert_eq!(file_ids, theme_ids);
 }

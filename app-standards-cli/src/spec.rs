@@ -7,9 +7,7 @@
 //! `shell-env` when the `shell-env` feature is enabled) are not runnable
 //! themselves; leaves are runnable commands.
 
-use app_standards_command::{Command, PositionalKind, PositionalSpec};
-#[cfg(feature = "shell-env")]
-use app_standards_command::{OptionKind, OptionSpec};
+use app_standards_command::{Command, OptionKind, OptionSpec, PositionalKind, PositionalSpec};
 
 const THEME_FILE: PositionalSpec = PositionalSpec {
     name: "file",
@@ -18,27 +16,47 @@ const THEME_FILE: PositionalSpec = PositionalSpec {
     variadic: false,
 };
 
+const ALL_FLAG: OptionSpec = OptionSpec {
+    name: "all",
+    short: None,
+    kind: OptionKind::Flag,
+    required: false,
+    repeatable: false,
+    value_name: "",
+    about: "include the extension pack (core plus pack, 52 themes)",
+};
+
+const PACK_FLAG: OptionSpec = OptionSpec {
+    name: "pack",
+    short: None,
+    kind: OptionKind::Flag,
+    required: false,
+    repeatable: false,
+    value_name: "",
+    about: "print only the extension-pack sheet (inline after the core sheet)",
+};
+
 const THEMES_LIST: Command = Command {
     name: "list",
     about: "list the built-in themes",
     subcommands: &[],
-    options: &[],
+    options: &[ALL_FLAG],
     positionals: &[],
 };
 
 const THEMES_CHECK: Command = Command {
     name: "check",
-    about: "validate the built-ins, or one theme JSON file",
+    about: "validate the built-ins, or one theme JSON file (--all also checks pack and extended parity; a file argument always validates only that file)",
     subcommands: &[],
-    options: &[],
+    options: &[ALL_FLAG],
     positionals: &[THEME_FILE],
 };
 
 const THEMES_CSS: Command = Command {
     name: "css",
-    about: "print the generated CSS sheet",
+    about: "print the generated CSS sheet (--pack: pack sheet only; --all: core sheet then pack sheet)",
     subcommands: &[],
-    options: &[],
+    options: &[ALL_FLAG, PACK_FLAG],
     positionals: &[],
 };
 
@@ -46,7 +64,7 @@ const THEMES_PICKER: Command = Command {
     name: "picker",
     about: "print the generated picker metadata JSON",
     subcommands: &[],
-    options: &[],
+    options: &[ALL_FLAG],
     positionals: &[],
 };
 
@@ -54,7 +72,7 @@ const THEMES_PREPAINT: Command = Command {
     name: "prepaint",
     about: "print the generated prepaint script",
     subcommands: &[],
-    options: &[],
+    options: &[ALL_FLAG],
     positionals: &[],
 };
 

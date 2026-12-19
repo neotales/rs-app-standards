@@ -1,12 +1,22 @@
 //! Shared Astra v1 theme definitions for app-standards.
 //!
-//! The twenty-two built-in themes are stored as strict schema-version-1 JSON
-//! files in `src/builtins/`, embedded directly with `include_str!`, and
-//! parsed into the typed [`Theme`] API. Every theme is validated against the
-//! contrast matrix, the dark/light luminance split, the house-purple
-//! invariant, and the zero-cyan/teal/sky hue ban documented in this crate's
-//! README before it can be used. [`generate_css`] renders a deterministic CSS
-//! custom-property sheet from validated themes.
+//! The twenty-two built-in (core) themes are stored as strict
+//! schema-version-1 JSON files in `src/builtins/`, embedded directly with
+//! `include_str!`, and parsed into the typed [`Theme`] API. Every theme is
+//! validated against the contrast matrix, the dark/light luminance split,
+//! the house-purple invariant, and the zero-cyan/teal/sky hue ban documented
+//! in this crate's README before it can be used. [`generate_css`] renders a
+//! deterministic CSS custom-property sheet from validated themes.
+//!
+//! An additive extension pack of thirty more themes lives in
+//! `src/builtins/pack/` under the same schema and validation. Its compact
+//! delivery sheet ([`generate_pack_css`]) is a separate generated artifact
+//! that must be inlined immediately after the core sheet: it carries only
+//! named theme blocks (no bare-`:root` system fallbacks, no duplicated fixed
+//! font/radius/border lines), inheriting those from the core sheet. Each
+//! sheet stays within its own 4,096-byte gzip budget (level 9), and the two
+//! sheets together stay within 8,192 bytes. The core sheet remains complete
+//! for the core registry on its own; the pack is opt-in extension.
 //!
 //! One registry ([`ThemeGroup`] plus the built-in registry entries) drives
 //! every generated surface: the CSS sheet carries the bare-`:root` system
@@ -1040,6 +1050,12 @@ pub enum ThemeError {
     PickerDrift,
     /// The checked-in prepaint script no longer matches the JSON sources.
     PrepaintDrift,
+    /// The checked-in pack CSS sheet no longer matches the pack JSON sources.
+    PackCssDrift,
+    /// The checked-in extended picker metadata no longer matches the JSON sources.
+    AllPickerDrift,
+    /// The checked-in extended prepaint script no longer matches the JSON sources.
+    AllPrepaintDrift,
     /// The picker registry does not cover exactly the built-in themes.
     RegistryMismatch {
         /// Why the registry and the built-in set disagree.
@@ -1104,6 +1120,15 @@ impl Display for ThemeError {
             ),
             Self::PrepaintDrift => f.write_str(
                 "generated prepaint drift: src/builtins/prepaint.js does not match the prepaint script generated from the builtin JSON",
+            ),
+            Self::PackCssDrift => f.write_str(
+                "generated pack CSS drift: src/builtins/pack.css does not match the CSS generated from the pack JSON",
+            ),
+            Self::AllPickerDrift => f.write_str(
+                "generated extended picker drift: src/builtins/picker-extended.json does not match the picker metadata generated from core plus pack JSON",
+            ),
+            Self::AllPrepaintDrift => f.write_str(
+                "generated extended prepaint drift: src/builtins/prepaint-extended.js does not match the prepaint script generated from core plus pack JSON",
             ),
             Self::RegistryMismatch { reason } => {
                 write!(f, "picker registry mismatch: {reason}")
@@ -1212,8 +1237,45 @@ const STORYBOOK_JSON: &str = include_str!("builtins/storybook.json");
 const PIXEL_CHRONICLE_JSON: &str = include_str!("builtins/pixel-chronicle.json");
 const VERCEL_JSON: &str = include_str!("builtins/vercel.json");
 const FANTASY_CHRISTMAS_JSON: &str = include_str!("builtins/fantasy-christmas.json");
+const PACK_BASIC_BLACK_JSON: &str = include_str!("builtins/pack/basic-black.json");
+const PACK_BASIC_WHITE_JSON: &str = include_str!("builtins/pack/basic-white.json");
+const PACK_CATPPUCCIN_FRAPPE_JSON: &str = include_str!("builtins/pack/catppuccin-frappe.json");
+const PACK_CATPPUCCIN_LATTE_JSON: &str = include_str!("builtins/pack/catppuccin-latte.json");
+const PACK_CATPPUCCIN_MACCHIATO_JSON: &str =
+    include_str!("builtins/pack/catppuccin-macchiato.json");
+const PACK_CATPPUCCIN_MOCHA_JSON: &str = include_str!("builtins/pack/catppuccin-mocha.json");
+const PACK_OMARCHY_ANDURIL_BLUECHIP_JSON: &str =
+    include_str!("builtins/pack/omarchy-anduril-bluechip.json");
+const PACK_OMARCHY_ETHEREAL_JSON: &str = include_str!("builtins/pack/omarchy-ethereal.json");
+const PACK_OMARCHY_EVERFOREST_JSON: &str = include_str!("builtins/pack/omarchy-everforest.json");
+const PACK_OMARCHY_FLEXOKI_LIGHT_JSON: &str =
+    include_str!("builtins/pack/omarchy-flexoki-light.json");
+const PACK_OMARCHY_GRUVBOX_JSON: &str = include_str!("builtins/pack/omarchy-gruvbox.json");
+const PACK_OMARCHY_HACKERMAN_JSON: &str = include_str!("builtins/pack/omarchy-hackerman.json");
+const PACK_OMARCHY_JADE_HORSE_JSON: &str = include_str!("builtins/pack/omarchy-jade-horse.json");
+const PACK_OMARCHY_KANAGAWA_JSON: &str = include_str!("builtins/pack/omarchy-kanagawa.json");
+const PACK_OMARCHY_LAST_HORIZON_JSON: &str =
+    include_str!("builtins/pack/omarchy-last-horizon.json");
+const PACK_OMARCHY_LUMON_JSON: &str = include_str!("builtins/pack/omarchy-lumon.json");
+const PACK_OMARCHY_LUPINE_JSON: &str = include_str!("builtins/pack/omarchy-lupine.json");
+const PACK_OMARCHY_MATTE_BLACK_JSON: &str = include_str!("builtins/pack/omarchy-matte-black.json");
+const PACK_OMARCHY_MIASMA_JSON: &str = include_str!("builtins/pack/omarchy-miasma.json");
+const PACK_OMARCHY_NORD_JSON: &str = include_str!("builtins/pack/omarchy-nord.json");
+const PACK_OMARCHY_RETRO_82_JSON: &str = include_str!("builtins/pack/omarchy-retro-82.json");
+const PACK_OMARCHY_RISTRETTO_JSON: &str = include_str!("builtins/pack/omarchy-ristretto.json");
+const PACK_OMARCHY_ROSE_PINE_JSON: &str = include_str!("builtins/pack/omarchy-rose-pine.json");
+const PACK_OMARCHY_SOLITUDE_JSON: &str = include_str!("builtins/pack/omarchy-solitude.json");
+const PACK_OMARCHY_STARSHIP_JSON: &str = include_str!("builtins/pack/omarchy-starship.json");
+const PACK_OMARCHY_TOKYO_NIGHT_JSON: &str = include_str!("builtins/pack/omarchy-tokyo-night.json");
+const PACK_OMARCHY_VANTABLACK_JSON: &str = include_str!("builtins/pack/omarchy-vantablack.json");
+const PACK_OMARCHY_WHITE_JSON: &str = include_str!("builtins/pack/omarchy-white.json");
+const PACK_VERCEL_LIGHT_JSON: &str = include_str!("builtins/pack/vercel-light.json");
+const PACK_WHITE_CHRISTMAS_JSON: &str = include_str!("builtins/pack/white-christmas.json");
 const GENERATED_CSS: &str = include_str!("builtins/generated.css");
 const PICKER_JSON: &str = include_str!("builtins/picker.json");
+const PACK_CSS: &str = include_str!("builtins/pack.css");
+const ALL_PICKER_JSON: &str = include_str!("builtins/picker-extended.json");
+const ALL_PREPAINT_JS: &str = include_str!("builtins/prepaint-extended.js");
 const PREPAINT_JS: &str = include_str!("builtins/prepaint.js");
 
 const BUILTIN_JSON_SOURCES: [&str; 22] = [
@@ -1239,6 +1301,39 @@ const BUILTIN_JSON_SOURCES: [&str; 22] = [
     PIXEL_CHRONICLE_JSON,
     VERCEL_JSON,
     FANTASY_CHRISTMAS_JSON,
+];
+
+const PACK_JSON_SOURCES: [&str; 30] = [
+    PACK_BASIC_BLACK_JSON,
+    PACK_BASIC_WHITE_JSON,
+    PACK_CATPPUCCIN_FRAPPE_JSON,
+    PACK_CATPPUCCIN_LATTE_JSON,
+    PACK_CATPPUCCIN_MACCHIATO_JSON,
+    PACK_CATPPUCCIN_MOCHA_JSON,
+    PACK_OMARCHY_ANDURIL_BLUECHIP_JSON,
+    PACK_OMARCHY_ETHEREAL_JSON,
+    PACK_OMARCHY_EVERFOREST_JSON,
+    PACK_OMARCHY_FLEXOKI_LIGHT_JSON,
+    PACK_OMARCHY_GRUVBOX_JSON,
+    PACK_OMARCHY_HACKERMAN_JSON,
+    PACK_OMARCHY_JADE_HORSE_JSON,
+    PACK_OMARCHY_KANAGAWA_JSON,
+    PACK_OMARCHY_LAST_HORIZON_JSON,
+    PACK_OMARCHY_LUMON_JSON,
+    PACK_OMARCHY_LUPINE_JSON,
+    PACK_OMARCHY_MATTE_BLACK_JSON,
+    PACK_OMARCHY_MIASMA_JSON,
+    PACK_OMARCHY_NORD_JSON,
+    PACK_OMARCHY_RETRO_82_JSON,
+    PACK_OMARCHY_RISTRETTO_JSON,
+    PACK_OMARCHY_ROSE_PINE_JSON,
+    PACK_OMARCHY_SOLITUDE_JSON,
+    PACK_OMARCHY_STARSHIP_JSON,
+    PACK_OMARCHY_TOKYO_NIGHT_JSON,
+    PACK_OMARCHY_VANTABLACK_JSON,
+    PACK_OMARCHY_WHITE_JSON,
+    PACK_VERCEL_LIGHT_JSON,
+    PACK_WHITE_CHRISTMAS_JSON,
 ];
 
 /// Static picker metadata for one built-in theme.
@@ -1389,6 +1484,189 @@ const BUILTIN_REGISTRY: &[RegistryEntry] = &[
     },
 ];
 
+const PACK_REGISTRY: &[RegistryEntry] = &[
+    RegistryEntry {
+        id: "basic-black",
+        label: "Basic Black",
+        group: ThemeGroup::Bright,
+        order: 3,
+    },
+    RegistryEntry {
+        id: "basic-white",
+        label: "Basic White",
+        group: ThemeGroup::Bright,
+        order: 2,
+    },
+    RegistryEntry {
+        id: "catppuccin-frappe",
+        label: "Catppuccin Frappé",
+        group: ThemeGroup::Muted,
+        order: 6,
+    },
+    RegistryEntry {
+        id: "catppuccin-latte",
+        label: "Catppuccin Latte",
+        group: ThemeGroup::Muted,
+        order: 5,
+    },
+    RegistryEntry {
+        id: "catppuccin-macchiato",
+        label: "Catppuccin Macchiato",
+        group: ThemeGroup::Muted,
+        order: 7,
+    },
+    RegistryEntry {
+        id: "catppuccin-mocha",
+        label: "Catppuccin Mocha",
+        group: ThemeGroup::Muted,
+        order: 4,
+    },
+    RegistryEntry {
+        id: "omarchy-anduril-bluechip",
+        label: "Anduril Bluechip · Omarchy",
+        group: ThemeGroup::Bright,
+        order: 6,
+    },
+    RegistryEntry {
+        id: "omarchy-ethereal",
+        label: "Ethereal · Omarchy",
+        group: ThemeGroup::Muted,
+        order: 8,
+    },
+    RegistryEntry {
+        id: "omarchy-everforest",
+        label: "Everforest · Omarchy",
+        group: ThemeGroup::Muted,
+        order: 19,
+    },
+    RegistryEntry {
+        id: "omarchy-flexoki-light",
+        label: "Flexoki Light · Omarchy",
+        group: ThemeGroup::Muted,
+        order: 9,
+    },
+    RegistryEntry {
+        id: "omarchy-gruvbox",
+        label: "Gruvbox · Omarchy",
+        group: ThemeGroup::Muted,
+        order: 10,
+    },
+    RegistryEntry {
+        id: "omarchy-hackerman",
+        label: "Hackerman · Omarchy",
+        group: ThemeGroup::Bright,
+        order: 7,
+    },
+    RegistryEntry {
+        id: "omarchy-jade-horse",
+        label: "Jade Horse · Omarchy",
+        group: ThemeGroup::Muted,
+        order: 18,
+    },
+    RegistryEntry {
+        id: "omarchy-kanagawa",
+        label: "Kanagawa · Omarchy",
+        group: ThemeGroup::Muted,
+        order: 11,
+    },
+    RegistryEntry {
+        id: "omarchy-last-horizon",
+        label: "Last Horizon · Omarchy",
+        group: ThemeGroup::Muted,
+        order: 12,
+    },
+    RegistryEntry {
+        id: "omarchy-lumon",
+        label: "Lumon · Omarchy",
+        group: ThemeGroup::Bright,
+        order: 8,
+    },
+    RegistryEntry {
+        id: "omarchy-lupine",
+        label: "Lupine · Omarchy",
+        group: ThemeGroup::Muted,
+        order: 17,
+    },
+    RegistryEntry {
+        id: "omarchy-matte-black",
+        label: "Matte Black · Omarchy",
+        group: ThemeGroup::Classic,
+        order: 4,
+    },
+    RegistryEntry {
+        id: "omarchy-miasma",
+        label: "Miasma · Omarchy",
+        group: ThemeGroup::Muted,
+        order: 20,
+    },
+    RegistryEntry {
+        id: "omarchy-nord",
+        label: "Nord · Omarchy",
+        group: ThemeGroup::Muted,
+        order: 13,
+    },
+    RegistryEntry {
+        id: "omarchy-retro-82",
+        label: "Retro 82 · Omarchy",
+        group: ThemeGroup::Muted,
+        order: 21,
+    },
+    RegistryEntry {
+        id: "omarchy-ristretto",
+        label: "Ristretto · Omarchy",
+        group: ThemeGroup::Muted,
+        order: 14,
+    },
+    RegistryEntry {
+        id: "omarchy-rose-pine",
+        label: "Rose Pine · Omarchy",
+        group: ThemeGroup::Muted,
+        order: 15,
+    },
+    RegistryEntry {
+        id: "omarchy-solitude",
+        label: "Solitude · Omarchy",
+        group: ThemeGroup::Muted,
+        order: 16,
+    },
+    RegistryEntry {
+        id: "omarchy-starship",
+        label: "Starship · Omarchy",
+        group: ThemeGroup::Bright,
+        order: 5,
+    },
+    RegistryEntry {
+        id: "omarchy-tokyo-night",
+        label: "Tokyo Night · Omarchy",
+        group: ThemeGroup::Bright,
+        order: 4,
+    },
+    RegistryEntry {
+        id: "omarchy-vantablack",
+        label: "Vantablack · Omarchy",
+        group: ThemeGroup::Classic,
+        order: 5,
+    },
+    RegistryEntry {
+        id: "omarchy-white",
+        label: "White · Omarchy",
+        group: ThemeGroup::Bright,
+        order: 9,
+    },
+    RegistryEntry {
+        id: "vercel-light",
+        label: "Vercel Light",
+        group: ThemeGroup::Classic,
+        order: 3,
+    },
+    RegistryEntry {
+        id: "white-christmas",
+        label: "White Christmas",
+        group: ThemeGroup::Expressive,
+        order: 8,
+    },
+];
+
 /// Parse and validate the twenty-two embedded built-in themes, sorted by ID.
 pub fn builtin_themes() -> Result<Vec<Theme>, ThemeError> {
     let mut themes = Vec::with_capacity(BUILTIN_JSON_SOURCES.len());
@@ -1397,6 +1675,43 @@ pub fn builtin_themes() -> Result<Vec<Theme>, ThemeError> {
     }
     themes.sort_by(|a, b| a.id().cmp(b.id()));
     Ok(themes)
+}
+
+/// Parse and validate the thirty embedded pack themes, sorted by ID.
+///
+/// The pack is the additive extension set in `src/builtins/pack/`: the same
+/// strict schema v1 and validation as the core built-ins, but a separate
+/// registry with no overlap with [`builtin_themes`]. Its delivery sheet is
+/// [`generate_pack_css`], which must be inlined after the core sheet.
+pub fn pack_themes() -> Result<Vec<Theme>, ThemeError> {
+    let mut themes = Vec::with_capacity(PACK_JSON_SOURCES.len());
+    for source in PACK_JSON_SOURCES {
+        themes.push(Theme::from_json_str(source)?);
+    }
+    themes.sort_by(|a, b| a.id().cmp(b.id()));
+    Ok(themes)
+}
+
+/// Parse and validate all fifty-two themes (core plus pack), sorted by ID.
+///
+/// Core themes and pack themes have disjoint ID sets, so the combined set is
+/// the extended registry the full picker and prepaint artifacts are generated
+/// from. The `system` fallback pair remains the core pair
+/// ([`SYSTEM_DARK_ID`] / [`SYSTEM_LIGHT_ID`]).
+pub fn all_themes() -> Result<Vec<Theme>, ThemeError> {
+    let mut themes = builtin_themes()?;
+    themes.extend(pack_themes()?);
+    themes.sort_by(|a, b| a.id().cmp(b.id()));
+    Ok(themes)
+}
+
+/// The extended picker registry: core entries followed by pack entries.
+fn extended_registry() -> Vec<RegistryEntry> {
+    BUILTIN_REGISTRY
+        .iter()
+        .chain(PACK_REGISTRY)
+        .copied()
+        .collect()
 }
 
 fn registry_entry<'a>(
@@ -1429,8 +1744,11 @@ fn registry_entry<'a>(
     Ok(pairs)
 }
 
-fn picker_entries_for(themes: &[Theme]) -> Result<Vec<PickerEntry>, ThemeError> {
-    let mut entries: Vec<PickerEntry> = registry_entry(themes, BUILTIN_REGISTRY)?
+fn picker_entries_for(
+    themes: &[Theme],
+    registry: &[RegistryEntry],
+) -> Result<Vec<PickerEntry>, ThemeError> {
+    let mut entries: Vec<PickerEntry> = registry_entry(themes, registry)?
         .into_iter()
         .map(|(entry, theme)| PickerEntry {
             id: theme.id().clone(),
@@ -1566,7 +1884,7 @@ pub fn resolve_whole_theme_preference<'a>(
 /// [`ThemeError::RegistryMismatch`] if a built-in JSON file is added or
 /// removed without a matching registry entry.
 pub fn builtin_picker_entries() -> Result<Vec<PickerEntry>, ThemeError> {
-    picker_entries_for(&builtin_themes()?)
+    picker_entries_for(&builtin_themes()?, BUILTIN_REGISTRY)
 }
 
 /// The checked-in generated CSS sheet, exactly as embedded. Compare it
@@ -1609,6 +1927,119 @@ pub fn check_builtin_generated_parity() -> Result<(), ThemeError> {
     }
     if generate_prepaint_js(&themes)? != PREPAINT_JS {
         return Err(ThemeError::PrepaintDrift);
+    }
+    Ok(())
+}
+
+/// Render the deterministic pack delivery sheet for the pack theme set.
+///
+/// Layout: a generated-file header comment, then one
+/// `:root[data-vael-theme="<id>"][data-theme="<mode>"]` block per pack theme
+/// in ID order, each setting `color-scheme` and all 31 color tokens in table
+/// order — the same block shape as the core sheet, with no bare-`:root`
+/// system-fallback blocks, no `@media` block, and no fixed
+/// font/radius/border-width lines. **`themes` must be exactly the pack set**
+/// (see [`pack_themes`]); any other set (including the empty set, which
+/// fails with [`ThemeError::EmptyThemeSet`]) fails with
+/// [`ThemeError::RegistryMismatch`].
+///
+/// Core-sheet dependency: this sheet is an *extension* of the core sheet,
+/// never a standalone replacement. Inline it immediately after
+/// [`generate_css`] output (both before first paint). Pack themes inherit
+/// the fixed font/radius/border-width lines and the bare-`:root` /
+/// `prefers-color-scheme` system fallbacks from the core sheet; pack
+/// selectors use exact pack IDs and modes, so they never match core themes,
+/// unknown IDs, wrong-mode attributes, or a bare `system` preference.
+///
+/// Output depends only on the validated pack themes: no timestamps, no
+/// input ordering. The border-width line follows the same rule as the core
+/// sheet (emitted only when a theme's high-contrast width differs from a
+/// fallback's), evaluated against the core fallback pair.
+pub fn generate_pack_css(themes: &[Theme]) -> Result<String, ThemeError> {
+    if themes.is_empty() {
+        return Err(ThemeError::EmptyThemeSet);
+    }
+    for theme in themes {
+        theme.validate()?;
+    }
+    // Exact-set gate: the pack registry must claim every provided theme.
+    registry_entry(themes, PACK_REGISTRY)?;
+    let builtins = builtin_themes()?;
+    let dark_fallback = builtins
+        .iter()
+        .find(|theme| theme.id().as_str() == SYSTEM_DARK_ID)
+        .ok_or(ThemeError::MissingFallback {
+            mode: ThemeMode::Dark,
+        })?;
+    let light_fallback = builtins
+        .iter()
+        .find(|theme| theme.id().as_str() == SYSTEM_LIGHT_ID)
+        .ok_or(ThemeError::MissingFallback {
+            mode: ThemeMode::Light,
+        })?;
+    let mut sorted: Vec<&Theme> = themes.iter().collect();
+    sorted.sort_by(|a, b| a.id().cmp(b.id()));
+    let mut out = String::with_capacity(8192);
+    out.push_str("/* app-standards pack: generated from src/builtins/pack/*.json by app-standards-themes; do not edit. Inline after the core sheet. */\n");
+    for theme in &sorted {
+        let selector = format!(
+            ":root[data-vael-theme=\"{}\"][data-theme=\"{}\"]",
+            theme.id().as_str(),
+            theme.mode().as_str()
+        );
+        push_theme_block(
+            &mut out,
+            &selector,
+            theme,
+            "",
+            false,
+            dark_fallback.is_high_contrast(),
+            light_fallback.is_high_contrast(),
+        );
+    }
+    Ok(out)
+}
+
+/// The checked-in generated pack sheet, exactly as embedded. Compare it
+/// against [`generate_pack_css`] of [`pack_themes`] with
+/// [`check_pack_css_parity`] to detect drift.
+pub fn embedded_pack_css_snapshot() -> &'static str {
+    PACK_CSS
+}
+
+/// Fail with [`ThemeError::PackCssDrift`] unless the checked-in pack sheet
+/// matches the CSS generated from the embedded pack JSON.
+pub fn check_pack_css_parity() -> Result<(), ThemeError> {
+    if generate_pack_css(&pack_themes()?)? != PACK_CSS {
+        return Err(ThemeError::PackCssDrift);
+    }
+    Ok(())
+}
+
+/// The checked-in extended picker metadata, exactly as embedded.
+pub fn embedded_all_picker_snapshot() -> &'static str {
+    ALL_PICKER_JSON
+}
+
+/// The checked-in extended prepaint script, exactly as embedded.
+pub fn embedded_all_prepaint_snapshot() -> &'static str {
+    ALL_PREPAINT_JS
+}
+
+/// Fail unless every checked-in generated artifact matches its generator:
+/// the core set (CSS sheet, picker metadata, prepaint script) **and** the
+/// extended set (pack CSS sheet, extended picker metadata, extended
+/// prepaint script). This is the full-parity gate for the two-sheet
+/// delivery; [`check_builtin_generated_parity`] remains the core-only gate.
+pub fn check_all_generated_parity() -> Result<(), ThemeError> {
+    check_builtin_generated_parity()?;
+    check_pack_css_parity()?;
+    let themes = all_themes()?;
+    if generate_all_picker_json(&themes)? != ALL_PICKER_JSON {
+        return Err(ThemeError::AllPickerDrift);
+    }
+    if generate_all_prepaint_js(&themes)? != ALL_PREPAINT_JS {
+        return Err(ThemeError::AllPrepaintDrift);
     }
     Ok(())
 }
@@ -1656,10 +2087,30 @@ fn push_picker_swatch(out: &mut String, indent: &str, name: &str, value: Color, 
 /// [`builtin_themes`]); anything else fails with
 /// [`ThemeError::RegistryMismatch`].
 pub fn generate_picker_json(themes: &[Theme]) -> Result<String, ThemeError> {
+    generate_picker_json_with(themes, BUILTIN_REGISTRY)
+}
+
+/// Render deterministic picker metadata JSON for the extended (core plus
+/// pack) theme set.
+///
+/// Identical in shape to [`generate_picker_json`], but `themes` must be
+/// exactly the combined set (see [`all_themes`]): one entry per preference
+/// (`system` first, then the fifty-two themes in picker order, core and
+/// pack entries interleaved by group order). The `system` fallback pair and
+/// migration table are unchanged. Anything else fails with
+/// [`ThemeError::RegistryMismatch`].
+pub fn generate_all_picker_json(themes: &[Theme]) -> Result<String, ThemeError> {
+    generate_picker_json_with(themes, &extended_registry())
+}
+
+fn generate_picker_json_with(
+    themes: &[Theme],
+    registry: &[RegistryEntry],
+) -> Result<String, ThemeError> {
     for theme in themes {
         theme.validate()?;
     }
-    let entries = picker_entries_for(themes)?;
+    let entries = picker_entries_for(themes, registry)?;
     let dark_fallback = themes
         .iter()
         .find(|theme| theme.id().as_str() == SYSTEM_DARK_ID)
@@ -1833,6 +2284,24 @@ pub fn generate_picker_json(themes: &[Theme]) -> Result<String, ThemeError> {
 /// the picker metadata — web templates must inline this output, never a
 /// hand-copied map.
 pub fn generate_prepaint_js(themes: &[Theme]) -> Result<String, ThemeError> {
+    generate_prepaint_js_for(themes)
+}
+
+/// Render the deterministic before-paint startup script for the extended
+/// (core plus pack) theme set.
+///
+/// Identical in shape and migration behavior to [`generate_prepaint_js`],
+/// but `themes` must be exactly the combined set (see [`all_themes`]) so the
+/// mode map covers every core and pack ID; anything else fails with
+/// [`ThemeError::RegistryMismatch`]. Prefer this script when both sheets are
+/// inlined, since a core-only script would leave pack preferences unresolved
+/// (system fallback) before first paint.
+pub fn generate_all_prepaint_js(themes: &[Theme]) -> Result<String, ThemeError> {
+    registry_entry(themes, &extended_registry())?;
+    generate_prepaint_js_for(themes)
+}
+
+fn generate_prepaint_js_for(themes: &[Theme]) -> Result<String, ThemeError> {
     if themes.is_empty() {
         return Err(ThemeError::EmptyThemeSet);
     }

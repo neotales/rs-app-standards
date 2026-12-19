@@ -3,18 +3,22 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Layer 0 contract (vael-themes v2): the complete generated token sheet
- * and the boot script are inlined into the built HTML head by the server
- * hook — never imported into the application bundle and never dependent
- * on an external script request. The built output itself is verified by
- * grepping `ui/build` after `pnpm build` (see the signoff evidence).
+ * Layer 0 contract (vael-themes v2): the complete core generated token
+ * sheet, the additive pack sheet (each <= 4096 bytes gzipped, together
+ * <= 8192), and the extended boot script are inlined into the built HTML
+ * head by the server hook — never imported into the application bundle and
+ * never dependent on an external script request. The built output itself
+ * is verified by grepping `ui/build` after `pnpm build` (see the signoff
+ * evidence).
  */
 describe('inline Layer 0 boot contract', () => {
-	it('inlines the generated sheet and prepaint from the server hook', () => {
+	it('inlines the generated sheets and extended prepaint from the server hook', () => {
 		const hook = readFileSync(join(process.cwd(), 'src/hooks.server.ts'), 'utf8');
 		expect(hook).toContain('generated.css?raw');
-		expect(hook).toContain('prepaint.js?raw');
+		expect(hook).toContain('pack.css?raw');
+		expect(hook).toContain('prepaint-extended.js?raw');
 		expect(hook).toContain('data-vael-layer0');
+		expect(hook).toContain('data-vael-pack');
 		expect(hook).toContain('transformPageChunk');
 	});
 

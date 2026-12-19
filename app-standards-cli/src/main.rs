@@ -3,11 +3,11 @@
 //! feature) emit or check opt-in per-directory shell environment plans.
 //!
 //!```text
-//! app-standards themes list            builtin themes, sorted: id<TAB>mode
-//! app-standards themes check [file]    validate built-ins + generated parity, or one theme JSON file
-//! app-standards themes css             generated built-in CSS sheet to stdout
-//! app-standards themes picker          generated picker metadata JSON to stdout
-//! app-standards themes prepaint        generated before-paint startup script to stdout
+//! app-standards themes list [--all]    builtin themes, sorted: id<TAB>mode (--all adds the pack)
+//! app-standards themes check [file]    validate built-ins + generated parity, or one theme JSON file (--all: also pack/extended parity)
+//! app-standards themes css [--pack|--all]  core CSS sheet to stdout (--pack: pack sheet only; --all: core then pack)
+//! app-standards themes picker [--all]  generated picker metadata JSON to stdout
+//! app-standards themes prepaint [--all]  generated before-paint startup script to stdout
 //! app-standards completions <shell>    generated completion script for bash, zsh, fish, powershell, or nushell
 //! app-standards shell-env emit ...     opt-in integration script (feature `shell-env`)
 //! app-standards shell-env check ...    validate a plan, names only (feature `shell-env`)
@@ -34,8 +34,9 @@ use std::process::ExitCode;
 
 use app_standards_command::{Outcome, parse};
 use app_standards_themes::{
-    Theme, builtin_themes, check_builtin_generated_parity, generate_css, generate_picker_json,
-    generate_prepaint_js,
+    Theme, all_themes, builtin_themes, check_all_generated_parity, check_builtin_generated_parity,
+    generate_all_picker_json, generate_all_prepaint_js, generate_css, generate_pack_css,
+    generate_picker_json, generate_prepaint_js, pack_themes,
 };
 
 fn main() -> ExitCode {
@@ -54,14 +55,14 @@ fn run(args: Vec<OsString>) -> u8 {
             2
         }
         Ok(Outcome::Parsed(parsed)) => match parsed.path() {
-            ["themes", "list"] => list(),
+            ["themes", "list"] => list(parsed.flag("all")),
             ["themes", "check"] => match parsed.value_path("file") {
                 Some(file) => check_file(file),
-                None => check_builtins(),
+                None => check_builtins(parsed.flag("all")),
             },
-            ["themes", "css"] => css(),
-            ["themes", "picker"] => picker(),
-            ["themes", "prepaint"] => prepaint(),
+            ["themes", "css"] => css(parsed.flag("pack"), parsed.flag("all")),
+            ["themes", "picker"] => picker(parsed.flag("all")),
+            ["themes", "prepaint"] => prepaint(parsed.flag("all")),
             ["completions"] => completions(parsed.string("shell").unwrap_or_default()),
             #[cfg(feature = "shell-env")]
             ["shell-env", "emit"] => shell_env::emit(&parsed),
@@ -119,8 +120,8 @@ pub(crate) fn print_stdout(text: &str) -> u8 {
     }
 }
 
-fn list() -> u8 {
-    let themes = match builtin_themes() {
+fn list(all: bool) -> u8 {
+    let themes = match if all { all_themes() } else { builtin_themes() } {
         Ok(themes) => themes,
         Err(error) => {
             eprintln!("error: {error}");
@@ -137,7 +138,27 @@ fn list() -> u8 {
     print_stdout(&out)
 }
 
-fn check_builtins() -> u8 {
+fn check_builtins(all: bool) -> u8 {
+    if all {
+        let themes = match all_themes() {
+            Ok(themes) => themes,
+            Err(error) => {
+                eprintln!("error: {error}");
+                return 1;
+            }
+        };
+        if let Err(error) = check_all_generated_parity() {
+            eprintln!("error: {error}");
+            return 1;
+        }
+        let core = builtin_themes().map_or(0, |core| core.len());
+        return print_stdout(&format!(
+            "ok: {} themes valid ({} core + {} pack), generated parity ok\n",
+            themes.len(),
+            core,
+            themes.len() - core
+        ));
+    }
     let themes = match builtin_themes() {
         Ok(themes) => themes,
         Err(error) => {
@@ -175,7 +196,27 @@ fn check_file(file: &Path) -> u8 {
     }
 }
 
-fn css() -> u8 {
+fn css(pack: bool, all: bool) -> u8 {
+    if pack && all {
+        eprintln!("error: --pack and --all cannot be used together");
+        return 2;
+    }
+    if pack {
+        let themes = match pack_themes() {
+            Ok(themes) => themes,
+            Err(error) => {
+                eprintln!("error: {error}");
+                return 1;
+            }
+        };
+        return match generate_pack_css(&themes) {
+            Ok(sheet) => print_stdout(&sheet),
+            Err(error) => {
+                eprintln!("error: {error}");
+                1
+            }
+        };
+    }
     let themes = match builtin_themes() {
         Ok(themes) => themes,
         Err(error) => {
@@ -183,16 +224,36 @@ fn css() -> u8 {
             return 1;
         }
     };
-    match generate_css(&themes) {
-        Ok(sheet) => print_stdout(&sheet),
+    let core_sheet = match generate_css(&themes) {
+        Ok(sheet) => sheet,
         Err(error) => {
             eprintln!("error: {error}");
-            1
+            return 1;
         }
+    };
+    if !all {
+        return print_stdout(&core_sheet);
     }
+    let pack_sheet = match pack_themes().and_then(|pack| generate_pack_css(&pack)) {
+        Ok(sheet) => sheet,
+        Err(error) => {
+            eprintln!("error: {error}");
+            return 1;
+        }
+    };
+    print_stdout(&format!("{core_sheet}{pack_sheet}"))
 }
 
-fn picker() -> u8 {
+fn picker(all: bool) -> u8 {
+    if all {
+        return match all_themes().and_then(|themes| generate_all_picker_json(&themes)) {
+            Ok(document) => print_stdout(&document),
+            Err(error) => {
+                eprintln!("error: {error}");
+                1
+            }
+        };
+    }
     let themes = match builtin_themes() {
         Ok(themes) => themes,
         Err(error) => {
@@ -209,7 +270,16 @@ fn picker() -> u8 {
     }
 }
 
-fn prepaint() -> u8 {
+fn prepaint(all: bool) -> u8 {
+    if all {
+        return match all_themes().and_then(|themes| generate_all_prepaint_js(&themes)) {
+            Ok(script) => print_stdout(&script),
+            Err(error) => {
+                eprintln!("error: {error}");
+                1
+            }
+        };
+    }
     let themes = match builtin_themes() {
         Ok(themes) => themes,
         Err(error) => {

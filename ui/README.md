@@ -205,11 +205,14 @@ every build instead of 404ing.
   Appearance view, and Personal settings — always the same one preference.
   The theme groups, labels, swatches, system fallback pair, storage keys,
   legacy-skin migration table, and before-paint startup mapping are all
-  generated from the Rust theme registry (`picker.json` imported from the
-  themes crate) — never hand-listed in this app. Delivery follows the
-  three-layer contract: the complete generated token sheet (Layer 0, all
-  22 themes plus the `system` fallback, ≤ 4096 bytes gzipped) and the
-  generated boot script are inlined into the built HTML head by
+  generated from the Rust theme registry (`picker-extended.json` imported
+  from the themes crate) — never hand-listed in this app. Delivery follows
+  the three-layer contract: the complete core generated token sheet
+  (Layer 0, all 22 core themes plus the `system` fallback, ≤ 4096 bytes
+  gzipped) and the additive pack sheet (30 extension themes, ≤ 4096 bytes
+  gzipped alone, ≤ 8192 combined, inlined immediately after the core sheet
+  and inheriting its fixed lines and fallbacks), plus the extended
+  generated boot script, are inlined into the built HTML head by
   `src/hooks.server.ts` before first paint in both builds (the external
   `static/theme-prepaint.js` tag in `app.html` remains only as the hook's
   replacement anchor/fallback); each expressive theme's Layer 1 structure
@@ -848,5 +851,5 @@ portrait; the picker loads the set when the profile dialog opens.
 Regenerate the shipped prepaint copy after changing themes:
 
 ```sh
-cargo run --locked -- themes prepaint > ui/static/theme-prepaint.js
+cargo run --locked -- themes prepaint --all > ui/static/theme-prepaint.js
 ```

@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use app_standards_themes::{
-    builtin_themes, generate_css, generate_picker_json, generate_prepaint_js,
+    all_themes, builtin_themes, generate_all_picker_json, generate_all_prepaint_js, generate_css,
+    generate_pack_css, generate_picker_json, generate_prepaint_js, pack_themes,
 };
 
 fn run(args: &[&str], cwd: &Path) -> Output {
@@ -66,7 +67,7 @@ fn list_is_sorted_id_tab_mode() {
          shades-of-jade\tdark\n\
          spring-easter\tlight\n\
          st-patricks\tlight\n\
-         storybook\tlight\n\
+         storybook\tdark\n\
          vercel\tdark\n\
          winter-yuletide\tdark\n"
     );
@@ -139,6 +140,76 @@ fn picker_and_prepaint_are_generated_documents_on_stdout_only() {
     assert!(stdout(&prepaint).contains("\"winter-yuletide\": \"dark\""));
     assert!(stdout(&prepaint).contains("theme-preference:v2"));
     assert!(!stdout(&prepaint).contains("data-vael-theme=\"system\""));
+}
+
+#[test]
+fn pack_and_all_flags_render_extended_documents() {
+    let cwd = workspace_dir();
+
+    // css --pack: exactly the pack snapshot, no core fallback blocks.
+    let pack_css = run(&["themes", "css", "--pack"], &cwd);
+    assert_eq!(pack_css.status.code(), Some(0), "{}", stderr(&pack_css));
+    assert_eq!(stderr(&pack_css), "");
+    assert_eq!(
+        stdout(&pack_css),
+        generate_pack_css(&pack_themes().expect("pack")).expect("pack css")
+    );
+    let pack_snapshot = fs::read_to_string(cwd.join("app-standards-themes/src/builtins/pack.css"))
+        .expect("pack snapshot reads");
+    assert_eq!(stdout(&pack_css), pack_snapshot);
+    assert!(
+        stdout(&pack_css).contains(":root[data-vael-theme=\"basic-white\"][data-theme=\"light\"]")
+    );
+    assert!(!stdout(&pack_css).contains("@media"));
+
+    // css --all: core sheet immediately followed by the pack sheet.
+    let all_css = run(&["themes", "css", "--all"], &cwd);
+    assert_eq!(all_css.status.code(), Some(0), "{}", stderr(&all_css));
+    let core_sheet = generate_css(&builtin_themes().expect("built-ins")).expect("css");
+    assert_eq!(
+        stdout(&all_css),
+        format!("{core_sheet}{}", stdout(&pack_css))
+    );
+
+    // --pack and --all together are a usage error.
+    let both = run(&["themes", "css", "--pack", "--all"], &cwd);
+    assert_eq!(both.status.code(), Some(2));
+    assert_eq!(stdout(&both), "");
+
+    // picker/prepaint --all: extended documents over all 52 themes.
+    let all = all_themes().expect("all");
+    let picker = run(&["themes", "picker", "--all"], &cwd);
+    assert_eq!(picker.status.code(), Some(0), "{}", stderr(&picker));
+    assert_eq!(
+        stdout(&picker),
+        generate_all_picker_json(&all).expect("all picker")
+    );
+    assert!(stdout(&picker).contains("\"id\": \"white-christmas\""));
+    assert!(stdout(&picker).contains("\"id\": \"omarchy-tokyo-night\""));
+    let prepaint = run(&["themes", "prepaint", "--all"], &cwd);
+    assert_eq!(prepaint.status.code(), Some(0), "{}", stderr(&prepaint));
+    assert_eq!(
+        stdout(&prepaint),
+        generate_all_prepaint_js(&all).expect("all prepaint")
+    );
+    assert!(stdout(&prepaint).contains("\"catppuccin-mocha\": \"dark\""));
+    assert!(stdout(&prepaint).contains("\"storybook\": \"dark\""));
+
+    // list --all: 52 sorted id/mode lines including pack IDs.
+    let list = run(&["themes", "list", "--all"], &cwd);
+    assert_eq!(list.status.code(), Some(0), "{}", stderr(&list));
+    let text = stdout(&list);
+    assert_eq!(text.lines().count(), 52);
+    assert!(text.contains("basic-black\tdark\n"));
+    assert!(text.contains("white-christmas\tlight\n"));
+
+    // check --all: full parity message.
+    let check = run(&["themes", "check", "--all"], &cwd);
+    assert_eq!(check.status.code(), Some(0), "{}", stderr(&check));
+    assert_eq!(
+        stdout(&check),
+        "ok: 52 themes valid (22 core + 30 pack), generated parity ok\n"
+    );
 }
 
 #[test]

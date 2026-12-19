@@ -32,13 +32,42 @@ describe('theme preferences', () => {
 			'jade-scroll',
 			'midnight-cobalt',
 			'alabaster-cobalt',
+			'basic-white',
+			'basic-black',
+			'omarchy-tokyo-night',
+			'omarchy-starship',
+			'omarchy-anduril-bluechip',
+			'omarchy-hackerman',
+			'omarchy-lumon',
+			'omarchy-white',
 			'obsidian-silver',
 			'alabaster-silver',
 			'obsidian-slate',
 			'alabaster-creme',
+			'catppuccin-mocha',
+			'catppuccin-latte',
+			'catppuccin-frappe',
+			'catppuccin-macchiato',
+			'omarchy-ethereal',
+			'omarchy-flexoki-light',
+			'omarchy-gruvbox',
+			'omarchy-kanagawa',
+			'omarchy-last-horizon',
+			'omarchy-nord',
+			'omarchy-ristretto',
+			'omarchy-rose-pine',
+			'omarchy-solitude',
+			'omarchy-lupine',
+			'omarchy-jade-horse',
+			'omarchy-everforest',
+			'omarchy-miasma',
+			'omarchy-retro-82',
 			'obsidian-amethyst',
 			'alabaster-amethyst',
 			'vercel',
+			'vercel-light',
+			'omarchy-matte-black',
+			'omarchy-vantablack',
 			'high-contrast-dark',
 			'high-contrast-light',
 			'winter-yuletide',
@@ -47,7 +76,8 @@ describe('theme preferences', () => {
 			'spring-easter',
 			'storybook',
 			'pixel-chronicle',
-			'fantasy-christmas'
+			'fantasy-christmas',
+			'white-christmas'
 		]);
 	});
 
@@ -63,11 +93,11 @@ describe('theme preferences', () => {
 		expect(THEME_PICKER_SECTIONS.map((section) => [section.id, section.options.length])).toEqual([
 			['system', 1],
 			['vaeljs', 4],
-			['bright', 2],
-			['muted', 4],
-			['classic', 3],
+			['bright', 10],
+			['muted', 22],
+			['classic', 6],
 			['contrast', 2],
-			['expressive', 7]
+			['expressive', 8]
 		]);
 		for (const section of THEME_PICKER_SECTIONS.slice(1)) {
 			for (const option of section.options) {
@@ -138,7 +168,7 @@ describe('theme preferences', () => {
 	it('ships the generated prepaint script with no hand-copied mode map in the template', () => {
 		const shipped = readFileSync(join(process.cwd(), 'static/theme-prepaint.js'), 'utf8');
 		const canonical = readFileSync(
-			join(process.cwd(), '../app-standards-themes/src/builtins/prepaint.js'),
+			join(process.cwd(), '../app-standards-themes/src/builtins/prepaint-extended.js'),
 			'utf8'
 		);
 		expect(shipped).toBe(canonical);

@@ -2,10 +2,11 @@
  * Built-artifact gate for the Layer 0/boot contract (vael-themes v2).
  *
  * Runs against a completed `pnpm build` / `pnpm build:static` output:
- * every prerendered HTML page must inline the complete generated Layer 0
- * sheet (<= 4096 bytes gzipped, including the bare-root system fallback)
- * and the generated boot script, with no external prepaint request.
- * Exits non-zero listing every offending page.
+ * every prerendered HTML page must inline both generated sheets — the core
+ * Layer 0 sheet (<= 4096 bytes gzipped, including the bare-root system
+ * fallback) and the additive pack sheet (<= 4096 bytes gzipped alone, both
+ * together <= 8192) — plus the extended generated boot script, with no
+ * external prepaint request. Exits non-zero listing every offending page.
  *
  * Usage: node eng/verify-built-head.mjs [build-dir]
  */
@@ -15,6 +16,8 @@ import { gzipSync } from 'node:zlib';
 
 const buildDir = process.argv[2] ?? 'build';
 const MAX_LAYER0_GZIP = 4096;
+const MAX_PACK_GZIP = 4096;
+const MAX_COMBINED_GZIP = 8192;
 
 function htmlFiles(dir) {
 	const out = [];
@@ -44,8 +47,25 @@ for (const file of files) {
 	if (!match[1].includes('@media (prefers-color-scheme: light)')) {
 		failures.push(`${rel}: Layer 0 missing the bare-root light fallback`);
 	}
-	if (!html.includes('"winter-yuletide": "dark"')) {
-		failures.push(`${rel}: inline boot script missing its theme map`);
+	const packMatch = html.match(/<style data-vael-pack>\n([\s\S]*?)\n<\/style>/);
+	if (!packMatch) {
+		failures.push(`${rel}: no inline pack style`);
+	} else {
+		const packGzipped = gzipSync(packMatch[1]).length;
+		if (packGzipped > MAX_PACK_GZIP) {
+			failures.push(`${rel}: pack sheet gzips to ${packGzipped} bytes (> ${MAX_PACK_GZIP})`);
+		}
+		if (gzipped + packGzipped > MAX_COMBINED_GZIP) {
+			failures.push(
+				`${rel}: both sheets gzip to ${gzipped + packGzipped} bytes (> ${MAX_COMBINED_GZIP} combined)`
+			);
+		}
+		if (!packMatch[1].includes(':root[data-vael-theme="basic-white"][data-theme="light"]')) {
+			failures.push(`${rel}: pack sheet missing pack theme blocks`);
+		}
+	}
+	if (!html.includes('"winter-yuletide": "dark"') || !html.includes('"basic-white": "light"')) {
+		failures.push(`${rel}: inline boot script missing its extended theme map`);
 	}
 	if (html.includes('<script src="/theme-prepaint.js">')) {
 		failures.push(`${rel}: external prepaint script still referenced`);
@@ -58,5 +78,5 @@ if (failures.length > 0) {
 	process.exit(1);
 }
 console.log(
-	`built-head verification ok: ${files.length} pages inline Layer 0 (<= ${MAX_LAYER0_GZIP} gzip) + boot, no external prepaint`
+	`built-head verification ok: ${files.length} pages inline Layer 0 (<= ${MAX_LAYER0_GZIP} gzip) + pack (<= ${MAX_PACK_GZIP}, combined <= ${MAX_COMBINED_GZIP}) + boot, no external prepaint`
 );

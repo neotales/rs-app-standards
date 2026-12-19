@@ -1,7 +1,7 @@
 # app-standards-themes
 
 Shared Astra theme definitions for every surface in this repository. This crate is
-**runnable**: it owns the twenty-two built-in themes below as JSON, validates them, and
+**runnable**: it owns the twenty-two built-in core themes below as JSON plus a thirty-theme extension pack (below), validates them all, and
 generates the deterministic CSS sheet, picker metadata, and prepaint script consumed
 by web surfaces. Desktop, mobile, backend, and web surfaces themselves remain planned;
 they will consume these definitions rather than fork them.
@@ -34,16 +34,70 @@ matrix below — no site CSS is copied.
 | `alabaster-creme` | light | Muted (3) | Warm ivory crème, warm graphite accent |
 | `obsidian-amethyst` | dark | Classic (0) | Default dark signature; `system` dark fallback |
 | `alabaster-amethyst` | light | Classic (1) | Default light signature; `system` light fallback |
-| `vercel` | dark | Classic (2) | Neutral near-black canvas (`#0A0A0A`), lifted `#111111` surfaces, graphite hairlines, warm-white primary action; non-scene dark structure (no holiday art) |
+| `vercel` | dark | Classic (2) | Neutral near-black canvas (`#0A0A0A`), lifted `#111111` surfaces, graphite hairlines, warm-white primary action, Ghostty Vercel bright chart accents; non-scene dark structure (no holiday art) |
 | `high-contrast-dark` | dark | Contrast (0) | High-contrast dark (`2px` borders) |
 | `high-contrast-light` | light | Contrast (1) | High-contrast light (`2px` borders) |
 | `winter-yuletide` | dark | Expressive (0) | Christmas lodge: fir-black surfaces, cranberry accent, brass text/borders |
 | `halloween` | dark | Expressive (1) | Charcoal and ink-black surfaces, low-contrast graphite dividers, smoky violet strong borders, pumpkin-orange accent, lantern-amber text |
 | `st-patricks` | light | Expressive (2) | Oat-cream surfaces, deep moss accent, gilt focus ring |
-| `spring-easter` | light | Expressive (3) | Cream surfaces, blossom-pink accent, plum ink |
-| `storybook` | light | Expressive (4) | Warm ivory canvas, cream paper surfaces, dark ink-green text/borders, oxblood accent/bookmark, dark gilt chart accent |
+| `spring-easter` | light | Expressive (3) | Warm almond-white surfaces, confident violet accent, apricot/berry/leaf charts |
+| `storybook` | dark | Expressive (4) | Midnight indigo ink surfaces, soft ivory text, deep plum, antique-gold accent (dark since the re-token; same stable ID) |
 | `fantasy-christmas` | dark | Expressive (6) | Deep spruce and dark walnut surfaces, parchment-ivory ink, cranberry accent, antique-brass text/borders; separate from classic Christmas |
-| `pixel-chronicle` | dark | Expressive (5) | Plum-indigo surfaces, hot-gold accent, apricot text |
+| `pixel-chronicle` | dark | Expressive (5) | Charcoal-violet dusk surfaces, periwinkle accent, berry/amber/leaf charts, no saturated fields |
+
+## Extension pack (opt-in, 30 themes)
+
+`src/builtins/pack/<id>.json` holds thirty additional schema-v1 themes under
+exactly the same validation, embedded and generated the same way, but kept
+out of the core registry above: every default surface (`builtin_themes()`,
+`generate_css`, core `picker.json`/`prepaint.js`, default CLI scope) still
+covers only the twenty-two core themes. The pack is: all 24 shipped Omarchy
+palettes (MIT, pinned `omacom/omarchy@12aab4e`; Catppuccin Mocha/Latte ship
+as Omarchy's `catppuccin`/`catppuccin-latte` and are delivered once, under
+`catppuccin-mocha`/`catppuccin-latte`, alongside `catppuccin-frappe`/
+`catppuccin-macchiato` from the official Catppuccin palette 1.8.0, MIT),
+`basic-white`/`basic-black` (hand-built, bright colourful accents),
+`white-christmas` (hand-built snow whites and deep wintry blues; its
+structure/art CSS is owned separately), and `vercel-light` (Ghostty bundled
+Vercel Light neutrals and bright accents, MIT via iTerm2-Color-Schemes).
+Omarchy adaptations remap banned cyan/teal/sky slots to each theme's own
+compliant hues (documented per theme in the generating notes), coordinate
+status sets per mode, and use coordinated chart families (core-standard,
+Ghostty brights, Catppuccin pastels, monochrome for the black/white-like
+themes); identity differences from upstream are therefore real and intended
+— these are adaptations, not redistributions of the upstream files. Picker
+labels for Omarchy-sourced themes carry a `· Omarchy` suffix so source stays
+distinguishable in the picker and its search. Pack themes join the existing
+six picker groups only (no new group): basics and the brighter Omarchy
+themes in Bright, Catppuccin and the muted Omarchy themes in Muted,
+Vercel Light and the black neutrals in Classic, White Christmas in
+Expressive.
+
+`generate_pack_css` renders `src/builtins/pack.css`: a header comment plus
+one core-shaped named block per pack theme (ID order, `color-scheme` + all
+31 tokens). It deliberately has **no** bare-`:root` system-fallback blocks,
+no media block, and no fixed font/radius/border-width lines — it must be
+inlined immediately after the core sheet and inherits all of those from it,
+so a bare `system` preference, unknown IDs, wrong-mode attributes, and
+`data-theme` alone are resolved exactly as the core sheet resolves them.
+Each sheet must stay ≤ 4096 bytes gzipped (flate2 `Compression::best`,
+level 9) and both together ≤ 8192. Extended picker/prepaint artifacts
+(`picker-extended.json`, `prepaint-extended.js`, generated over all 52
+themes) exist alongside the unchanged core artifacts; the web app inlines
+both sheets and the extended prepaint before first paint.
+
+Core color changes shipped with the pack: `vercel` chart accents now use
+the exact Ghostty Vercel brights (surfaces and warm-white action unchanged);
+`spring-easter` and `pixel-chronicle` were re-tokened as tabled above;
+`storybook` changed from the former light paper theme to this dark
+midnight-indigo theme **under the same stable ID**. Migration behavior is
+unchanged (`LEGACY_SKIN_MIGRATION` still maps the v1 `storybook` skin to
+the `storybook` whole theme, and a stored v2 `storybook` preference still
+resolves to it) — such preferences now render in the dark palette, and the
+generated `prepaintModes` maps `storybook` to `dark` in both picker
+artifacts. `fantasy-christmas` (spruce/walnut with wine accent),
+`winter-yuletide` (forest evergreen) and `halloween` (black/grey, orange
+accent, purple charts) are unchanged.
 
 `system` is a **preference, not a theme ID**. It is never a built-in ID, never a
 CSS selector value, and is rejected as a JSON `id`. A consumer resolves `system`
@@ -198,14 +252,18 @@ registry and JSON sources generate. Regenerate all three snapshots with:
 cargo run --locked -- themes css > app-standards-themes/src/builtins/generated.css
 cargo run --locked -- themes picker > app-standards-themes/src/builtins/picker.json
 cargo run --locked -- themes prepaint > app-standards-themes/src/builtins/prepaint.js
-cargo run --locked -- themes prepaint > ui/static/theme-prepaint.js
+cargo run --locked -- themes css --pack > app-standards-themes/src/builtins/pack.css
+cargo run --locked -- themes picker --all > app-standards-themes/src/builtins/picker-extended.json
+cargo run --locked -- themes prepaint --all > app-standards-themes/src/builtins/prepaint-extended.js
+cargo run --locked -- themes prepaint --all > ui/static/theme-prepaint.js
 ```
 
-The CSS sheet must stay ≤ 4096 bytes gzipped (enforced by a test; all twenty-two
-themes gzip to just under the 4,096-byte budget (named blocks carry tokens only and inherit the theme-independent fixed lines from the bare-root block)), so it can be
-inlined before first paint. The complete sheet — bare-`:root` fallback pair
-plus every named theme block — is the artifact that must fit the budget;
-there is no per-theme lazy colour sheet.
+Each CSS sheet must stay ≤ 4096 bytes gzipped at flate2 `Compression::best`
+(level 9, enforced by tests), and the core and pack sheets together ≤ 8192,
+so both can be inlined before first paint. The core sheet — bare-`:root`
+fallback pair plus every core named theme block — is complete for the core
+registry on its own; the pack sheet is an additive extension inlined after
+it, never a lazy per-theme colour sheet.
 
 ## Generated picker metadata and prepaint script
 
@@ -264,7 +322,17 @@ state, and skins must not rely on them for behaviour.
 - `Color::relative_luminance`, `Color::contrast_ratio`, `Color::to_hsl`,
   `Color::to_oklch` — the color math behind the matrix.
 - `builtin_themes() -> Result<Vec<Theme>, ThemeError>` — the twenty-two embedded
-  themes, sorted by ID.
+  core themes, sorted by ID.
+- `pack_themes() -> Result<Vec<Theme>, ThemeError>` and
+  `all_themes() -> Result<Vec<Theme>, ThemeError>` — the thirty pack themes,
+  and the combined fifty-two, each sorted by ID.
+- `generate_pack_css(&[Theme]) -> Result<String, ThemeError>` — the pack
+  delivery sheet; requires exactly the pack set (`RegistryMismatch`
+  otherwise, `EmptyThemeSet` for empty input) and must be inlined after the
+  core sheet (fixed lines and system fallbacks are inherited from it).
+- `generate_all_picker_json(&[Theme])` / `generate_all_prepaint_js(&[Theme])`
+  — the extended (52-theme) picker/prepaint artifacts; both require exactly
+  the combined set.
 - `builtin_picker_entries() -> Result<Vec<PickerEntry>, ThemeError>` — picker
   metadata (label, group, order, mode, named swatches) in display order;
   `ThemeGroup` / `THEME_GROUPS` name the six picker groups.
@@ -282,9 +350,13 @@ state, and skins must not rely on them for behaviour.
   deterministic generated artifacts (the latter two require exactly the
   registry set).
 - `check_builtin_css_parity()` (CSS only) and
-  `check_builtin_generated_parity()` (CSS + picker + prepaint), with
+  `check_builtin_generated_parity()` (core CSS + picker + prepaint), plus
+  `check_pack_css_parity()` and `check_all_generated_parity()` (core and
+  pack CSS and both picker/prepaint sets), with
   `embedded_css_snapshot()` / `embedded_picker_snapshot()` /
-  `embedded_prepaint_snapshot()` returning the checked-in artifacts.
+  `embedded_prepaint_snapshot()` / `embedded_pack_css_snapshot()` /
+  `embedded_all_picker_snapshot()` / `embedded_all_prepaint_snapshot()`
+  returning the checked-in artifacts.
 
 `ThemeError` variants are stable and contextual (they name the theme field or
 token at fault); invalid color values are never echoed into error messages.
@@ -298,7 +370,8 @@ platform: web Layer 1 structure CSS and Layer 2 art files, display fonts,
 and theme-specific editor follow recipes are owned by the consuming app
 (in this repo: `ui/src/lib/themes/<id>.css`, `ui/src/lib/theme-scenes.ts`,
 and `ui/src/lib/editor/follow-palettes.json`), keyed solely on the shared
-theme ID from `picker.json`. A non-web consumer discovers the expressive
+theme ID from the generated picker metadata (`picker.json` core,
+`picker-extended.json` for the full set). A non-web consumer discovers the expressive
 themes and their labels/groups/modes from the same generated picker
 metadata and binds its own equivalent presentation to those IDs; the web
 implementation in this repo is the reference for what each ID should look
