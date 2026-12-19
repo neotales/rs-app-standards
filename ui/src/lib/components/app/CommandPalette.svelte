@@ -56,6 +56,11 @@
 		{ label: 'Components: Charts', href: '/components/charts' },
 		{ label: 'Components: AI elements', href: '/components/ai', keywords: ['ai', 'file', 'tree'] },
 		{ label: 'Components: Calendar', href: '/components/calendar' },
+		{
+			label: 'Components: Data grid',
+			href: '/components/data-grid',
+			keywords: ['table', 'grid', 'records', 'virtual', 'scroll']
+		},
 		{ label: 'Layouts overview', href: '/layouts/overview' },
 		{ label: 'Layouts explorer', href: '/layouts/explorer' },
 		{ label: 'Layouts workbench', href: '/layouts/workbench' },
