@@ -19,8 +19,10 @@
 	import HolidayMotion from '#lib/components/app/HolidayMotion.svelte';
 	import HolidayTrim from '#lib/components/app/HolidayTrim.svelte';
 	import ThemeArt from '#lib/components/app/ThemeArt.svelte';
+	import VaelstanMark from '#lib/components/app/VaelstanMark.svelte';
 	import ThemePicker from '#lib/components/workspace/ThemePicker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import Editor from '#lib/components/workspace/Editor.svelte';
 	import Navigator from '#lib/components/workspace/Navigator.svelte';
@@ -50,14 +52,19 @@
 	import type { SearchHit } from '#lib/workspace/search.js';
 	import {
 		Activity,
+		FileCode,
 		LayoutGrid,
 		Menu,
 		MessageSquare,
 		Palette,
 		PanelLeft,
+		PanelLeftClose,
+		PanelLeftOpen,
+		PanelRight,
 		ScrollText,
 		Settings,
-		Shapes
+		Shapes,
+		X
 	} from '@lucide/svelte';
 	import { onMount, setContext, tick } from 'svelte';
 	import type { Snippet } from 'svelte';
@@ -192,6 +199,31 @@
 		wasGlobalSettingsOpen = open;
 	});
 	let navSheetOpen = $state(false);
+	/** Primary rail collapsed to icons; persisted across visits (new key,
+	    existing storage keys unchanged). Narrow windows start collapsed. */
+	const NAV_COLLAPSED_STORAGE_KEY = 'app-standards:sample-workspace:nav-collapsed:v1';
+	function readNavCollapsed(): boolean {
+		try {
+			const stored = localStorage.getItem(NAV_COLLAPSED_STORAGE_KEY);
+			if (stored !== null) return stored === 'true';
+			return typeof window !== 'undefined' && window.innerWidth < 900;
+		} catch {
+			return false;
+		}
+	}
+	let navCollapsed = $state(typeof localStorage === 'undefined' ? false : readNavCollapsed());
+	/** Optional right-hand details inspector (real selection facts only). */
+	let inspectorOpen = $state(false);
+
+	/** Flip the primary rail and persist best-effort (never throws). */
+	function toggleNav(): void {
+		navCollapsed = !navCollapsed;
+		try {
+			localStorage.setItem(NAV_COLLAPSED_STORAGE_KEY, String(navCollapsed));
+		} catch {
+			// Storage unavailable: the in-tab choice still applies.
+		}
+	}
 	/** Forced-colors mode suppresses theme art entirely (checked in onMount). */
 	let forcedColors = $state(false);
 	/** Save-Data / effective-connection / reduced-data facts for the art gate. */
@@ -200,6 +232,65 @@
 	const isWorkspace = $derived(pathname === '/');
 	const isComponents = $derived(pathname === '/components' || pathname.startsWith('/components/'));
 	const isLayouts = $derived(pathname.startsWith('/layouts'));
+
+	/** Human label for the current location, shown in the top bar. */
+	const locationLabel = $derived(
+		pathname === '/'
+			? 'Editor'
+			: pathname === '/logs'
+				? 'Logs'
+				: pathname === '/diagnostics'
+					? 'Diagnostics'
+					: pathname === '/chat'
+						? 'Chat'
+						: pathname === '/appearance'
+							? 'Appearance'
+							: pathname === '/sign-in'
+								? 'Sign in'
+								: isComponents
+									? 'Components'
+									: isLayouts
+										? 'Layouts'
+										: 'Vaelstan'
+	);
+
+	/** Layouts view switcher shown at the top of the centre column. */
+	const layoutChoices = [
+		{ href: '/layouts/overview', label: 'Overview' },
+		{ href: '/layouts/explorer', label: 'Explorer' },
+		{ href: '/layouts/workbench', label: 'Workbench' }
+	] as const;
+
+	/** Primary rail items (one list; the mobile sheet mirrors these). */
+	const navItems = $derived([
+		{ href: '/', label: 'Editor', icon: FileCode, active: pathname === '/' },
+		{ href: '/logs', label: 'Logs', icon: ScrollText, active: pathname === '/logs' },
+		{
+			href: '/diagnostics',
+			label: 'Diagnostics',
+			icon: Activity,
+			active: pathname === '/diagnostics'
+		},
+		{ href: '/chat', label: 'Chat', icon: MessageSquare, active: pathname === '/chat' },
+		{
+			href: '/components',
+			label: 'Components',
+			icon: Shapes,
+			active: isComponents
+		},
+		{
+			href: '/layouts/overview',
+			label: 'Layouts',
+			icon: LayoutGrid,
+			active: isLayouts
+		},
+		{
+			href: '/appearance',
+			label: 'Appearance',
+			icon: Palette,
+			active: pathname === '/appearance'
+		}
+	]);
 
 	/**
 	 * Read the environment facts that gate theme art. Unknowns (no
@@ -241,9 +332,10 @@
 	 * tab order); only CSS `order` moves it visually, and the mobile
 	 * files drawer opens from the right for these themes.
 	 */
-	const rightFiles = $derived(
-		effectiveStructureId === 'st-patricks' || effectiveStructureId === 'pixel-chronicle'
-	);
+	// Spring Easter, Storybook, and Pixel Chronicle deliberately use the
+	// common shell: left-hand files sheet like every other theme (their
+	// landscape art still shows in the rail foot via ThemeArt).
+	const rightFiles = $derived(effectiveStructureId === 'st-patricks');
 	const artThemeId = $derived(effectiveThemeArtId(themeValue, { ...themeArtEnv, forcedColors }));
 	const themeArtEnabled = $derived(
 		// The app-wide artwork switch gates every decorative request on
@@ -448,7 +540,7 @@
 			return themeArtEnabled;
 		},
 		appSettings,
-		openGlobalSettings: () => openGlobalSettings('layouts-global-settings-cog'),
+		openGlobalSettings: () => openGlobalSettings('global-settings-cog'),
 		openDiagnosticsDock: (tab?: DiagnosticsDockTab) => openDiagnosticsDock(tab),
 		onThemeChange: handleThemeChange,
 		onEditorPaletteChange: handleEditorPaletteChange,
@@ -462,369 +554,414 @@
 <div
 	data-vael-part="shell"
 	data-vael-artwork={themeArtEnabled ? 'on' : 'off'}
-	class="relative flex h-dvh flex-col bg-background text-foreground"
+	class="relative flex h-dvh bg-background text-foreground"
 >
-	<header
-		data-vael-part="app-header"
-		class="hairline-b relative flex h-12 shrink-0 items-center gap-2 px-3"
+	<!-- Primary navigation: labelled list on wide screens, icon rail when
+	     collapsed or on the mobile sheet below. One list, no header twin. -->
+	<aside
+		id="primary-navigation"
+		data-vael-part="primary-nav"
+		aria-label="Primary"
+		class={navCollapsed
+			? 'hairline-r hidden w-[60px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] motion-safe:transition-[width] md:flex'
+			: 'hairline-r hidden w-[192px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] motion-safe:transition-[width] md:flex'}
 	>
-		<ThemeArt
-			themeId={artThemeId}
-			variant="backdrop"
-			artEnabled={themeArtEnabled}
-			class="absolute inset-0"
-		/>
-		<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="nav" />
-		<HolidayMotion themeId={artThemeId} artEnabled={themeArtEnabled} />
-		<div data-vael-part="masthead" class="contents">
+		<div class="flex h-12 shrink-0 items-center px-2">
 			<Button
 				variant="ghost"
-				size="icon-sm"
-				class="min-h-11 min-w-11 md:hidden"
-				aria-label="Open navigation menu"
-				onclick={() => (navSheetOpen = true)}
+				size="sm"
+				href="/"
+				class={navCollapsed
+					? 'h-11 min-h-11 w-full justify-center px-0'
+					: 'h-11 min-h-11 min-w-0 justify-start px-2'}
+				aria-label="Vaelstan — home"
 			>
-				<Menu />
+				<span
+					data-vael-part="brand-sign"
+					class="relative flex items-center gap-2 whitespace-nowrap"
+				>
+					<VaelstanMark class="size-5 shrink-0" />
+					{#if !navCollapsed}
+						<span class="relative text-sm font-semibold">
+							Vaelstan<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="brand" />
+						</span>
+					{/if}
+				</span>
 			</Button>
-			{#if isWorkspace}
+		</div>
+
+		<nav aria-label="Primary" class="flex flex-col gap-1 px-2 py-2">
+			<Tooltip.Provider>
+				{#each navItems as item (item.href)}
+					{@const Icon = item.icon}
+					{@const activeBar = item.active ? 'shadow-[inset_2px_0_0_var(--vael-accent-solid)]' : ''}
+					{#if navCollapsed}
+						<Tooltip.Root>
+							<Tooltip.Trigger>
+								{#snippet child({ props })}
+									<Button
+										{...props}
+										variant={item.active ? 'secondary' : 'ghost'}
+										size="icon-sm"
+										href={item.href}
+										aria-label={item.label}
+										aria-current={item.active ? 'page' : undefined}
+										class={`min-h-11 min-w-11 ${activeBar}`}
+									>
+										<Icon />
+									</Button>
+								{/snippet}
+							</Tooltip.Trigger>
+							<Tooltip.Content side="right">{item.label}</Tooltip.Content>
+						</Tooltip.Root>
+					{:else}
+						<Button
+							variant={item.active ? 'secondary' : 'ghost'}
+							size="sm"
+							href={item.href}
+							aria-label={item.label}
+							aria-current={item.active ? 'page' : undefined}
+							class={`h-11 min-h-11 w-full justify-start gap-2 px-2 ${activeBar}`}
+						>
+							<Icon />
+							<span>{item.label}</span>
+						</Button>
+					{/if}
+				{/each}
+			</Tooltip.Provider>
+		</nav>
+
+		<div class="hairline-t mt-auto shrink-0 space-y-1 p-2">
+			{#if navCollapsed}
+				<Tooltip.Provider>
+					<Tooltip.Root>
+						<Tooltip.Trigger>
+							{#snippet child({ props })}
+								<Button
+									{...props}
+									id="global-settings-cog"
+									variant="ghost"
+									size="icon-sm"
+									class="min-h-11 min-w-11"
+									aria-label="Global settings"
+									onclick={() => openGlobalSettings('global-settings-cog')}
+								>
+									<Settings />
+								</Button>
+							{/snippet}
+						</Tooltip.Trigger>
+						<Tooltip.Content side="right">Global settings</Tooltip.Content>
+					</Tooltip.Root>
+					<Tooltip.Root>
+						<Tooltip.Trigger>
+							{#snippet child({ props })}
+								<Button
+									{...props}
+									variant="ghost"
+									size="icon-sm"
+									class="min-h-11 min-w-11"
+									aria-label="Expand navigation"
+									aria-expanded={false}
+									aria-controls="primary-navigation"
+									onclick={toggleNav}
+								>
+									<PanelLeftOpen />
+								</Button>
+							{/snippet}
+						</Tooltip.Trigger>
+						<Tooltip.Content side="right">Expand navigation</Tooltip.Content>
+					</Tooltip.Root>
+				</Tooltip.Provider>
+			{:else}
+				<Button
+					id="global-settings-cog"
+					variant="ghost"
+					size="sm"
+					class="h-11 min-h-11 w-full justify-start gap-2 px-2"
+					aria-label="Global settings"
+					onclick={() => openGlobalSettings('global-settings-cog')}
+				>
+					<Settings />
+					<span>Global settings</span>
+				</Button>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="h-11 min-h-11 w-full justify-start gap-2 px-2"
+					aria-label="Collapse navigation"
+					aria-expanded={true}
+					aria-controls="primary-navigation"
+					onclick={toggleNav}
+				>
+					<PanelLeftClose />
+					<span>Collapse navigation</span>
+				</Button>
+			{/if}
+		</div>
+	</aside>
+
+	<div data-vael-part="main-column" class="flex min-h-0 min-w-0 flex-1 flex-col">
+		<header
+			data-vael-part="app-header"
+			class="hairline-b relative flex h-12 shrink-0 items-center gap-2 px-3"
+		>
+			<ThemeArt
+				themeId={artThemeId}
+				variant="backdrop"
+				artEnabled={themeArtEnabled}
+				class="absolute inset-0"
+			/>
+			<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="nav" />
+			<HolidayMotion themeId={artThemeId} artEnabled={themeArtEnabled} />
+			<div data-vael-part="masthead" class="contents">
 				<Button
 					variant="ghost"
 					size="icon-sm"
 					class="min-h-11 min-w-11 md:hidden"
-					id="workspace-navigator-button"
-					aria-label="Open workspace navigator"
-					onclick={() => (navigatorSheetOpen = true)}
+					aria-label="Open navigation menu"
+					onclick={() => (navSheetOpen = true)}
 				>
-					<PanelLeft />
+					<Menu />
 				</Button>
-			{/if}
+				{#if isWorkspace}
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						class="min-h-11 min-w-11 md:hidden"
+						id="workspace-navigator-button"
+						aria-label="Open workspace navigator"
+						onclick={() => (navigatorSheetOpen = true)}
+					>
+						<PanelLeft />
+					</Button>
+				{/if}
 
-			<Button variant="ghost" size="sm" href="/" class="h-11 min-h-11 shrink-0 px-2">
-				<span data-vael-part="brand-sign" class="relative text-sm whitespace-nowrap">
-					<span data-vael-part="brand-mark" class="hidden shrink-0" aria-hidden="true">
-						<svg
-							width="17"
-							height="17"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linejoin="round"
-							aria-hidden="true"
+				<div class="flex min-w-0 items-center gap-2" data-vael-part="location">
+					<span class="shrink-0 text-sm font-medium">{locationLabel}</span>
+					{#if isWorkspace}
+						<span
+							data-vael-part="location-path"
+							class="hidden min-w-0 truncate text-sm text-muted-foreground sm:block"
+							title={workspace.activePath}
 						>
-							<path d="M6 3h8l5 5v13H6z" />
-							<path d="M14 3v5h5" />
-						</svg>
-					</span>
-					<span class="relative font-semibold">
-						fieldnotes<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="brand" />
-					</span>
-					<span class="hidden text-muted-foreground lg:inline"> sample workspace</span>
-				</span>
-			</Button>
+							{workspace.activePath}
+						</span>
+					{/if}
+				</div>
 
-			<nav aria-label="Primary" class="hidden items-center gap-1 md:flex">
-				<Button
-					variant={pathname === '/' ? 'secondary' : 'ghost'}
-					size="sm"
-					href="/"
-					class="h-11 min-h-11 px-2 lg:px-3"
-					aria-current={pathname === '/' ? 'page' : undefined}
-				>
-					Editor
-				</Button>
-				<Button
-					variant={pathname === '/logs' ? 'secondary' : 'ghost'}
-					size="sm"
-					href="/logs"
-					class="h-11 min-h-11 px-2 lg:px-3"
-					aria-label="Logs"
-					aria-current={pathname === '/logs' ? 'page' : undefined}
-				>
-					<ScrollText />
-					<span class="hidden lg:inline">Logs</span>
-				</Button>
-				<Button
-					variant={pathname === '/diagnostics' ? 'secondary' : 'ghost'}
-					size="sm"
-					href="/diagnostics"
-					class="h-11 min-h-11 px-2 lg:px-3"
-					aria-label="Diagnostics"
-					aria-current={pathname === '/diagnostics' ? 'page' : undefined}
-				>
-					<Activity />
-					<span class="hidden lg:inline">Diagnostics</span>
-				</Button>
-				<Button
-					variant={pathname === '/chat' ? 'secondary' : 'ghost'}
-					size="sm"
-					href="/chat"
-					class="h-11 min-h-11 px-2 lg:px-3"
-					aria-label="Chat"
-					aria-current={pathname === '/chat' ? 'page' : undefined}
-				>
-					<MessageSquare />
-					<span class="hidden lg:inline">Chat</span>
-				</Button>
-				<Button
-					variant={isComponents ? 'secondary' : 'ghost'}
-					size="sm"
-					href="/components"
-					class="h-11 min-h-11 px-2 lg:px-3"
-					aria-label="Components"
-					aria-current={isComponents ? 'page' : undefined}
-				>
-					<Shapes />
-					<span class="hidden lg:inline">Components</span>
-				</Button>
-				<Button
-					variant={isLayouts ? 'secondary' : 'ghost'}
-					size="sm"
-					href="/layouts/overview"
-					class="h-11 min-h-11 px-2 lg:px-3"
-					aria-label="Layouts"
-					aria-current={isLayouts ? 'page' : undefined}
-				>
-					<LayoutGrid />
-					<span class="hidden lg:inline">Layouts</span>
-				</Button>
-				<Button
-					variant={pathname === '/appearance' ? 'secondary' : 'ghost'}
-					size="sm"
-					href="/appearance"
-					class="h-11 min-h-11 px-2 lg:px-3"
-					aria-label="Appearance"
-					aria-current={pathname === '/appearance' ? 'page' : undefined}
-				>
-					<Palette />
-					<span class="hidden lg:inline">Appearance</span>
-				</Button>
-			</nav>
+				{#if isLayouts}
+					<nav
+						aria-label="Layouts views"
+						data-vael-part="layouts-switcher"
+						class="hidden items-center gap-1 md:flex"
+					>
+						{#each layoutChoices as choice (choice.href)}
+							<Button
+								variant={pathname === choice.href ? 'secondary' : 'ghost'}
+								size="sm"
+								href={choice.href}
+								class="h-11 min-h-11 px-2 lg:px-3"
+								aria-current={pathname === choice.href ? 'page' : undefined}
+							>
+								{choice.label}
+							</Button>
+						{/each}
+					</nav>
+				{/if}
 
-			<div class="ml-auto flex items-center gap-2 min-[1100px]:ml-0">
-				<Button
-					id="diagnostics-dock-trigger"
-					variant="ghost"
-					size="icon-sm"
-					class="min-h-11 min-w-11"
-					aria-label="Open diagnostics dock"
-					title="Diagnostics dock"
-					onclick={() => {
-						dockOpenerId = 'diagnostics-dock-trigger';
-						openDiagnosticsDock();
-					}}
+				<!-- Command trigger slot: reserved for the command palette
+				     integration (Ctrl+Shift+P discoverable button). The flex slot
+				     keeps the right-hand cluster anchored without a dead control.
+				     Until that control lands its empty area also hosts the one
+				     bounded theme companion illustration (h-12, no layout gap). -->
+				<div
+					data-vael-part="command-trigger-slot"
+					class="hidden min-w-0 flex-1 items-center justify-end xl:flex"
+					aria-hidden="true"
 				>
-					<Activity />
-				</Button>
-				<ThemePicker value={themeValue} onChange={handleThemeChange} />
-				<AccountMenu
-					controller={account}
-					{themeValue}
-					onThemeChange={handleThemeChange}
-					{editorPaletteValue}
-					onEditorPaletteChange={handleEditorPaletteChange}
-					editorPaletteEffective={editorPaletteForEditor}
-					editorPaletteForcedReason={effectiveEditorPalette.forcedReason}
-				/>
-			</div>
-			<ThemeArt
-				themeId={artThemeId}
-				variant="companion"
-				artEnabled={themeArtEnabled}
-				part="theme-companion"
-				class="arch-companion"
-			/>
-		</div>
-	</header>
-
-	<GlobalSettingsSheet bind:open={globalSettingsOpen} controller={appSettings} />
-
-	{#if diagnosticsDockComponent !== null}
-		{@const DiagnosticsDock = diagnosticsDockComponent}
-		<DiagnosticsDock
-			bind:open={diagnosticsDockOpen}
-			bind:tab={diagnosticsDockTab}
-			{mode}
-			{logs}
-			{metrics}
-			{diagnostics}
-			{activity}
-		/>
-	{/if}
-
-	<Sheet.Root bind:open={navSheetOpen}>
-		<Sheet.Content side="left" class="w-[85vw] max-w-[320px] gap-0 p-0">
-			<Sheet.Header class="hairline-b px-4 py-3">
-				<Sheet.Title>Navigation</Sheet.Title>
-				<Sheet.Description class="sr-only">Views of this app</Sheet.Description>
-			</Sheet.Header>
-			<nav aria-label="Primary" class="flex flex-col gap-1 px-3 py-3">
-				<Button
-					variant={pathname === '/' ? 'secondary' : 'ghost'}
-					size="sm"
-					href="/"
-					class="h-11 min-h-11 justify-start px-3"
-					aria-current={pathname === '/' ? 'page' : undefined}
-					onclick={() => (navSheetOpen = false)}
-				>
-					Editor
-				</Button>
-				<Button
-					variant={pathname === '/logs' ? 'secondary' : 'ghost'}
-					size="sm"
-					href="/logs"
-					class="h-11 min-h-11 justify-start px-3"
-					aria-current={pathname === '/logs' ? 'page' : undefined}
-					onclick={() => (navSheetOpen = false)}
-				>
-					<ScrollText />
-					Logs
-				</Button>
-				<Button
-					variant={pathname === '/diagnostics' ? 'secondary' : 'ghost'}
-					size="sm"
-					href="/diagnostics"
-					class="h-11 min-h-11 justify-start px-3"
-					aria-current={pathname === '/diagnostics' ? 'page' : undefined}
-					onclick={() => (navSheetOpen = false)}
-				>
-					<Activity />
-					Diagnostics
-				</Button>
-				<Button
-					variant={pathname === '/chat' ? 'secondary' : 'ghost'}
-					size="sm"
-					href="/chat"
-					class="h-11 min-h-11 justify-start px-3"
-					aria-current={pathname === '/chat' ? 'page' : undefined}
-					onclick={() => (navSheetOpen = false)}
-				>
-					<MessageSquare />
-					Chat
-				</Button>
-				<Button
-					variant={isComponents ? 'secondary' : 'ghost'}
-					size="sm"
-					href="/components"
-					class="h-11 min-h-11 justify-start px-3"
-					aria-current={isComponents ? 'page' : undefined}
-					onclick={() => (navSheetOpen = false)}
-				>
-					<Shapes />
-					Components
-				</Button>
-				<Button
-					variant={isLayouts ? 'secondary' : 'ghost'}
-					size="sm"
-					href="/layouts/overview"
-					class="h-11 min-h-11 justify-start px-3"
-					aria-label="Layouts"
-					aria-current={isLayouts ? 'page' : undefined}
-					onclick={() => (navSheetOpen = false)}
-				>
-					<LayoutGrid />
-					Layouts
-				</Button>
-				<Button
-					variant={pathname === '/appearance' ? 'secondary' : 'ghost'}
-					size="sm"
-					href="/appearance"
-					class="h-11 min-h-11 justify-start px-3"
-					aria-current={pathname === '/appearance' ? 'page' : undefined}
-					onclick={() => (navSheetOpen = false)}
-				>
-					<Palette />
-					Appearance
-				</Button>
-				<p class="px-3 pt-2 text-xs text-muted-foreground">
-					{mode === 'server'
-						? 'Local server mode · chat and logs stay on this machine'
-						: 'Static preview · no server, nothing leaves this browser'}
-				</p>
-			</nav>
-		</Sheet.Content>
-	</Sheet.Root>
-
-	<div
-		data-vael-part="content"
-		class={effectiveStructureId === null
-			? 'relative flex min-h-0 flex-1'
-			: 'relative flex min-h-0 flex-1 gap-2 p-2 sm:gap-3 sm:p-3'}
-	>
-		<ThemeArt
-			themeId={artThemeId}
-			variant="backdrop"
-			artEnabled={themeArtEnabled}
-			part="content-backdrop"
-			class="content-backdrop"
-		/>
-		<div
-			data-vael-part="workspace"
-			class={isWorkspace
-				? effectiveStructureId === null
-					? 'flex min-h-0 min-w-0 flex-1'
-					: 'flex min-h-0 min-w-0 flex-1 gap-2 sm:gap-3'
-				: 'hidden'}
-			inert={!isWorkspace}
-			aria-hidden={!isWorkspace}
-		>
-			{#snippet navigatorPanel()}
-				<aside
-					data-vael-part="navigator-panel"
-					class={effectiveStructureId === null
-						? 'hairline-r hidden w-[260px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] md:flex'
-						: 'hidden w-[260px] shrink-0 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-sunken)] md:flex'}
-				>
-					<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="panel-top" />
-					<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="panel-spot" />
-					<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="panel-spot" />
-					<Navigator
-						idPrefix="aside"
-						files={workspace.fileEntries}
-						activePath={workspace.activePath}
-						bind:query={workspace.query}
-						hits={workspace.hits}
-						onOpenFile={openFile}
-						onJump={jumpToHit}
-					/>
 					<ThemeArt
 						themeId={artThemeId}
-						variant="rail"
+						variant="companion"
 						artEnabled={themeArtEnabled}
-						class="h-[min(270px,26dvh)] w-full shrink-0"
+						part="theme-companion"
+						class="pointer-events-none h-12 w-16 shrink-0"
 					/>
-					<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="pocket" />
-					<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="pocket" />
-					<div class="hairline-t shrink-0 p-2">
-						<Button
-							id="global-settings-cog"
-							variant="ghost"
-							size="sm"
-							class="h-11 min-h-11 w-full justify-start gap-2 px-2"
-							aria-label="Global settings"
-							onclick={() => openGlobalSettings('global-settings-cog')}
-						>
-							<Settings />
-							Global settings
-						</Button>
-					</div>
-				</aside>
-			{/snippet}
-			{@render navigatorPanel()}
+				</div>
 
-			<Sheet.Root bind:open={navigatorSheetOpen}>
-				<Sheet.Content
-					side={rightFiles ? 'right' : 'left'}
-					class="w-[85vw] max-w-[320px] gap-0 p-0"
-				>
-					<Sheet.Header class="hairline-b relative px-4 py-3">
-						<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="sheet-spot" />
-						<Sheet.Title>Workspace navigator</Sheet.Title>
-						<Sheet.Description class="sr-only">Files and search</Sheet.Description>
-					</Sheet.Header>
-					<div class="flex min-h-0 flex-1 flex-col">
+				<div class="ml-auto flex items-center gap-2">
+					<Button
+						id="diagnostics-dock-trigger"
+						variant="ghost"
+						size="icon-sm"
+						class="min-h-11 min-w-11"
+						aria-label="Open diagnostics dock"
+						title="Diagnostics dock"
+						onclick={() => {
+							dockOpenerId = 'diagnostics-dock-trigger';
+							openDiagnosticsDock();
+						}}
+					>
+						<Activity />
+					</Button>
+					<Button
+						id="details-inspector-toggle"
+						variant="ghost"
+						size="icon-sm"
+						class="hidden min-h-11 min-w-11 min-[1280px]:inline-flex"
+						aria-label="Toggle details panel"
+						aria-pressed={inspectorOpen}
+						aria-controls="details-inspector"
+						onclick={() => (inspectorOpen = !inspectorOpen)}
+					>
+						<PanelRight />
+					</Button>
+					<ThemePicker value={themeValue} onChange={handleThemeChange} />
+					<AccountMenu
+						controller={account}
+						{themeValue}
+						onThemeChange={handleThemeChange}
+						{editorPaletteValue}
+						onEditorPaletteChange={handleEditorPaletteChange}
+						editorPaletteEffective={editorPaletteForEditor}
+						editorPaletteForcedReason={effectiveEditorPalette.forcedReason}
+					/>
+				</div>
+			</div>
+		</header>
+
+		<GlobalSettingsSheet bind:open={globalSettingsOpen} controller={appSettings} />
+
+		{#if diagnosticsDockComponent !== null}
+			{@const DiagnosticsDock = diagnosticsDockComponent}
+			<DiagnosticsDock
+				bind:open={diagnosticsDockOpen}
+				bind:tab={diagnosticsDockTab}
+				{mode}
+				{logs}
+				{metrics}
+				{diagnostics}
+				{activity}
+			/>
+		{/if}
+
+		<Sheet.Root bind:open={navSheetOpen}>
+			<Sheet.Content side="left" class="w-[85vw] max-w-[320px] gap-0 p-0">
+				<Sheet.Header class="hairline-b px-4 py-3">
+					<Sheet.Title>Navigation</Sheet.Title>
+					<Sheet.Description class="sr-only">Views of this app</Sheet.Description>
+				</Sheet.Header>
+				<nav aria-label="Primary" class="flex flex-col gap-1 px-3 py-3">
+					<Button
+						variant={pathname === '/' ? 'secondary' : 'ghost'}
+						size="sm"
+						href="/"
+						class="h-11 min-h-11 justify-start px-3"
+						aria-current={pathname === '/' ? 'page' : undefined}
+						onclick={() => (navSheetOpen = false)}
+					>
+						<FileCode />
+						Editor
+					</Button>
+					<Button
+						variant={pathname === '/logs' ? 'secondary' : 'ghost'}
+						size="sm"
+						href="/logs"
+						class="h-11 min-h-11 justify-start px-3"
+						aria-current={pathname === '/logs' ? 'page' : undefined}
+						onclick={() => (navSheetOpen = false)}
+					>
+						<ScrollText />
+						Logs
+					</Button>
+					<Button
+						variant={pathname === '/diagnostics' ? 'secondary' : 'ghost'}
+						size="sm"
+						href="/diagnostics"
+						class="h-11 min-h-11 justify-start px-3"
+						aria-current={pathname === '/diagnostics' ? 'page' : undefined}
+						onclick={() => (navSheetOpen = false)}
+					>
+						<Activity />
+						Diagnostics
+					</Button>
+					<Button
+						variant={pathname === '/chat' ? 'secondary' : 'ghost'}
+						size="sm"
+						href="/chat"
+						class="h-11 min-h-11 justify-start px-3"
+						aria-current={pathname === '/chat' ? 'page' : undefined}
+						onclick={() => (navSheetOpen = false)}
+					>
+						<MessageSquare />
+						Chat
+					</Button>
+					<Button
+						variant={isComponents ? 'secondary' : 'ghost'}
+						size="sm"
+						href="/components"
+						class="h-11 min-h-11 justify-start px-3"
+						aria-current={isComponents ? 'page' : undefined}
+						onclick={() => (navSheetOpen = false)}
+					>
+						<Shapes />
+						Components
+					</Button>
+					<Button
+						variant={isLayouts ? 'secondary' : 'ghost'}
+						size="sm"
+						href="/layouts/overview"
+						class="h-11 min-h-11 justify-start px-3"
+						aria-label="Layouts"
+						aria-current={isLayouts ? 'page' : undefined}
+						onclick={() => (navSheetOpen = false)}
+					>
+						<LayoutGrid />
+						Layouts
+					</Button>
+					<Button
+						variant={pathname === '/appearance' ? 'secondary' : 'ghost'}
+						size="sm"
+						href="/appearance"
+						class="h-11 min-h-11 justify-start px-3"
+						aria-current={pathname === '/appearance' ? 'page' : undefined}
+						onclick={() => (navSheetOpen = false)}
+					>
+						<Palette />
+						Appearance
+					</Button>
+					<p class="px-3 pt-2 text-xs text-muted-foreground">
+						{mode === 'server'
+							? 'Local server mode · chat and logs stay on this machine'
+							: 'Static preview · no server, nothing leaves this browser'}
+					</p>
+				</nav>
+			</Sheet.Content>
+		</Sheet.Root>
+
+		<div data-vael-part="content" class="relative flex min-h-0 flex-1">
+			<ThemeArt
+				themeId={artThemeId}
+				variant="backdrop"
+				artEnabled={themeArtEnabled}
+				part="content-backdrop"
+				class="content-backdrop"
+			/>
+			<div
+				data-vael-part="workspace"
+				class={isWorkspace ? 'flex min-h-0 min-w-0 flex-1' : 'hidden'}
+				inert={!isWorkspace}
+				aria-hidden={!isWorkspace}
+			>
+				{#snippet navigatorPanel()}
+					<aside
+						data-vael-part="navigator-panel"
+						class="hairline-r hidden w-[260px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] md:flex"
+					>
+						<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="panel-top" />
+						<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="panel-spot" />
+						<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="panel-spot" />
 						<Navigator
-							idPrefix="sheet"
+							idPrefix="aside"
 							files={workspace.fileEntries}
 							activePath={workspace.activePath}
 							bind:query={workspace.query}
@@ -838,107 +975,214 @@
 							artEnabled={themeArtEnabled}
 							class="h-[min(270px,26dvh)] w-full shrink-0"
 						/>
-						<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="sheet-spot" />
-						<div class="hairline-t shrink-0 p-2">
-							<Button
-								id="global-settings-cog-sheet"
-								variant="ghost"
-								size="sm"
-								class="h-11 min-h-11 w-full justify-start gap-2 px-2"
-								aria-label="Global settings"
-								onclick={() => {
-									navigatorSheetOpen = false;
-									void tick().then(() => openGlobalSettings('workspace-navigator-button'));
-								}}
-							>
-								<Settings />
-								Global settings
-							</Button>
-						</div>
-					</div>
-				</Sheet.Content>
-			</Sheet.Root>
+						<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="pocket" />
+						<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="pocket" />
+					</aside>
+				{/snippet}
+				{@render navigatorPanel()}
 
-			<main
-				aria-label="Editor"
-				data-vael-part="work-panel"
-				class={effectiveStructureId === null
-					? 'flex min-w-0 flex-1 flex-col'
-					: 'flex min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-surface)]'}
-			>
-				{#if workspace.storageError !== null}
-					<div
-						role="alert"
-						data-vael-part="status-alert"
-						class="hairline-b shrink-0 bg-[var(--vael-status-danger-tint)] px-3 py-2 text-sm text-[var(--vael-status-danger)]"
+				<Sheet.Root bind:open={navigatorSheetOpen}>
+					<Sheet.Content
+						side={rightFiles ? 'right' : 'left'}
+						class="w-[85vw] max-w-[320px] gap-0 p-0"
 					>
-						{workspace.storageError}
-					</div>
-				{/if}
-				<Editor
-					path={workspace.activePath}
-					content={workspace.activeContent}
-					dirty={workspace.dirtyPaths.has(workspace.activePath)}
-					caretLine={workspace.caret.line}
-					resetToken={workspace.resetToken}
-					editorPalette={editorPaletteForEditor}
-					bind:handle={workspace.editorHandle}
-					workspaceFiles={() => workspace.drafts}
-					onContent={(content, offset) => workspace.handleContent(content, offset)}
-					onCaret={(offset) => workspace.handleCaret(offset)}
-					onSave={() => workspace.saveActive()}
-					onReset={() => void workspace.resetActive()}
-					onEngineChange={(kind) => activity.record('editor.engine_changed', kind)}
-				/>
-			</main>
-		</div>
+						<Sheet.Header class="hairline-b relative px-4 py-3">
+							<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="sheet-spot" />
+							<Sheet.Title>Workspace navigator</Sheet.Title>
+							<Sheet.Description class="sr-only">Files and search</Sheet.Description>
+						</Sheet.Header>
+						<div class="flex min-h-0 flex-1 flex-col">
+							<Navigator
+								idPrefix="sheet"
+								files={workspace.fileEntries}
+								activePath={workspace.activePath}
+								bind:query={workspace.query}
+								hits={workspace.hits}
+								onOpenFile={openFile}
+								onJump={jumpToHit}
+							/>
+							<ThemeArt
+								themeId={artThemeId}
+								variant="rail"
+								artEnabled={themeArtEnabled}
+								class="h-[min(270px,26dvh)] w-full shrink-0"
+							/>
+							<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="sheet-spot" />
+							<div class="hairline-t shrink-0 p-2">
+								<Button
+									id="global-settings-cog-sheet"
+									variant="ghost"
+									size="sm"
+									class="h-11 min-h-11 w-full justify-start gap-2 px-2"
+									aria-label="Global settings"
+									onclick={() => {
+										navigatorSheetOpen = false;
+										void tick().then(() => openGlobalSettings('workspace-navigator-button'));
+									}}
+								>
+									<Settings />
+									Global settings
+								</Button>
+							</div>
+						</div>
+					</Sheet.Content>
+				</Sheet.Root>
 
-		<div
-			class={isWorkspace ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col'}
-			inert={isWorkspace}
-			aria-hidden={isWorkspace}
-		>
-			<div
-				data-vael-part="view-panel"
-				class={effectiveStructureId === null
-					? 'flex min-h-0 flex-1 flex-col bg-[var(--vael-bg-canvas)]'
-					: 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--vael-radius-md)] border border-[var(--vael-border-default)] bg-[var(--vael-bg-canvas)]'}
-			>
-				{#if pathname !== '/chat' && pathname !== '/appearance'}
-					<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="card-spot" />
-					<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="card-spot" />
-				{/if}
-				{@render children?.()}
+				<main
+					aria-label="Editor"
+					data-vael-part="work-panel"
+					class="flex min-w-0 flex-1 flex-col bg-[var(--vael-bg-surface)]"
+				>
+					{#if workspace.storageError !== null}
+						<div
+							role="alert"
+							data-vael-part="status-alert"
+							class="hairline-b shrink-0 bg-[var(--vael-status-danger-tint)] px-3 py-2 text-sm text-[var(--vael-status-danger)]"
+						>
+							{workspace.storageError}
+						</div>
+					{/if}
+					<Editor
+						path={workspace.activePath}
+						content={workspace.activeContent}
+						dirty={workspace.dirtyPaths.has(workspace.activePath)}
+						caretLine={workspace.caret.line}
+						resetToken={workspace.resetToken}
+						editorPalette={editorPaletteForEditor}
+						bind:handle={workspace.editorHandle}
+						workspaceFiles={() => workspace.drafts}
+						onContent={(content, offset) => workspace.handleContent(content, offset)}
+						onCaret={(offset) => workspace.handleCaret(offset)}
+						onSave={() => workspace.saveActive()}
+						onReset={() => void workspace.resetActive()}
+						onEngineChange={(kind) => activity.record('editor.engine_changed', kind)}
+					/>
+				</main>
 			</div>
-		</div>
-	</div>
 
-	<footer
-		data-vael-part="status"
-		class={appSettings.settings.showStatusBar
-			? 'hairline-t relative flex h-7 shrink-0 items-center gap-4 px-3 font-mono text-xs text-muted-foreground'
-			: 'sr-only'}
-	>
-		{#if isWorkspace}
-			<span>Ln {workspace.caret.line}, Col {workspace.caret.column}</span>
-		{/if}
-		<span
-			data-vael-part="backend-mode"
-			class="ml-auto whitespace-nowrap"
-			title={mode === 'server'
-				? 'Local server mode · chat and logs stay on this machine'
-				: 'Static preview · no server, nothing leaves this browser'}
+			<div
+				class={isWorkspace ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col'}
+				inert={isWorkspace}
+				aria-hidden={isWorkspace}
+			>
+				<div
+					data-vael-part="view-panel"
+					class="flex min-h-0 flex-1 flex-col bg-[var(--vael-bg-canvas)]"
+				>
+					{#if pathname !== '/chat' && pathname !== '/appearance'}
+						<HolidayTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="card-spot" />
+						<FantasyTrim themeId={artThemeId} artEnabled={themeArtEnabled} spot="card-spot" />
+					{/if}
+					{@render children?.()}
+				</div>
+			</div>
+
+			<aside
+				id="details-inspector"
+				data-vael-part="details-inspector"
+				aria-label="Details"
+				hidden={!inspectorOpen}
+				class={inspectorOpen
+					? 'hairline-l hidden w-[260px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] min-[1280px]:flex'
+					: 'hidden w-[260px] shrink-0 flex-col'}
+			>
+				{#if inspectorOpen}
+					<div class="hairline-b flex h-11 shrink-0 items-center gap-2 px-3">
+						<h2 class="text-sm font-semibold">Details</h2>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							class="ml-auto min-h-11 min-w-11"
+							aria-label="Close details panel"
+							onclick={() => (inspectorOpen = false)}
+						>
+							<X />
+						</Button>
+					</div>
+					<dl class="min-h-0 space-y-3 overflow-y-auto px-3 py-3 text-sm">
+						<div>
+							<dt class="text-xs text-muted-foreground">View</dt>
+							<dd class="truncate font-medium">{locationLabel}</dd>
+						</div>
+						<div>
+							<dt class="text-xs text-muted-foreground">Path</dt>
+							<dd class="truncate font-medium" title={pathname}>{pathname}</dd>
+						</div>
+						<div>
+							<dt class="text-xs text-muted-foreground">Mode</dt>
+							<dd class="font-medium">
+								{mode === 'server' ? 'Local server mode' : 'Static preview'}
+							</dd>
+						</div>
+						{#if isWorkspace}
+							<div>
+								<dt class="text-xs text-muted-foreground">File</dt>
+								<dd class="truncate font-medium" title={workspace.activePath}>
+									{workspace.activePath}
+								</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-muted-foreground">Status</dt>
+								<dd class="font-medium">
+									{workspace.dirtyPaths.has(workspace.activePath) ? 'Unsaved changes' : 'Saved'}
+								</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-muted-foreground">Caret</dt>
+								<dd class="font-medium">
+									Ln {workspace.caret.line}, Col {workspace.caret.column}
+								</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-muted-foreground">Lines</dt>
+								<dd class="font-medium tabular-nums">
+									{workspace.activeContent.split('\n').length}
+								</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-muted-foreground">Characters</dt>
+								<dd class="font-medium tabular-nums">{workspace.activeContent.length}</dd>
+							</div>
+						{:else if isLayouts}
+							<div>
+								<dt class="text-xs text-muted-foreground">Layout</dt>
+								<dd class="font-medium">
+									{layoutChoices.find((choice) => choice.href === pathname)?.label ?? 'Overview'}
+								</dd>
+							</div>
+						{/if}
+					</dl>
+				{/if}
+			</aside>
+		</div>
+
+		<footer
+			data-vael-part="status"
+			class={appSettings.settings.showStatusBar
+				? 'hairline-t relative flex h-7 shrink-0 items-center gap-4 px-3 font-mono text-xs text-muted-foreground'
+				: 'sr-only'}
 		>
-			{mode === 'server' ? 'Local server mode' : 'Static preview'}
-		</span>
-		{#if isWorkspace}
-			<span aria-live="polite" class="whitespace-nowrap">
-				{workspace.dirtyPaths.size === 0
-					? 'All files saved'
-					: `${workspace.dirtyPaths.size} ${
-							workspace.dirtyPaths.size === 1 ? 'file' : 'files'
-						} unsaved`}
+			{#if isWorkspace}
+				<span>Ln {workspace.caret.line}, Col {workspace.caret.column}</span>
+			{/if}
+			<span
+				data-vael-part="backend-mode"
+				class="ml-auto whitespace-nowrap"
+				title={mode === 'server'
+					? 'Local server mode · chat and logs stay on this machine'
+					: 'Static preview · no server, nothing leaves this browser'}
+			>
+				{mode === 'server' ? 'Local server mode' : 'Static preview'}
 			</span>
-		{/if}
-	</footer>
+			{#if isWorkspace}
+				<span aria-live="polite" class="whitespace-nowrap">
+					{workspace.dirtyPaths.size === 0
+						? 'All files saved'
+						: `${workspace.dirtyPaths.size} ${
+								workspace.dirtyPaths.size === 1 ? 'file' : 'files'
+							} unsaved`}
+				</span>
+			{/if}
+		</footer>
+	</div>
 </div>

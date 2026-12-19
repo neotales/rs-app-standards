@@ -92,7 +92,7 @@ describe('local fictional sign-in demo', () => {
 		const { container } = renderSignIn();
 		expect(screen.getAllByText('Local fictional demo').length).toBeGreaterThanOrEqual(1);
 		expect(screen.getByRole('heading', { name: 'Sign in', level: 1 })).toBeTruthy();
-		expect(screen.getByText('fieldnotes')).toBeTruthy();
+		expect(screen.getByText('Vaelstan')).toBeTruthy();
 
 		// Predefined accounts only: no password, email, token, or free-text
 		// inputs of any kind.

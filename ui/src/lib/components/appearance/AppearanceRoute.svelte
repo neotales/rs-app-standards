@@ -164,7 +164,7 @@
 					aria-hidden="true"
 					class="flex items-center gap-2 border-b border-[var(--vael-border-subtle)] pb-2"
 				>
-					<span class="text-sm font-semibold">fieldnotes</span>
+					<span class="text-sm font-semibold">Vaelstan</span>
 					<span class="ml-auto flex gap-1.5">
 						<span class="h-2 w-10 rounded-full bg-[var(--vael-bg-sunken)]"></span>
 						<span class="h-2 w-10 rounded-full bg-[var(--vael-bg-sunken)]"></span>

@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>Calendar — Fieldnotes</title>
+	<title>Calendar — Vaelstan</title>
 </svelte:head>
 
 <CalendarRoute />

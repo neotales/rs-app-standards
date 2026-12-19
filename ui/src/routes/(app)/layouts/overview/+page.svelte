@@ -19,7 +19,7 @@
 </script>
 
 <svelte:head>
-	<title>Projects overview layout — Fieldnotes</title>
+	<title>Projects overview layout — Vaelstan</title>
 </svelte:head>
 
 <ProjectsOverview {entries} onOpen={open} />

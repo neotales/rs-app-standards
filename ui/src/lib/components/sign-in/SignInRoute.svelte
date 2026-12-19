@@ -1,5 +1,6 @@
 <script lang="ts">
 	import LocalAvatar from '#lib/components/account/LocalAvatar.svelte';
+	import VaelstanMark from '#lib/components/app/VaelstanMark.svelte';
 	import { DEMO_ACCOUNTS, demoAccountById, type DemoAccount } from './demo-accounts.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
@@ -260,23 +261,9 @@
 
 <div data-vael-part="sign-in" class="min-h-0 flex-1 overflow-y-auto px-4 py-10 sm:px-6 sm:py-14">
 	<div class="mx-auto w-full max-w-xl">
-		<div class="flex items-center justify-center gap-2" aria-label="Fieldnotes">
-			<span aria-hidden="true" class="text-foreground">
-				<svg
-					width="17"
-					height="17"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linejoin="round"
-					aria-hidden="true"
-				>
-					<path d="M6 3h8l5 5v13H6z" />
-					<path d="M14 3v5h5" />
-				</svg>
-			</span>
-			<span class="text-sm font-semibold">fieldnotes</span>
+		<div class="flex items-center justify-center gap-2" aria-label="Vaelstan">
+			<VaelstanMark class="size-[22px] text-foreground" />
+			<span class="text-sm font-semibold">Vaelstan</span>
 		</div>
 
 		<Separator class="my-8" />

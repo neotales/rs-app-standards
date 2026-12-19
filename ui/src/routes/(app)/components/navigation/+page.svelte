@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>Navigation — Fieldnotes</title>
+	<title>Navigation — Vaelstan</title>
 </svelte:head>
 
 <NavigationRoute />

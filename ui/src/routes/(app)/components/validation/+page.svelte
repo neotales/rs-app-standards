@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>Validation — Fieldnotes</title>
+	<title>Validation — Vaelstan</title>
 </svelte:head>
 
 <ValidationRoute />

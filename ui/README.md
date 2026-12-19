@@ -6,7 +6,8 @@ reloadable views — Workspace (`/`), Logs (`/logs`), Diagnostics
 (`/diagnostics`), Chat (`/chat`), Components (the searchable index at
 `/components` plus its demo pages), Appearance (`/appearance`), and the
 catalogue-linked Sign-in demo (`/sign-in`) — linked
-from one slim header (a navigation sheet on narrow screens). Editor saves
+from a collapsible left navigation rail (a navigation sheet on narrow
+screens). Editor saves
 and the theme preference stay in the browser's local storage. There is no
 actual authentication: the top-right menu is a browser-local profile only,
 and the `/sign-in` route is a labelled local fictional demo that
@@ -745,54 +746,66 @@ presentational styling (anchors only — no behaviour hangs off them;
 the effective theme is reported as `data-vael-theme`/`data-theme` on
 `<html>`):
 
-| Hook                            | Region                                                          |
-| ------------------------------- | --------------------------------------------------------------- |
-| `shell`                         | Root app shell                                                  |
-| `app-header`                    | Header bar                                                      |
-| `masthead`                      | Header sign/ribbon grid wrapper (contents in ordinary themes)   |
-| `navigator`                     | Files/search navigator (one per rendered instance)              |
-| `editor`                        | Editor toolbar + editing surface                                |
-| `editor-surface`                | Editing surface carrying the editor palette variables           |
-| `editor-palette-trigger`        | Editor palette picker trigger in personal settings              |
-| `editor-palette-dialog`         | Editor palette picker dialog                                    |
-| `editor-palette-sample`         | Live editor palette sample (settings sheet and picker)          |
-| `chat`                          | Chat view                                                       |
-| `logs`                          | Logs view (server dock, or browser-local activity)              |
-| `diagnostics`                   | Diagnostics view (server metrics, or derived local counts)      |
-| `backend-mode`                  | Concise local-mode label in the status bar (full text in title) |
-| `status`                        | Status bar (caret line, local mode, save state)                 |
-| `status-alert`                  | Storage/chat error alert (one per rendered alert)               |
-| `appearance-dialog`             | Appearance picker dialog                                        |
-| `account-trigger`               | Top-right 44px account menu trigger (32px avatar)               |
-| `profile-dialog`                | Profile dialog (name and portrait)                              |
-| `personal-settings`             | Personal settings sheet (theme/editor palette/density/motion)   |
-| `application-defaults-dialog`   | Local application defaults preview dialog                       |
-| `brand-sign`                    | Header brand wordmark (hanging sign under Christmas)            |
-| `theme-backdrop`                | Masthead panorama backdrop (selected expressive theme only)     |
-| `theme-rail`                    | Navigator-foot companion close-up (selected theme only)         |
-| `theme-panorama`                | Appearance preview panorama (selected theme only)               |
-| `theme-hearth`                  | Companion close-up in the Appearance preview (wider screens)    |
-| `theme-preview`                 | Appearance view theme preview card                              |
-| `component-forms`               | Forms component page (`/components/forms`)                      |
-| `component-lists`               | Lists & dialogs component page (`/components/lists`)            |
-| `component-entry-sheet`         | Entry detail sheet on the Lists page                            |
-| `component-delete-dialog`       | Destructive entry-deletion confirmation (Lists page)            |
-| `component-reset-dialog`        | Index reset confirmation (Lists page)                           |
-| `component-empty`               | Empty state for a filtered-out index (Lists page)               |
-| `ai-elements`                   | AI elements demo page (`/components/ai`, local only)            |
-| `sign-in`                       | Local fictional sign-in demo (`/sign-in`; no authentication)    |
-| `sign-in-success`               | Simulated sign-in success view inside the sign-in demo          |
-| `component-index`               | Searchable Components catalogue index (`/components`)           |
-| `component-inputs`              | Inputs demo page (`/components/inputs`)                         |
-| `component-validation`          | Validation demo page (`/components/validation`)                 |
-| `component-feedback`            | Feedback demo page (`/components/feedback`)                     |
-| `component-navigation`          | Navigation demo page (`/components/navigation`)                 |
-| `component-charts`              | Charts demo page (`/components/charts`)                         |
-| `component-calendar`            | Calendar demo page (`/components/calendar`, local sample only)  |
-| `component-data-grid`           | Data grid demo page (`/components/data-grid`, local sample only) |
-| `component-add-event-dialog`    | Add-event dialog on the Calendar page (in-memory draft)         |
-| `component-event-sheet`         | Event detail/edit sheet on the Calendar page                    |
-| `component-delete-event-dialog` | Delete-event confirmation on the Calendar page                  |
+| Hook                            | Region                                                           |
+| ------------------------------- | ---------------------------------------------------------------- |
+| `shell`                         | Root app shell (canvas-level backdrop hook: `data-vael-artwork`) |
+| `primary-nav`                   | Collapsible left navigation rail (icon rail when collapsed)      |
+| `main-column`                   | Top bar + content + status column beside the rail                |
+| `content`                       | Centre content row (workspace/view plus optional inspector)      |
+| `workspace`                     | Workspace branch (navigator pane + editor)                       |
+| `navigator-panel`               | Contextual folder pane beside the rail (workspace only)          |
+| `work-panel`                    | Editor panel (dense surface, stays opaque)                       |
+| `view-panel`                    | Route view panel (dense surface, stays opaque)                   |
+| `details-inspector`             | Optional right details inspector (manual toggle, wide only)      |
+| `command-trigger-slot`          | Reserved top-bar slot for the command palette trigger            |
+| `location`                      | Top-bar current-view label (plus workspace file path)            |
+| `layouts-switcher`              | Layouts view switcher in the top bar (desktop)                   |
+| `app-header`                    | Header bar                                                       |
+| `masthead`                      | Header sign/ribbon grid wrapper (contents in ordinary themes)    |
+| `navigator`                     | Files/search navigator (one per rendered instance)               |
+| `editor`                        | Editor toolbar + editing surface                                 |
+| `editor-surface`                | Editing surface carrying the editor palette variables            |
+| `editor-palette-trigger`        | Editor palette picker trigger in personal settings               |
+| `editor-palette-dialog`         | Editor palette picker dialog                                     |
+| `editor-palette-sample`         | Live editor palette sample (settings sheet and picker)           |
+| `chat`                          | Chat view                                                        |
+| `logs`                          | Logs view (server dock, or browser-local activity)               |
+| `diagnostics`                   | Diagnostics view (server metrics, or derived local counts)       |
+| `backend-mode`                  | Concise local-mode label in the status bar (full text in title)  |
+| `status`                        | Status bar (caret line, local mode, save state)                  |
+| `status-alert`                  | Storage/chat error alert (one per rendered alert)                |
+| `appearance-dialog`             | Appearance picker dialog                                         |
+| `account-trigger`               | Top-right 44px account menu trigger (32px avatar)                |
+| `profile-dialog`                | Profile dialog (name and portrait)                               |
+| `personal-settings`             | Personal settings sheet (theme/editor palette/density/motion)    |
+| `application-defaults-dialog`   | Local application defaults preview dialog                        |
+| `brand-sign`                    | Rail brand wordmark (hanging sign under Christmas)               |
+| `theme-companion`               | Bounded companion illustration in the command slot (empty area)  |
+| `theme-backdrop`                | Masthead panorama backdrop (selected expressive theme only)      |
+| `theme-rail`                    | Navigator-foot companion close-up (selected theme only)          |
+| `theme-panorama`                | Appearance preview panorama (selected theme only)                |
+| `theme-hearth`                  | Companion close-up in the Appearance preview (wider screens)     |
+| `theme-preview`                 | Appearance view theme preview card                               |
+| `component-forms`               | Forms component page (`/components/forms`)                       |
+| `component-lists`               | Lists & dialogs component page (`/components/lists`)             |
+| `component-entry-sheet`         | Entry detail sheet on the Lists page                             |
+| `component-delete-dialog`       | Destructive entry-deletion confirmation (Lists page)             |
+| `component-reset-dialog`        | Index reset confirmation (Lists page)                            |
+| `component-empty`               | Empty state for a filtered-out index (Lists page)                |
+| `ai-elements`                   | AI elements demo page (`/components/ai`, local only)             |
+| `sign-in`                       | Local fictional sign-in demo (`/sign-in`; no authentication)     |
+| `sign-in-success`               | Simulated sign-in success view inside the sign-in demo           |
+| `component-index`               | Searchable Components catalogue index (`/components`)            |
+| `component-inputs`              | Inputs demo page (`/components/inputs`)                          |
+| `component-validation`          | Validation demo page (`/components/validation`)                  |
+| `component-feedback`            | Feedback demo page (`/components/feedback`)                      |
+| `component-navigation`          | Navigation demo page (`/components/navigation`)                  |
+| `component-charts`              | Charts demo page (`/components/charts`)                          |
+| `component-calendar`            | Calendar demo page (`/components/calendar`, local sample only)   |
+| `component-data-grid`           | Data grid demo page (`/components/data-grid`, local sample only)  |
+| `component-add-event-dialog`    | Add-event dialog on the Calendar page (in-memory draft)          |
+| `component-event-sheet`         | Event detail/edit sheet on the Calendar page                     |
+| `component-delete-event-dialog` | Delete-event confirmation on the Calendar page                   |
 
 ### Local avatar portraits
 

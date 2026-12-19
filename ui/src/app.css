@@ -278,7 +278,7 @@
 	   preference (it reapplies when forced colors lift). */
 	[data-vael-part='shell'] {
 		display: flex !important;
-		flex-direction: column !important;
+		flex-direction: row !important;
 	}
 	[data-vael-part='shell'] * {
 		order: 0 !important;

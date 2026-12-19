@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>Appearance — Fieldnotes</title>
+	<title>Appearance — Vaelstan</title>
 </svelte:head>
 
 <AppearanceRoute />

@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>Chat — Fieldnotes</title>
+	<title>Chat — Vaelstan</title>
 </svelte:head>
 
 <ChatRoute />

@@ -14,7 +14,7 @@
 <svelte:head>
 	<link rel="icon" href={favicon} />
 	<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
-	<title>Fieldnotes — sample workspace</title>
+	<title>Vaelstan — workspace for Vael and Kardenhaus</title>
 </svelte:head>
 
 {@render children()}

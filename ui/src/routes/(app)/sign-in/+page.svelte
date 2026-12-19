@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>Sign in — Fieldnotes</title>
+	<title>Sign in — Vaelstan</title>
 </svelte:head>
 
 <SignInRoute />

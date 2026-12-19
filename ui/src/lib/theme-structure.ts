@@ -41,14 +41,30 @@ export const THEME_STRUCTURE_URLS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * Themes that deliberately keep the common Vaelstan shell geometry:
+ * their Layer 1 structure sheets (padded/bordered framing and brand-type
+ * overrides) are not loaded. Art eligibility is unaffected — theme
+ * scenes still render through ThemeArt (e.g. the Pixel landscape in
+ * the navigator rail foot). Revisit when cleaned structure sheets land.
+ */
+const COMMON_GEOMETRY_THEME_IDS: ReadonlySet<string> = new Set([
+	'spring-easter',
+	'storybook',
+	'pixel-chronicle'
+]);
+
+/**
  * The expressive theme whose structure should load for a preference, or
  * null when the preference is ordinary/`system`/high-contrast (plain
- * base structure) or has no structure file. Derived from the generated
- * picker metadata, never a hand-listed theme set.
+ * base structure), has no structure file, or is a common-geometry theme
+ * above. Derived from the generated picker metadata, never a hand-listed
+ * theme set (the common-geometry exclusion is the one deliberate list).
  */
 export function themeStructureId(preference: string | null | undefined): string | null {
+	if (typeof preference === 'string' && COMMON_GEOMETRY_THEME_IDS.has(preference)) return null;
 	if (typeof preference === 'string' && preference in THEME_STRUCTURE_URLS) return preference;
 	const id = pickerExpressiveId(preference);
+	if (id !== null && COMMON_GEOMETRY_THEME_IDS.has(id)) return null;
 	return id !== null && id in THEME_STRUCTURE_URLS ? id : null;
 }
 

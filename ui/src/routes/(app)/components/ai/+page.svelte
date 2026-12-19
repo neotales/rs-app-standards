@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>AI elements — Fieldnotes</title>
+	<title>AI elements — Vaelstan</title>
 </svelte:head>
 
 <AiElementsRoute />

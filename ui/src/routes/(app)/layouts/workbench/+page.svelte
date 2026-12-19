@@ -17,7 +17,7 @@
 </script>
 
 <svelte:head>
-	<title>Workbench layout — Fieldnotes</title>
+	<title>Workbench layout — Vaelstan</title>
 </svelte:head>
 
 <WorkbenchView

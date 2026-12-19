@@ -25,7 +25,7 @@
 </script>
 
 <svelte:head>
-	<title>Explorer layout — Fieldnotes</title>
+	<title>Explorer layout — Vaelstan</title>
 </svelte:head>
 
 <ExplorerView

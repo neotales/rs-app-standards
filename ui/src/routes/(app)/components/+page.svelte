@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>Components — Fieldnotes</title>
+	<title>Components — Vaelstan</title>
 </svelte:head>
 
 <ControlsIndex />

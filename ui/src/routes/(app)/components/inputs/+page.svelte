@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>Inputs — Fieldnotes</title>
+	<title>Inputs — Vaelstan</title>
 </svelte:head>
 
 <InputsRoute />

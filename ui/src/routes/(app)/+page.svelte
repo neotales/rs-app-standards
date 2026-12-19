@@ -6,7 +6,7 @@
 </script>
 
 <svelte:head>
-	<title>Editor — Fieldnotes</title>
+	<title>Editor — Vaelstan</title>
 </svelte:head>
 
 <h1 class="sr-only">Editor</h1>

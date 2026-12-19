@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>Feedback — Fieldnotes</title>
+	<title>Feedback — Vaelstan</title>
 </svelte:head>
 
 <FeedbackRoute />

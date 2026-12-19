@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>Charts — Fieldnotes</title>
+	<title>Charts — Vaelstan</title>
 </svelte:head>
 
 <ChartsRoute />

@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>Lists &amp; dialogs — Fieldnotes</title>
+	<title>Lists &amp; dialogs — Vaelstan</title>
 </svelte:head>
 
 <ListsRoute />
