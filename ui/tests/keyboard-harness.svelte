@@ -27,7 +27,7 @@
 	let submitted = $state('');
 	let sendSubmitted = $state(false);
 
-	const calendars = [{ id: 'work', name: 'Work', colorToken: '--vael-accent' }];
+	const calendars = [{ id: 'work', name: 'Work', accentSlot: 1 as const }];
 	const initialDraft: EventDraft = {
 		calendarId: 'work',
 		title: '',

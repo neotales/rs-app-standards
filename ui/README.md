@@ -836,7 +836,7 @@ the effective theme is reported as `data-vael-theme`/`data-theme` on
 | `component-navigation`          | Navigation demo page (`/components/navigation`)                  |
 | `component-charts`              | Charts demo page (`/components/charts`)                          |
 | `component-calendar`            | Calendar demo page (`/components/calendar`, local sample only)   |
-| `component-data-grid`           | Data grid demo page (`/components/data-grid`, local sample only)  |
+| `component-data-grid`           | Data grid demo page (`/components/data-grid`, local sample only) |
 | `component-add-event-dialog`    | Add-event dialog on the Calendar page (in-memory draft)          |
 | `component-event-sheet`         | Event detail/edit sheet on the Calendar page                     |
 | `component-delete-event-dialog` | Delete-event confirmation on the Calendar page                   |
