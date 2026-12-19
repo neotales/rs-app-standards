@@ -1,6 +1,6 @@
 /**
  * Localized holiday trim catalogue (classic Christmas, Halloween,
- * St Patrick's, Fantasy Christmas): small original spot illustrations
+ * St Patrick's, Fantasy Christmas, White Christmas): small spot illustrations
  * loaded only for the selected theme, gated exactly like theme scene
  * art (`shouldLoadThemeArt` in theme-scenes.ts — forced colors,
  * Save-Data, reduced-data, 2g-class connections request nothing).
@@ -74,6 +74,19 @@ export const HOLIDAY_TRIM: Readonly<
 		nav: asset('fantasy-christmas', 'evergreen-lights.svg', 324, 20),
 		brand: asset('fantasy-christmas', 'snow-cap.svg', 96, 24),
 		'panel-top': asset('fantasy-christmas', 'snow-lip.svg', 512, 14)
+	},
+	// White Christmas (light): the approved classic character set
+	// copied unchanged (yeti, snowman, reindeer lead, rocket-santa
+	// flight) with a slim snowy-lights strip sized for the standard
+	// header. Sheet spot stays empty.
+	'white-christmas': {
+		nav: asset('white-christmas', 'snow-lights.svg', 324, 12),
+		brand: asset('white-christmas', 'snow-cap.svg', 48, 16),
+		'panel-top': asset('white-christmas', 'snow-lip.svg', 512, 14),
+		'card-spot': asset('white-christmas', 'yeti.svg', 96, 96),
+		pocket: asset('white-christmas', 'snowman.svg', 124, 128),
+		flight: asset('white-christmas', 'rocket-santa.svg', 150, 80),
+		'flight-lead': asset('white-christmas', 'reindeer.svg', 88, 64)
 	}
 };
 

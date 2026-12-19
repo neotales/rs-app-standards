@@ -24,6 +24,7 @@ import storybookUrl from './themes/storybook.css?url';
 import pixelChronicleUrl from './themes/pixel-chronicle.css?url';
 import vercelUrl from './themes/vercel.css?url';
 import fantasyChristmasUrl from './themes/fantasy-christmas.css?url';
+import whiteChristmasUrl from './themes/white-christmas.css?url';
 
 /** Structure stylesheet URL per expressive theme ID (built asset chunks). */
 export const THEME_STRUCTURE_URLS: Readonly<Record<string, string>> = {
@@ -37,7 +38,9 @@ export const THEME_STRUCTURE_URLS: Readonly<Record<string, string>> = {
 	// the expressive/scene registry in theme-scenes.ts.
 	vercel: vercelUrl,
 	// Fantasy Christmas structure (own theme, no scene/trim sharing).
-	'fantasy-christmas': fantasyChristmasUrl
+	'fantasy-christmas': fantasyChristmasUrl,
+	// White Christmas structure (standard shell; trim art only).
+	'white-christmas': whiteChristmasUrl
 };
 
 /**

@@ -45,6 +45,24 @@ describe('holiday motion opt-in', () => {
 		expect(container.querySelector('[data-vael-part="holiday-flight"]')).toBeNull();
 	});
 
+	it('shows snow for white-christmas only with explicit allowed motion', () => {
+		stubMatchMedia(false);
+		const allowed = render(Harness, { props: { motion: 'allowed', themeId: 'white-christmas' } });
+		expect(allowed.container.querySelector('[data-vael-part="holiday-snow"]')).toBeTruthy();
+		allowed.unmount();
+		const system = render(Harness, { props: { motion: 'system', themeId: 'white-christmas' } });
+		expect(system.container.querySelector('[data-vael-part="holiday-snow"]')).toBeNull();
+		expect(system.container.querySelector('[data-vael-part="holiday-flight"]')).toBeNull();
+	});
+
+	it('renders no snow for white-christmas under OS reduced motion', () => {
+		stubMatchMedia(true);
+		const { container } = render(Harness, {
+			props: { motion: 'allowed', themeId: 'white-christmas' }
+		});
+		expect(container.querySelector('[data-vael-part="holiday-snow"]')).toBeNull();
+	});
+
 	it('renders no snow for non-Christmas trim themes', () => {
 		stubMatchMedia(false);
 		const { container } = render(Harness, {

@@ -12,6 +12,7 @@ import {
 	themeScene
 } from '#lib/theme-scenes.js';
 import { HOLIDAY_TRIM, holidayTrimAsset, isHolidayTrimTheme } from '#lib/holiday-trim.js';
+import { themeStructureId } from '#lib/theme-structure.js';
 import { FANTASY_SCENES } from '#lib/fantasy-scenes.js';
 import { THEME_OPTIONS, themeOption } from '#lib/theme.js';
 
@@ -56,16 +57,9 @@ const ART_THEMES = [
 	['spring-easter', 'Easter'],
 	['storybook', 'Storybook'],
 	['pixel-chronicle', 'Pixel Chronicle'],
-	['fantasy-christmas', 'Fantasy Christmas']
+	['fantasy-christmas', 'Fantasy Christmas'],
+	['white-christmas', 'White Christmas']
 ] as const;
-
-/**
- * Expressive-group themes whose tokens have shipped but whose Layer 1
- * structure / Layer 2 art are owned by separate work and not yet landed.
- * White Christmas tokens are in the pack; its scenes/trim follow
- * separately, so it is token-only until then.
- */
-const PENDING_ART_THEME_IDS = ['white-christmas'] as const;
 
 type ArtTheme = (typeof ART_THEMES)[number];
 /** Panorama-scene themes: none currently ship panorama art. */
@@ -78,7 +72,7 @@ const LANDSCAPE_THEMES = ART_THEMES.filter(([id]) => id === 'pixel-chronicle');
 const SPOT_THEMES: ArtTheme[] = [];
 /** Classic holiday trim themes (no panorama, backdrop, or rail art). */
 const TRIM_THEMES = ART_THEMES.filter(([id]) =>
-	['winter-yuletide', 'halloween', 'st-patricks'].includes(id)
+	['winter-yuletide', 'halloween', 'st-patricks', 'white-christmas'].includes(id)
 );
 
 /** vael-themes v2 Layer 2 budget: optional art per expressive theme. */
@@ -91,14 +85,22 @@ describe('whole-theme scene catalogue', () => {
 		const pickerExpressive = THEME_OPTIONS.filter((option) => option.group === 'expressive').map(
 			(option) => option.value
 		);
-		expect(pickerExpressive).toEqual([...ART_THEMES.map(([id]) => id), ...PENDING_ART_THEME_IDS]);
-		for (const id of PENDING_ART_THEME_IDS) {
-			// Token-only for now: no scene, no trim, until its art lands.
-			expect(themeScene(id), id).toBeUndefined();
-			expect(isHolidayTrimTheme(id), id).toBe(false);
-			expect(isExpressiveThemeId(id), id).toBe(true);
-		}
-		// Only Pixel Chronicle registers art (landscape spot, no panorama).
+		expect(pickerExpressive).toEqual(ART_THEMES.map(([id]) => id));
+		// White Christmas is fully registered (no longer token-only):
+		// expressive in the picker, scene-free, with real trim art and
+		// a Layer 1 structure sheet.
+		expect(isExpressiveThemeId('white-christmas')).toBe(true);
+		expect(themeScene('white-christmas')).toBeUndefined();
+		expect(isHolidayTrimTheme('white-christmas')).toBe(true);
+		expect(holidayTrimAsset('white-christmas', 'flight')?.src).toContain(
+			'/skins-trim/white-christmas/'
+		);
+		expect(holidayTrimAsset('white-christmas', 'flight-lead')?.src).toContain(
+			'/skins-trim/white-christmas/'
+		);
+		expect(themeStructureId('white-christmas')).toBe('white-christmas');
+		// Only Pixel Chronicle registers scene art (landscape spot);
+		// Easter/Storybook are art-free and the holidays use trim.
 		expect(THEME_SCENES.map((scene) => scene.themeId)).toEqual(['pixel-chronicle']);
 		for (const [id, label] of ART_THEMES) {
 			expect(themeOption(id).label, id).toBe(label);
@@ -212,6 +214,17 @@ describe('whole-theme scene catalogue', () => {
 			}
 		}
 		expect(violations).toEqual([]);
+	});
+
+	it('copies the approved winter character art into white-christmas byte-for-byte', () => {
+		// White Christmas reuses the approved classic character set
+		// unchanged; only its directory (and the snowy lights strip)
+		// are its own. Any drift from the winter originals fails here.
+		for (const file of ['yeti.svg', 'snowman.svg', 'reindeer.svg', 'rocket-santa.svg']) {
+			const white = readFileSync(join(process.cwd(), 'static/skins-trim/white-christmas', file));
+			const winter = readFileSync(join(process.cwd(), 'static/skins-trim/winter-yuletide', file));
+			expect(white.equals(winter), file).toBe(true);
+		}
 	});
 
 	it('ships localized trim spots as static self-contained SVGs, one per slot', () => {
@@ -418,6 +431,8 @@ describe('whole-theme art suppression and fetch gates', () => {
 	it('resolves art solely from the expressive preference', () => {
 		expect(effectiveThemeArtId('halloween', {})).toBe('halloween');
 		expect(effectiveThemeArtId('winter-yuletide', {})).toBe('winter-yuletide');
+		expect(effectiveThemeArtId('white-christmas', {})).toBe('white-christmas');
+		expect(effectiveThemeArtId('white-christmas', { forcedColors: true })).toBeNull();
 		expect(effectiveThemeArtId('shades-of-jade', {})).toBeNull();
 		expect(effectiveThemeArtId('high-contrast-dark', {})).toBeNull();
 		expect(effectiveThemeArtId('system', {})).toBeNull();
@@ -437,5 +452,15 @@ describe('whole-theme art suppression and fetch gates', () => {
 		expect(shouldLoadThemeArt('winter-yuletide', { reducedData: true })).toBe(false);
 		expect(shouldLoadThemeArt('winter-yuletide', { effectiveType: '2g' })).toBe(false);
 		expect(shouldLoadThemeArt('winter-yuletide', { effectiveType: 'slow-2g' })).toBe(false);
+	});
+
+	it('suppresses white-christmas art under every data/forced gate', () => {
+		expect(shouldLoadThemeArt('white-christmas', {})).toBe(true);
+		expect(shouldLoadThemeArt('white-christmas', { effectiveType: '4g' })).toBe(true);
+		expect(shouldLoadThemeArt('white-christmas', { forcedColors: true })).toBe(false);
+		expect(shouldLoadThemeArt('white-christmas', { saveData: true })).toBe(false);
+		expect(shouldLoadThemeArt('white-christmas', { reducedData: true })).toBe(false);
+		expect(shouldLoadThemeArt('white-christmas', { effectiveType: '2g' })).toBe(false);
+		expect(shouldLoadThemeArt('white-christmas', { effectiveType: 'slow-2g' })).toBe(false);
 	});
 });

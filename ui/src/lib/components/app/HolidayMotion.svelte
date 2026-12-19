@@ -21,7 +21,7 @@
 
 	const flight = $derived(artEnabled ? holidayTrimAsset(themeId, 'flight') : undefined);
 	const flightLead = $derived(artEnabled ? holidayTrimAsset(themeId, 'flight-lead') : undefined);
-	const showSnow = $derived(themeId === 'winter-yuletide');
+	const showSnow = $derived(themeId === 'winter-yuletide' || themeId === 'white-christmas');
 	/** Motion requires the personal setting to allow it, the OS to allow
 	    it, and a visible tab — checked again at every cycle start. */
 	// Explicit opt-in only: the default `system` (or `reduced`) setting

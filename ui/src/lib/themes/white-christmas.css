@@ -1,0 +1,99 @@
+/*
+ * White Christmas Layer 1 structure (light snowy-blue whole theme):
+ * the standard shell, wordmark, typography, and header height are
+ * untouched — this sheet only marks the current route, quiets the
+ * panel frames, and seats the localized trim. Trim art is the
+ * approved classic-Christmas character set, copied unchanged into
+ * skins-trim/white-christmas/ (yeti, snowman, reindeer lead,
+ * rocket-santa flight with its warm exhaust trailing), plus a dim
+ * snowy-lights strip that fits inside the standard header. The
+ * flight uses the existing HolidayMotion lane over the nav trim —
+ * no dedicated lane and no extra header height — and both the
+ * flight and the lights strip hide below 768px, where there is
+ * not enough header width for them.
+ */
+
+html[data-vael-theme='white-christmas'] [data-vael-part='navigator-panel'],
+html[data-vael-theme='white-christmas'] [data-vael-part='view-panel'] {
+	position: relative;
+}
+
+/* Current route: quiet tint with a straight square-ended bottom rule
+   (a pseudo-element strip, so it never curves with the corners). */
+html[data-vael-theme='white-christmas']
+	[data-vael-part='app-header']
+	nav
+	[data-slot='button'][aria-current='page'] {
+	position: relative;
+	color: var(--vael-accent-text);
+	background: var(--vael-accent-tint);
+}
+html[data-vael-theme='white-christmas']
+	[data-vael-part='app-header']
+	nav
+	[data-slot='button'][aria-current='page']::after {
+	content: '';
+	position: absolute;
+	right: 0;
+	bottom: 3px;
+	left: 0;
+	height: 2px;
+	background: var(--vael-accent-solid);
+	pointer-events: none;
+}
+
+/* Slim snowy-lights strip along the standard header's bottom edge.
+   The component sets the strip height from the asset (12px here);
+   this rule only tempers its presence behind the nav row. */
+html[data-vael-theme='white-christmas'] [data-vael-part='holiday-nav-trim'] {
+	opacity: 0.85;
+}
+
+html[data-vael-theme='white-christmas']
+	:is(
+		[data-vael-part='navigator-panel'],
+		[data-vael-part='work-panel'],
+		[data-vael-part='view-panel']
+	) {
+	border: 1px solid var(--vael-border-default);
+	border-radius: 10px;
+	background: var(--vael-bg-surface);
+}
+html[data-vael-theme='white-christmas'] [data-vael-part='navigator-panel'] {
+	background: var(--vael-bg-sunken);
+}
+
+html[data-vael-theme='white-christmas'] [data-vael-part='editor'] > div:first-child {
+	border-bottom: 1px solid var(--vael-border-default);
+}
+
+html[data-vael-theme='white-christmas'] [data-vael-part='status'] {
+	border-top: 1px solid var(--vael-border-default);
+	color: var(--vael-text-secondary);
+	background: var(--vael-bg-sunken);
+}
+
+html[data-vael-theme='white-christmas']
+	:is(
+		[data-slot='dialog-content'],
+		[data-slot='sheet-content'],
+		[data-slot='dropdown-menu-content'],
+		[data-slot='popover-content']
+	) {
+	border: 1px solid var(--vael-border-default);
+	border-radius: 12px;
+}
+
+html[data-vael-theme='white-christmas']
+	:is(a, button, input, select, textarea, [tabindex]):focus-visible {
+	outline: 2px solid var(--vael-focus-ring);
+	outline-offset: 2px;
+}
+
+/* Insufficient header width: no flight crossing and no lights strip. */
+@media (max-width: 767px) {
+	html[data-vael-theme='white-christmas'] [data-vael-part='holiday-flight'],
+	html[data-vael-theme='white-christmas'] [data-vael-part='holiday-nav-trim'] {
+		display: none;
+	}
+}
