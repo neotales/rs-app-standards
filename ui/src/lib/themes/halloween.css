@@ -26,6 +26,15 @@ html[data-vael-theme='halloween'] [data-vael-part='view-panel'] {
 html[data-vael-theme='halloween'] [data-vael-part='navigator-panel'] [role='tablist'] {
 	max-width: calc(100% - 3.4rem);
 }
+/* Additive trim stays behind the work: the card- and sheet-corner spots
+   are softened so a character can never sit visually over editor text
+   or sheet actions (they are already pointer-transparent). */
+html[data-vael-theme='halloween'] [data-vael-part='holiday-trim'][data-vael-slot='card-spot'] {
+	opacity: 0.5;
+}
+html[data-vael-theme='halloween'] [data-vael-part='holiday-trim'][data-vael-slot='sheet-spot'] {
+	opacity: 0.55;
+}
 html[data-vael-theme='halloween'] [data-vael-part='brand-sign'] {
 	font-family: 'Creepster', Georgia, serif;
 	font-size: 1.55rem;

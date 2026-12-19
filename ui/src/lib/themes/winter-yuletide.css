@@ -68,50 +68,52 @@ html[data-vael-theme='winter-yuletide'] [data-vael-part='brand-sign']::after {
 html[data-vael-theme='winter-yuletide'] [data-vael-part='brand-sign'] > span:last-child {
 	display: none;
 }
-/* Stitched cranberry ribbon on its own full-width row; current route is a paper tab. */
+/* Clean standard nav row: the heavy stitched ribbon container and its
+   paper-tab current page are gone. Everything else about this theme —
+   sign, snow, lights, characters, panels — stays as approved. */
 html[data-vael-theme='winter-yuletide'] [data-vael-part='masthead'] > nav {
-	justify-content: center;
-	gap: 0.4rem;
-	padding: 0.3rem 0.7rem;
-	border: 2px solid var(--vael-border-strong);
-	border-radius: 12px;
-	outline: 1px dashed color-mix(in srgb, var(--vael-text-primary) 65%, transparent);
-	outline-offset: -6px;
-	background: linear-gradient(
-		180deg,
-		color-mix(in srgb, var(--vael-accent-hover) 72%, var(--vael-accent-solid)),
-		var(--vael-accent-solid)
-	);
-	box-shadow: 0 4px 10px rgb(0 0 0 / 40%);
+	gap: 0.2rem;
+	padding: 0;
 }
 html[data-vael-theme='winter-yuletide'] [data-vael-part='app-header'] nav [data-slot='button'] {
-	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
 	font-size: 0.95rem;
-	font-weight: 700;
-	color: var(--vael-text-primary);
+	font-weight: 600;
+	color: var(--vael-text-secondary);
 }
-html[data-vael-theme='winter-yuletide'] [data-vael-part='app-header'] nav [aria-current='page'] {
-	background: var(--vael-text-primary);
-	color: var(--vael-bg-sunken);
-	border-radius: 9px;
-	box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--vael-border-strong) 75%, transparent);
+/* Straight active indicator: tint fill plus a square-ended 2px rule
+   along the button's bottom edge (pseudo-element strip, so it never
+   curves with the button's corners — same pattern as Halloween). */
+html[data-vael-theme='winter-yuletide']
+	[data-vael-part='app-header']
+	nav
+	[data-slot='button'][aria-current='page'] {
+	position: relative;
+	color: var(--vael-accent-text);
+	background: var(--vael-accent-tint);
 }
-/* Enamel header controls (mobile menu/files buttons, theme picker). */
+html[data-vael-theme='winter-yuletide']
+	[data-vael-part='app-header']
+	nav
+	[data-slot='button'][aria-current='page']::after {
+	content: '';
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	height: 2px;
+	background: var(--vael-accent-solid);
+	pointer-events: none;
+}
+/* Standard header controls (mobile menu/files buttons, theme picker),
+   replacing the enamel gradient treatment. */
 html[data-vael-theme='winter-yuletide'] [data-vael-part='masthead'] > [data-slot='button'],
 html[data-vael-theme='winter-yuletide']
 	[data-vael-part='app-header']
 	button[aria-label^='Appearance:'] {
-	border: 1px solid var(--vael-border-strong);
-	border-radius: 10px;
+	border: 1px solid var(--vael-border-default);
+	border-radius: 8px;
 	color: var(--vael-text-primary);
-	background: linear-gradient(
-		180deg,
-		color-mix(in srgb, var(--vael-bg-elevated) 80%, var(--vael-text-primary)),
-		var(--vael-bg-elevated)
-	);
-	box-shadow:
-		inset 0 1px 0 color-mix(in srgb, var(--vael-text-primary) 35%, transparent),
-		inset 0 -2px 0 rgb(0 0 0 / 35%);
+	background: var(--vael-bg-elevated);
 }
 /* Thick wooden frames with brass inner rules; fir/paper fill inside. */
 html[data-vael-theme='winter-yuletide']

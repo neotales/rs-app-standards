@@ -2,9 +2,9 @@
    theme is selected (see theme-structure.ts); colours come from the
    inline Layer 0 sheet. Scoped to html[data-vael-theme='st-patricks']. */
 /*
- * St Patrick's (classic): oat field-journal surfaces, clover-stop route
- * trail in a single top row, spiral-bound editor, navigator visually
- * right (stable DOM order). Localized trim only — clover-and-coin
+ * St Patrick's (classic): oat field-journal surfaces, standard nav
+ * row with a straight active indicator, spiral-bound editor, navigator
+ * visually right (stable DOM order). Localized trim only — clover-and-coin
  * strip under the header, leprechaun panel spot, fiddle-sheep pocket
  * and an occasional coin flight (holiday-trim.ts); no panorama
  * backdrop or rail companion.
@@ -51,39 +51,36 @@ html[data-vael-theme='st-patricks'] [data-vael-part='brand-sign'] {
 html[data-vael-theme='st-patricks'] [data-vael-part='brand-sign'] > span:last-child {
 	display: none;
 }
-/* The trail: clover stops over each route in the single top row. */
+/* Clean standard nav row: the clover-stop discs that stacked above
+   each label (taller buttons, nonstandard header height) are gone.
+   The journal surfaces, spiral binding, and clover/coin trim stay. */
 html[data-vael-theme='st-patricks'] [data-vael-part='app-header'] nav [data-slot='button'] {
-	flex-direction: column;
-	gap: 0.3rem;
-	height: auto;
-	padding: 0.2rem 0.7rem 0.35rem;
-	font-family: Georgia, 'Iowan Old Style', Palatino, serif;
 	font-size: 0.95rem;
-	font-weight: 700;
+	font-weight: 600;
 	color: var(--vael-text-secondary);
-	border-radius: 10px;
 }
-html[data-vael-theme='st-patricks'] [data-vael-part='app-header'] nav [data-slot='button']::before {
-	content: '';
-	width: 20px;
-	height: 20px;
-	border-radius: 50%;
-	border: 2px solid var(--vael-accent-text);
-	background: var(--vael-bg-surface);
-	pointer-events: none;
-}
+/* Straight active indicator: tint fill plus a square-ended 2px rule
+   along the bottom edge (pseudo-element strip, never curving). */
 html[data-vael-theme='st-patricks']
 	[data-vael-part='app-header']
 	nav
 	[data-slot='button'][aria-current='page'] {
+	position: relative;
 	color: var(--vael-accent-text);
+	background: var(--vael-accent-tint);
 }
 html[data-vael-theme='st-patricks']
 	[data-vael-part='app-header']
 	nav
-	[data-slot='button'][aria-current='page']::before {
+	[data-slot='button'][aria-current='page']::after {
+	content: '';
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	height: 2px;
 	background: var(--vael-accent-solid);
-	box-shadow: 0 0 0 3px color-mix(in srgb, var(--vael-accent-solid) 30%, transparent);
+	pointer-events: none;
 }
 html[data-vael-theme='st-patricks']
 	:is(
