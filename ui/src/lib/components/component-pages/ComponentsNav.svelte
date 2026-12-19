@@ -21,11 +21,14 @@
 	(max-w-5xl, Calendar's max-w-6xl, AI's full width), so its slot and
 	every link's box stay identical across pages, scrollbars included.
 	The switch to the compact picker is based on this nav's own
-	container width (the `@lg` container breakpoint), not the viewport:
-	when a collapsible rail or inspector narrows the content column,
-	the fixed-width dropdown picker replaces the inline links in the
-	same slot as soon as all eleven links no longer fit, instead of
-	wrapping or overflowing.
+	container width, not the viewport: the eleven links need 946px
+	(measured link row 914px + nav padding), so inline links show
+	only at the `@min-[960px]` container width. When a collapsible
+	rail or inspector narrows the content column below that, the
+	fixed-width dropdown picker replaces them in the same slot
+	instead of wrapping or overflowing. (Tailwind's `@lg` container
+	breakpoint is only 32rem, far narrower than the eleven-link row,
+	so an arbitrary min-width is used on purpose.)
 -->
 <nav
 	aria-label="Component pages"
@@ -33,7 +36,7 @@
 	class="hairline-b @container flex h-12 shrink-0 items-center px-4"
 >
 	<div
-		class="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto @lg:flex"
+		class="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto @min-[960px]:flex"
 		data-vael-part="components-nav-links"
 	>
 		{#each COMPONENT_PAGES as page (page.href)}
@@ -53,7 +56,7 @@
 		{/each}
 	</div>
 
-	<div class="@lg:hidden" data-vael-part="components-nav-picker">
+	<div class="@min-[960px]:hidden" data-vael-part="components-nav-picker">
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}

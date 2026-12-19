@@ -353,6 +353,10 @@ describe('persistent component page navigation', () => {
 		// inspector open) falls back to the picker instead of overflowing.
 		expect(navs[0]?.className).toContain('@container');
 		expect(
+			within(navs[0] as HTMLElement).getByRole('link', { name: 'Data grid' }).parentElement
+				?.className
+		).toContain('@min-[960px]:flex');
+		expect(
 			within(navs[0] as HTMLElement)
 				.getByRole('link', { name: 'Data grid' })
 				.getAttribute('href')
