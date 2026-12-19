@@ -693,6 +693,15 @@
 		opacityPercent={personalBackground.opacityPercent}
 		visible={personalBackgroundSuppressedReason === null}
 	/>
+	<!-- Primary navigation: labelled list on wide screens, icon rail when
+	     collapsed or on the mobile sheet below. One list, no header twin. -->
+	<aside
+		id="primary-navigation"
+		data-vael-part="primary-nav"
+		aria-label="Primary"
+		class={navCollapsed
+			? 'hairline-r hidden w-[60px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] motion-safe:transition-[width] md:flex'
+			: 'hairline-r hidden w-[192px] shrink-0 flex-col bg-[var(--vael-bg-sunken)] motion-safe:transition-[width] md:flex'}
 	>
 		<div class="flex h-12 shrink-0 items-center px-2">
 			<Button
@@ -924,7 +933,7 @@
 										<kbd
 											aria-hidden="true"
 											class="hidden rounded border border-border bg-muted px-1 font-mono text-[0.65rem] text-muted-foreground xl:inline"
-											>
+										>
 											{paletteShortcutLabel}
 										</kbd>
 									</Button>
