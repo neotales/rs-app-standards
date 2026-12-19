@@ -249,34 +249,49 @@
 }
 
 /*
- * Personal background (shell-owned, theme-independent): while the
- * backdrop is on, the large container surfaces mix their token colour
- * with transparency so the faint image shows in the surrounding and
- * empty space, while text and controls keep a near-opaque surface
- * (84–90% token colour under at most a 30% image). Cards, inputs,
- * dialogs, menus, and the editor gutter keep their own opaque token
- * backgrounds and are untouched. The editor surface needs !important
- * because its background is set inline from the editor palette.
+ * Personal background (shell-owned, theme-independent): the backdrop
+ * layer sits at the shell root, but every surface that carries text or
+ * controls stays fully opaque — header, status bar, navigator, work
+ * and view panels, and (by its own inline palette background, not
+ * overridden here) the editor surface, its gutter, grids, cards,
+ * forms, menus, and dialogs. `background:` shorthand with !important
+ * also clears any expressive-theme gradient on those panels while the
+ * backdrop is on. The image itself therefore only shows in decorative
+ * space: the frame around the content, the gaps between panels, and
+ * any shell area no panel covers. There it meets no text, so even a
+ * busy checker at the maximum 30% strength cannot reduce the contrast
+ * of anything readable — composited contrast on the opaque surfaces
+ * is exactly the theme token contrast.
  */
 [data-vael-personal-background='on'] [data-vael-part='app-header'],
 [data-vael-personal-background='on'] [data-vael-part='status'] {
-	background-color: color-mix(in srgb, var(--vael-bg-canvas) 90%, transparent);
+	background: var(--vael-bg-canvas) !important;
 }
 [data-vael-personal-background='on'] [data-vael-part='view-panel'] {
-	background-color: color-mix(in srgb, var(--vael-bg-canvas) 84%, transparent) !important;
+	background: var(--vael-bg-canvas) !important;
 }
 [data-vael-personal-background='on'] [data-vael-part='work-panel'] {
-	background-color: color-mix(in srgb, var(--vael-bg-surface) 84%, transparent) !important;
+	background: var(--vael-bg-surface) !important;
 }
 [data-vael-personal-background='on'] [data-vael-part='navigator-panel'] {
-	background-color: color-mix(in srgb, var(--vael-bg-sunken) 84%, transparent) !important;
+	background: var(--vael-bg-sunken) !important;
 }
-[data-vael-personal-background='on'] [data-vael-part='editor-surface'] {
-	background-color: color-mix(
-		in srgb,
-		var(--vael-editor-background, var(--vael-bg-surface)) 86%,
-		transparent
-	) !important;
+/* Decorative frame + panel gaps (matches the expressive spacing). */
+[data-vael-personal-background='on'] [data-vael-part='content'] {
+	padding: 0.75rem;
+	gap: 0.75rem;
+}
+[data-vael-personal-background='on'] [data-vael-part='workspace'] {
+	gap: 0.75rem;
+}
+@media (min-width: 640px) {
+	[data-vael-personal-background='on'] [data-vael-part='content'] {
+		padding: 1rem;
+		gap: 1rem;
+	}
+	[data-vael-personal-background='on'] [data-vael-part='workspace'] {
+		gap: 1rem;
+	}
 }
 
 /*

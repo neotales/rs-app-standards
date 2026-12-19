@@ -303,8 +303,8 @@
 				Background
 			</h2>
 			<p class="text-sm text-muted-foreground">
-				Show your own image faintly behind the workspace and other views, under the panels. It does
-				not change your theme, and text and controls keep their usual surfaces.
+				Show your own image faintly around the workspace panels and views. It does not change your
+				theme, and panels, text, and controls keep their usual opaque surfaces.
 			</p>
 			<p id="background-sharing-notice" class="text-sm text-muted-foreground">
 				A background is kept only in this browser profile, and only when you choose Save below.
@@ -347,10 +347,12 @@
 						style="opacity: {background.opacityPercent / 100}"
 					/>
 					<div
-						class="absolute top-3 left-3 max-w-[240px] rounded-[var(--vael-radius-sm)] bg-[var(--vael-bg-surface)] p-3 shadow-sm"
+						class="absolute inset-3 rounded-[var(--vael-radius-sm)] bg-[var(--vael-bg-surface)] p-3 shadow-sm sm:inset-4"
 					>
 						<p class="text-sm font-medium">Sample text stays readable</p>
-						<p class="text-xs text-muted-foreground">The image sits behind panels like this one.</p>
+						<p class="text-xs text-muted-foreground">
+							The image shows around the panels, not under text.
+						</p>
 					</div>
 				</div>
 			{/if}

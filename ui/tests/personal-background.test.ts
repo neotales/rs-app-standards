@@ -1,4 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppearanceRoute from '#lib/components/appearance/AppearanceRoute.svelte';
 import { PersonalBackgroundController } from '#lib/background/controller.svelte.js';
@@ -269,6 +271,30 @@ describe('inspectBackgroundImage', () => {
 		expect(clampBackgroundOpacityPercent(12.6)).toBe(13);
 		expect(clampBackgroundOpacityPercent(Number.NaN)).toBe(10);
 		expect(clampBackgroundOpacityPercent('loud')).toBe(10);
+	});
+});
+
+describe('personal background CSS invariants', () => {
+	it('keeps every text-bearing surface opaque; wallpaper only in decorative space', () => {
+		const css = readFileSync(join(process.cwd(), 'src/app.css'), 'utf8');
+		const start = css.indexOf('Personal background (shell-owned');
+		const end = css.indexOf('Placeholder ink:', start);
+		expect(start).toBeGreaterThan(-1);
+		expect(end).toBeGreaterThan(start);
+		const block = css.slice(start, end);
+		// No translucent mixing anywhere in the personal-background rules:
+		// the editor surface must keep its opaque inline palette colour.
+		expect(block).not.toContain('color-mix');
+		expect(block).not.toContain('transparent');
+		expect(block).not.toContain("[data-vael-part='editor-surface']");
+		// Critical panels are pinned to opaque token backgrounds.
+		for (const part of ['app-header', 'status', 'view-panel', 'work-panel', 'navigator-panel']) {
+			expect(block, part).toContain(`[data-vael-part='${part}']`);
+		}
+		expect(block).toContain('background: var(--vael-bg-canvas) !important');
+		// The image shows only in the decorative frame/gaps around panels.
+		expect(block).toContain("[data-vael-part='content']");
+		expect(block).toContain("[data-vael-part='workspace']");
 	});
 });
 
