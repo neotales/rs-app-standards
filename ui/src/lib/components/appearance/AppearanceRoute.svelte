@@ -11,7 +11,12 @@
 		themeOption,
 		type ThemePreference
 	} from '#lib/theme.js';
-	import { expressiveThemeId, shouldLoadThemeArt } from '#lib/theme-scenes.js';
+	import {
+		expressiveThemeId,
+		hasThemeScene,
+		shouldLoadThemeArt,
+		themeScene
+	} from '#lib/theme-scenes.js';
 	import {
 		editorPaletteOption,
 		editorSampleTokens,
@@ -72,6 +77,13 @@
 	// preference selects, fetched only when the data-saving gates allow.
 	const artThemeId = $derived(shell?.expressiveThemeId ?? expressiveThemeId(themeValue));
 	const artEnabled = $derived(shell?.themeArtEnabled ?? shouldLoadThemeArt(themeValue, {}));
+	// Art-free themes (no registered scene) show no panorama block and
+	// reserve no companion space: the preview is the shell colours and
+	// structure only, with no empty image placeholder.
+	const previewHasScene = $derived(hasThemeScene(artThemeId));
+	const previewScene = $derived(themeScene(artThemeId));
+	// Landscape spots preview at intrinsic 3:2; panoramas at 1440/420.
+	const previewAspect = $derived(previewScene?.landscapeSrc !== undefined ? '3 / 2' : '1440 / 420');
 
 	onMount(() => {
 		// Standalone rendering (tests) has no shell to load settings.
@@ -159,28 +171,32 @@
 						<span class="h-2 w-10 rounded-full bg-[var(--vael-bg-sunken)]"></span>
 					</span>
 				</div>
-				{#if artEnabled}
+				{#if previewHasScene && artEnabled}
 					<ThemeArt
 						themeId={artThemeId}
 						variant="panorama"
 						{artEnabled}
-						class="aspect-[1440/420] w-full rounded-[var(--vael-radius-sm)]"
+						style="aspect-ratio: {previewAspect}"
+						class="w-full rounded-[var(--vael-radius-sm)]"
 					/>
-				{:else}
+				{:else if previewHasScene}
 					<div
 						aria-hidden="true"
-						class="flex aspect-[1440/420] w-full items-center justify-center rounded-[var(--vael-radius-sm)] border border-dashed border-[var(--vael-border-default)] bg-[var(--vael-bg-sunken)] text-xs text-muted-foreground"
+						style="aspect-ratio: {previewAspect}"
+						class="flex w-full items-center justify-center rounded-[var(--vael-radius-sm)] border border-dashed border-[var(--vael-border-default)] bg-[var(--vael-bg-sunken)] text-xs text-muted-foreground"
 					>
 						No artwork
 					</div>
 				{/if}
 				<div class="flex items-center gap-3 border-t border-[var(--vael-border-subtle)] pt-3">
-					<ThemeArt
-						themeId={artThemeId}
-						variant="companion"
-						{artEnabled}
-						class="hidden h-14 w-14 shrink-0 rounded-[var(--vael-radius-sm)] sm:block"
-					/>
+					{#if previewHasScene}
+						<ThemeArt
+							themeId={artThemeId}
+							variant="companion"
+							{artEnabled}
+							class="hidden h-14 w-14 shrink-0 rounded-[var(--vael-radius-sm)] sm:block"
+						/>
+					{/if}
 					<div class="min-w-0">
 						<p class="text-sm font-medium">{themeOption(themeValue).label} preview</p>
 						<p class="text-xs text-muted-foreground">

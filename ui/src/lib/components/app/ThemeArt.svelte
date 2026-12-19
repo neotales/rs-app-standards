@@ -15,34 +15,37 @@
 		artEnabled?: boolean;
 		/** Extra classes for the art container. */
 		class?: string;
+		/** Inline style for the art container (e.g. intrinsic aspect-ratio). */
+		style?: string;
 		/** Hook override for the rendered element. */
 		part?: string;
 	}
 
-	let { themeId, variant, artEnabled = true, class: className, part }: Props = $props();
+	let { themeId, variant, artEnabled = true, class: className, style, part }: Props = $props();
 
 	const scene = $derived(themeId === null ? undefined : themeScene(themeId));
-	// Spot-only themes (no sceneSrc, e.g. Storybook) never emit a backdrop
-	// or a navigator rail: their close-up shows once as a localized spot.
-	// The Appearance panorama preview falls back to that close-up,
-	// contained, rather than a cropped banner.
+	// Spot/landscape themes (no sceneSrc) never emit a backdrop banner:
+	// their art shows once as a localized spot. A landscape spot
+	// (Pixel Chronicle) additionally fills the navigator rail foot,
+	// contained at intrinsic aspect. The Appearance panorama preview
+	// falls back to the spot/hearth image, contained, rather than a
+	// cropped banner. Art-free themes register no scene, so every
+	// variant renders nothing and requests no file.
 	const src = $derived(
 		!artEnabled || scene === undefined
 			? undefined
 			: variant === 'companion'
 				? scene.hearthSrc
 				: variant === 'rail'
-					? scene.sceneSrc === undefined
-						? undefined
-						: scene.hearthSrc
+					? (scene.landscapeSrc ?? (scene.sceneSrc === undefined ? undefined : scene.hearthSrc))
 					: variant === 'backdrop'
 						? scene.sceneSrc
-						: (scene.sceneSrc ?? scene.hearthSrc)
+						: (scene.landscapeSrc ?? scene.sceneSrc ?? scene.hearthSrc)
 	);
+	const landscape = $derived(scene?.landscapeSrc !== undefined);
 	const spotPanorama = $derived(
 		variant === 'panorama' && scene !== undefined && scene.sceneSrc === undefined
 	);
-	const pixelated = $derived(themeId === 'pixel-chronicle');
 	const defaultPart = $derived(
 		variant === 'backdrop'
 			? 'theme-backdrop'
@@ -70,6 +73,7 @@
 			data-vael-theme-art={themeId}
 			aria-hidden="true"
 			class={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+			{style}
 		>
 			<img
 				{src}
@@ -78,9 +82,7 @@
 				height="420"
 				fetchpriority="low"
 				decoding="async"
-				class="h-full w-full object-contain object-[50%_42%] {pixelated
-					? 'image-rendering-pixelated'
-					: ''}"
+				class="h-full w-full object-contain object-[50%_42%]"
 			/>
 		</div>
 	{:else if variant === 'rail'}
@@ -89,17 +91,16 @@
 			data-vael-theme-art={themeId}
 			aria-hidden="true"
 			class={cn('overflow-hidden', className)}
+			{style}
 		>
 			<img
 				{src}
 				alt=""
-				width="400"
-				height="360"
+				width={landscape ? (scene?.landscapeWidth ?? 512) : 400}
+				height={landscape ? (scene?.landscapeHeight ?? 341) : 360}
 				loading="lazy"
 				decoding="async"
-				class="h-full w-full object-cover object-[50%_62%] {pixelated
-					? 'image-rendering-pixelated'
-					: ''}"
+				class="h-full w-full {landscape ? 'object-contain' : 'object-cover object-[50%_62%]'}"
 			/>
 		</div>
 	{:else if variant === 'panorama'}
@@ -108,17 +109,20 @@
 			data-vael-theme-art={themeId}
 			aria-hidden="true"
 			class={cn('overflow-hidden', className)}
+			{style}
 		>
 			<img
 				{src}
 				alt=""
-				width={spotPanorama ? 400 : (scene?.sceneWidth ?? 1440)}
-				height={spotPanorama ? 360 : 420}
+				width={landscape
+					? (scene?.landscapeWidth ?? 512)
+					: spotPanorama
+						? 400
+						: (scene?.sceneWidth ?? 1440)}
+				height={landscape ? (scene?.landscapeHeight ?? 341) : spotPanorama ? 360 : 420}
 				loading="lazy"
 				decoding="async"
-				class="h-full w-full {spotPanorama
-					? 'object-contain'
-					: 'object-cover object-[50%_38%]'} {pixelated ? 'image-rendering-pixelated' : ''}"
+				class="h-full w-full {spotPanorama ? 'object-contain' : 'object-cover object-[50%_38%]'}"
 			/>
 		</div>
 	{:else}
@@ -127,17 +131,16 @@
 			data-vael-theme-art={themeId}
 			aria-hidden="true"
 			class={cn('overflow-hidden', className)}
+			{style}
 		>
 			<img
 				{src}
 				alt=""
-				width="400"
-				height="360"
+				width={landscape ? (scene?.landscapeWidth ?? 512) : 400}
+				height={landscape ? (scene?.landscapeHeight ?? 341) : 360}
 				loading="lazy"
 				decoding="async"
-				class="h-full w-full object-contain object-bottom {pixelated
-					? 'image-rendering-pixelated'
-					: ''}"
+				class="h-full w-full object-contain object-bottom"
 			/>
 		</div>
 	{/if}

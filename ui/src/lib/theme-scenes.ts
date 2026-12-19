@@ -2,19 +2,24 @@
  * Expressive whole-theme scenes: presentation art derived solely from the
  * shared theme ID.
  *
- * Two expressive themes (Easter, Pixel Chronicle) ship one panorama
- * scene (1440x420) and one companion close-up (400x360) as same-origin
- * static SVGs under `/skins/`. Storybook ships only the companion
- * close-up, shown as a single localized chapter spot (a `sceneSrc`-less
- * entry): it never renders a panorama backdrop, banner, or navigator
- * rail. The classic holiday themes (Christmas, Halloween, St Patrick's)
- * and Fantasy Christmas carry no panorama: they use the localized trim
- * catalogue in `holiday-trim.ts` instead.
- * Ordinary themes and the `system` preference have no scene and never
- * request art. There is no second, independent selection: the scene shown
- * is a pure function of the one whole-theme preference, so structure
- * (layer 1 rules keyed on `data-vael-theme`) and art can never drift into
- * a mismatched pairing.
+ * No theme ships panorama scene art. Easter (`spring-easter`) and
+ * Storybook are art-free: their former SVGs are retired with no
+ * replacements and they render in the ordinary shell from their
+ * Layer 0 colours alone (see their minimal Layer 1 sheets). Pixel
+ * Chronicle previously shipped two SVGs; those are retired too, and
+ * the theme now carries one original 3:2 landscape WebP
+ * (`pixel-chronicle-landscape.webp`, 512x341, 14,118 bytes) shown only
+ * as a bounded, noninteractive spot — the navigator rail foot and the
+ * Appearance preview — never as a header/content backdrop, banner,
+ * or wallpaper, and never under other themes' names. The classic
+ * holiday themes (Christmas, Halloween, St Patrick's) and Fantasy
+ * Christmas carry no panorama either: they use the localized trim
+ * catalogue in `holiday-trim.ts` instead. Ordinary themes and the
+ * `system` preference likewise have no scene and never request art.
+ * There is no second, independent selection: any scene shown is a
+ * pure function of the one whole-theme preference, so structure
+ * (layer 1 rules keyed on `data-vael-theme`) and art can never drift
+ * into a mismatched pairing.
  *
  * Gates (vael-themes v2): art renders only for the selected expressive
  * theme, after the theme itself is applied, and never under forced-colors
@@ -32,14 +37,24 @@ export interface ThemeScene {
 	themeId: string;
 	/**
 	 * Panorama scene URL (1440x420, except Christmas at 3600x420).
-	 * Absent for spot-only themes (Storybook): no backdrop, banner, or
-	 * rail is ever emitted for them.
+	 * Absent for spot/landscape themes: no backdrop or banner is ever
+	 * emitted for them.
 	 */
 	sceneSrc?: string;
 	/** Intrinsic panorama width in px (height is always 420). */
 	sceneWidth?: number;
-	/** Companion close-up URL (400x360). */
+	/** Companion close-up URL (400x360), or the landscape spot image. */
 	hearthSrc: string;
+	/**
+	 * Bounded landscape spot URL (3:2 WebP for Pixel Chronicle). Shown
+	 * only in the navigator rail foot and the Appearance preview at its
+	 * intrinsic aspect — contained, never cropped into a banner.
+	 */
+	landscapeSrc?: string;
+	/** Intrinsic landscape width in px. */
+	landscapeWidth?: number;
+	/** Intrinsic landscape height in px. */
+	landscapeHeight?: number;
 }
 
 /**
@@ -48,24 +63,32 @@ export interface ThemeScene {
  * table carries only the UI-owned presentation assets. Tests assert the
  * two registries agree exactly, in both directions.
  */
-/** Panorama scenes by expressive theme ID, in picker order. */
+/**
+ * Scenes by expressive theme ID, in picker order. Only Pixel Chronicle
+ * registers art (one landscape spot); Easter and Storybook are
+ * art-free, and every other expressive theme uses localized trim
+ * instead of a panorama. Tests assert this registry agrees with the
+ * picker-derived expressive set and that no retired file ships.
+ */
 export const THEME_SCENES: readonly ThemeScene[] = [
 	{
-		themeId: 'spring-easter',
-		sceneSrc: '/skins/spring-easter-scene.svg',
-		hearthSrc: '/skins/spring-easter-hearth.svg'
-	},
-	{
-		// Spot-only: the hearth close-up as one localized chapter spot.
-		themeId: 'storybook',
-		hearthSrc: '/skins/storybook-hearth.svg'
-	},
-	{
 		themeId: 'pixel-chronicle',
-		sceneSrc: '/skins/pixel-chronicle-scene.svg',
-		hearthSrc: '/skins/pixel-chronicle-hearth.svg'
+		hearthSrc: '/skins/pixel-chronicle-landscape.webp',
+		landscapeSrc: '/skins/pixel-chronicle-landscape.webp',
+		landscapeWidth: 512,
+		landscapeHeight: 341
 	}
 ];
+
+/**
+ * Whether `themeId` currently ships scene/spot art. Art-free
+ * expressive themes (Easter, Storybook) return false: `ThemeArt`
+ * renders nothing for them, no image is ever requested, and previews
+ * must not reserve art space.
+ */
+export function hasThemeScene(themeId: string | null | undefined): boolean {
+	return themeScene(themeId) !== undefined;
+}
 
 /** Whether `value` names a generated expressive-group theme. */
 export function isExpressiveThemeId(value: string | null | undefined): boolean {

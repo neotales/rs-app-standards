@@ -215,8 +215,7 @@ every build instead of 404ing.
   legacy colour or `system` (the unavoidable visual change is the retired
   independent skin pairing itself).
 - Appearance view (`/appearance`): the dedicated page for the whole-theme
-  picker above (with a live preview panorama/companion for expressive
-  themes) and the independent editor palette picker (with its live
+  picker above (with a live preview for themes that ship scene art; art-free themes show no image block) and the independent editor palette picker (with its live
   sample). Density and motion stay in Personal settings. The selected tab/file states are
   real: tabs key on `aria-selected` (primary text, weight 600, a 2px
   accent rule; inactive labels are `--vael-text-secondary` at full
@@ -343,17 +342,7 @@ every build instead of 404ing.
   editor (`christmas-paper-follow`, in
   `src/lib/editor/follow-palettes.json`; an explicit editor palette
   still overrides it) — now in a single top row over the lights strip.
-  Fantasy Christmas (`fantasy-christmas`) is a separate opt-in expressive theme — deep spruce and dark walnut surfaces with Cinzel Decorative display type, restrained antique brass, and cranberry active states — carrying four small transparent narrative WebPs (goblin snowblower duel, orc Santa gift parade, blizzard caster, healer cookie break; 13,130 bytes total) in single bounded slots, plus its own evergreen-lights strip, logo snow cap, and panel-top snow lip in the shared trim slots (scenes + trim + embedded CSS snow 14,976 gzip bytes, inside the same Layer 2 budget). It shares no art with classic Christmas, whose stored preference and trim kit are untouched. Easter and Pixel Chronicle keep their panorama/companion
-  scene art and Layer 1 structure in the shared shell slots (masthead
-  backdrop scrimmed for legibility, companion at the navigator rail
-  foot, Appearance previews); Storybook instead shows its hearth
-  close-up once as a localized chapter spot on a paper plate — warm
-  ivory and cream paper, dark ink-green markers, a small oxblood
-  bookmark, and no panorama banner. Identity lives in the controls, not the
-  artwork: each theme's file marker has its own silhouette (ribbon
-  notch, pointed arch, pill, egg, bookmark, block cursor) echoed at the
-  editor toolbar joint and on the current route, so the seven stay
-  distinguishable with the art covered or gated off. Only the selected
+  Fantasy Christmas (`fantasy-christmas`) is a separate opt-in expressive theme — deep spruce and dark walnut surfaces with Cinzel Decorative display type, restrained antique brass, and cranberry active states — carrying four small transparent narrative WebPs (goblin snowblower duel, orc Santa gift parade, blizzard caster, healer cookie break; 13,130 bytes total) in single bounded slots, plus its own evergreen-lights strip, logo snow cap, and panel-top snow lip in the shared trim slots (scenes + trim + embedded CSS snow 14,976 gzip bytes, inside the same Layer 2 budget). It shares no art with classic Christmas, whose stored preference and trim kit are untouched. Easter (`spring-easter`) and Storybook are art-free: their former SVGs are retired with no replacements, their Layer 1 sheets carry no layout, wallpaper, costume, or novelty-type overrides, and they render in the ordinary shell from their Layer 0 tokens alone (the Appearance preview shows no image block and reserves no art space for them). Pixel Chronicle's former SVGs are also retired; it now carries one original 3:2 landscape WebP (512x341, 14,118 bytes) shown only contained in the navigator rail foot and the Appearance preview at intrinsic aspect — never as a header/content backdrop, banner, or wallpaper, and with the ordinary shell geometry and type applying unchanged. Identity for the remaining themed layouts lives in the controls, not artwork: each such theme's file marker has its own silhouette echoed at the editor toolbar joint and on the current route, so they stay distinguishable with art covered or gated off. Only the selected
   theme's art files are ever requested; all art is skipped entirely on
   Save-Data, `prefers-reduced-data`, and 2g/slow-2g connections, while
   structure and colours stay. Forced colors suppress through the same
@@ -362,8 +351,7 @@ every build instead of 404ing.
   the legacy colour or `system` (the unavoidable visual change is the
   retired independent skin pairing itself).
 - Appearance view (`/appearance`): the dedicated page for the whole-theme
-  picker above (with a live preview panorama/companion for expressive
-  themes) and the independent editor palette picker (with its live
+  picker above (with a live preview for themes that ship scene art; art-free themes show no image block) and the independent editor palette picker (with its live
   sample). Density and motion stay in Personal settings. The selected tab/file states are
   real: tabs key on `aria-selected` (primary text, weight 600, a 2px
   accent rule; inactive labels are `--vael-text-secondary` at full
@@ -461,9 +449,9 @@ every build instead of 404ing.
   and `system`. Christmas, Halloween, St Patrick's, and Fantasy
   Christmas carry localized trim spots instead of a panorama
   (`src/lib/holiday-trim.ts` and `src/lib/fantasy-scenes.ts`); Easter
-  and Pixel Chronicle keep panorama/companion scene art; Storybook
-  shows one localized chapter spot (its hearth close-up, no
-  panorama). Each expressive theme's Layer 1 structure lives in its
+  and Storybook are art-free (no scene files, no replacement art, no
+  reserved art space), while Pixel Chronicle shows one bounded 3:2
+  landscape WebP in the rail foot and Appearance preview only. Each expressive theme's Layer 1 structure lives in its
   own selected-only stylesheet (`src/lib/themes/<id>.css`, loaded only
   when that theme is selected via `src/lib/theme-structure.ts`; the
   base bundle carries none of it), keyed on
@@ -477,9 +465,9 @@ every build instead of 404ing.
   editor and chat drafts, caret, selection, and scroll. Budgets are
   enforced in `tests/theme-art.test.ts` and pass: Layer 2 art
   aggregates (gzip) measure Christmas trim 6,870 bytes, Halloween
-  trim 3,812 bytes, St Patrick's trim 3,427 bytes, Easter
-  scene+close-up 12,660 bytes, Storybook hearth spot 4,546 bytes,
-  Pixel Chronicle scene+close-up 14,083 bytes, and Fantasy Christmas
+  trim 3,812 bytes, St Patrick's trim 3,427 bytes,
+  Easter/Storybook 0 bytes (art-free, retired SVGs deleted), Pixel
+  Chronicle landscape 14,118 bytes, and Fantasy Christmas
   scenes+trim+embedded CSS snow 14,976 bytes, against the 15 KiB
   per-theme limit; each theme's selected-only Layer 1 CSS is within
   the 6 KiB gzip limit (Christmas, the richest, is 5,250 bytes).

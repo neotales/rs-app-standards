@@ -6,6 +6,7 @@ import {
 	THEME_SCENES,
 	effectiveThemeArtId,
 	expressiveThemeId,
+	hasThemeScene,
 	isExpressiveThemeId,
 	shouldLoadThemeArt,
 	themeScene
@@ -58,10 +59,15 @@ const ART_THEMES = [
 	['fantasy-christmas', 'Fantasy Christmas']
 ] as const;
 
-/** Panorama-scene themes; the classic holidays use localized trim spots. */
-const SCENE_THEMES = ART_THEMES.filter(([id]) => ['spring-easter', 'pixel-chronicle'].includes(id));
-/** Spot-only art themes: one localized close-up, never a panorama. */
-const SPOT_THEMES = ART_THEMES.filter(([id]) => id === 'storybook');
+type ArtTheme = (typeof ART_THEMES)[number];
+/** Panorama-scene themes: none currently ship panorama art. */
+const SCENE_THEMES: ArtTheme[] = [];
+/** Art-free expressive themes: identity from Layer 0 tokens only. */
+const ART_FREE_THEMES = ART_THEMES.filter(([id]) => ['spring-easter', 'storybook'].includes(id));
+/** Landscape-spot themes: one bounded 3:2 WebP, no panorama/backdrop. */
+const LANDSCAPE_THEMES = ART_THEMES.filter(([id]) => id === 'pixel-chronicle');
+/** Spot-only art themes: none currently ship companion spots. */
+const SPOT_THEMES: ArtTheme[] = [];
 /** Classic holiday trim themes (no panorama, backdrop, or rail art). */
 const TRIM_THEMES = ART_THEMES.filter(([id]) =>
 	['winter-yuletide', 'halloween', 'st-patricks'].includes(id)
@@ -78,26 +84,35 @@ describe('whole-theme scene catalogue', () => {
 			(option) => option.value
 		);
 		expect(pickerExpressive).toEqual(ART_THEMES.map(([id]) => id));
-		expect(THEME_SCENES.map((scene) => scene.themeId)).toEqual([
-			'spring-easter',
-			'storybook',
-			'pixel-chronicle'
-		]);
+		// Only Pixel Chronicle registers art (landscape spot, no panorama).
+		expect(THEME_SCENES.map((scene) => scene.themeId)).toEqual(['pixel-chronicle']);
 		for (const [id, label] of ART_THEMES) {
 			expect(themeOption(id).label, id).toBe(label);
 		}
+		for (const [id] of ART_FREE_THEMES) {
+			// Art-free: still expressive themes with ids, but scene-free
+			// and not trim themes either — ThemeArt renders nothing.
+			expect(themeScene(id), id).toBeUndefined();
+			expect(hasThemeScene(id), id).toBe(false);
+			expect(isExpressiveThemeId(id), id).toBe(true);
+			expect(isHolidayTrimTheme(id), id).toBe(false);
+		}
+		for (const [id] of LANDSCAPE_THEMES) {
+			const scene = themeScene(id);
+			expect(scene?.themeId, id).toBe(id);
+			// No panorama/backdrop: landscape spot only.
+			expect(scene?.sceneSrc, id).toBeUndefined();
+			expect(scene?.landscapeSrc, id).toBe('/skins/pixel-chronicle-landscape.webp');
+			expect(scene?.landscapeWidth, id).toBe(512);
+			expect(scene?.landscapeHeight, id).toBe(341);
+			expect(hasThemeScene(id), id).toBe(true);
+			expect(isHolidayTrimTheme(id), id).toBe(false);
+		}
 		for (const [id] of SCENE_THEMES) {
 			expect(themeScene(id)?.themeId, id).toBe(id);
-			expect(themeScene(id)?.sceneSrc, id).toBeTruthy();
-			expect(themeScene(id)?.hearthSrc, id).toBeTruthy();
-			expect(isHolidayTrimTheme(id), id).toBe(false);
 		}
 		for (const [id] of SPOT_THEMES) {
 			expect(themeScene(id)?.themeId, id).toBe(id);
-			// Spot-only: no panorama is ever emitted for this theme.
-			expect(themeScene(id)?.sceneSrc, id).toBeUndefined();
-			expect(themeScene(id)?.hearthSrc, id).toBeTruthy();
-			expect(isHolidayTrimTheme(id), id).toBe(false);
 		}
 		for (const [id] of TRIM_THEMES) {
 			expect(themeScene(id), id).toBeUndefined();
@@ -121,52 +136,29 @@ describe('whole-theme scene catalogue', () => {
 		expect(expressiveThemeId(null)).toBeNull();
 	});
 
-	it('ships scene and companion SVGs as static same-origin files', () => {
-		for (const [id, label] of SCENE_THEMES) {
-			const scene = themeScene(id);
-			expect(scene, id).toBeTruthy();
-			expect(themeOption(id).label).toBe(label);
-			const sceneViewBox = 'viewBox="0 0 1440 420"';
-			for (const [src, viewBox] of [
-				[scene?.sceneSrc, sceneViewBox],
-				[scene?.hearthSrc, 'viewBox="0 0 400 360"']
-			] as const) {
-				expect(src, id).toBeTruthy();
-				const file = join(process.cwd(), 'static', src as string);
-				expect(existsSync(file), src).toBe(true);
-				expect(src).toContain(`/skins/${id}-`);
-				const svg = readFileSync(file, 'utf8');
-				expect(svg, src).toContain(viewBox);
-				// Static, self-contained art only: no scripts, embedded
-				// rasters, references, text, or animation of any kind.
-				expect(svg, src).not.toMatch(
-					/<script|<foreignObject|<image|<use\b|<text[\s>]|<animate\b|<set\b|@keyframes|animation:/i
-				);
-				expect(svg.match(/https?:\/\/[^\s"']+/g), src).toEqual(['http://www.w3.org/2000/svg']);
-				for (const match of svg.matchAll(/#[0-9a-fA-F]{6}\b/g)) {
-					const { hue, saturation } = hueOfHex(match[0]);
-					expect(hue >= 165 && hue <= 205 && saturation >= 0.15, `${src} ${match[0]}`).toBe(false);
-				}
-			}
+	it('retires the five old SVGs and ships only the Pixel landscape WebP within budget', () => {
+		const retired = [
+			'/skins/spring-easter-scene.svg',
+			'/skins/spring-easter-hearth.svg',
+			'/skins/storybook-hearth.svg',
+			'/skins/storybook-scene.svg',
+			'/skins/pixel-chronicle-scene.svg',
+			'/skins/pixel-chronicle-hearth.svg'
+		];
+		for (const src of retired) {
+			expect(existsSync(join(process.cwd(), 'static', src)), src).toBe(false);
 		}
-	});
-
-	it('ships the storybook spot as one localized close-up, with no panorama file', () => {
-		for (const [id] of SPOT_THEMES) {
-			const scene = themeScene(id);
-			const file = join(process.cwd(), 'static', scene?.hearthSrc as string);
-			expect(existsSync(file), scene?.hearthSrc).toBe(true);
-			const svg = readFileSync(file, 'utf8');
-			expect(svg, scene?.hearthSrc).toContain('viewBox="0 0 400 360"');
-			expect(svg, scene?.hearthSrc).not.toMatch(
-				/<script|<foreignObject|<image|<use\b|<text[\s>]|<animate\b|<set\b|@keyframes|animation:/i
-			);
-			// The retired banner ships nowhere: nothing can fetch it.
-			expect(
-				existsSync(join(process.cwd(), 'static', `/skins/${id}-scene.svg`)),
-				`${id} panorama file`
-			).toBe(false);
+		// No registry entry can request them, and no source file names them.
+		for (const [id] of ART_FREE_THEMES) {
+			expect(themeScene(id), id).toBeUndefined();
+			expect(hasThemeScene(id), id).toBe(false);
 		}
+		const landscape = themeScene('pixel-chronicle');
+		const landscapeFile = join(process.cwd(), 'static', landscape?.landscapeSrc as string);
+		const bytes = readFileSync(landscapeFile);
+		expect(bytes.length, 'pixel landscape raw bytes').toBeLessThanOrEqual(15 * 1024);
+		expect(bytes.subarray(0, 4).toString('ascii')).toBe('RIFF');
+		expect(bytes.subarray(8, 12).toString('ascii')).toBe('WEBP');
 	});
 
 	it('keeps every expressive theme within the Layer 2 art budget (15 KiB gzip)', () => {
@@ -334,17 +326,36 @@ describe('whole-theme scene catalogue', () => {
 	});
 });
 
-describe('easter mobile masthead controls', () => {
-	it('keeps menu/files buttons on an opaque surface with a focus ring over the art', () => {
-		const css = readFileSync(join(process.cwd(), 'src/lib/themes/spring-easter.css'), 'utf8');
-		const mobile = css.slice(css.indexOf('@media (max-width: 767px)'));
-		expect(mobile).toContain("button[aria-label='Open navigation menu']");
-		expect(mobile).toContain("button[aria-label='Open workspace navigator']");
-		expect(mobile).toContain('background: var(--vael-bg-surface)');
-		expect(mobile).toContain('border: 2px solid var(--vael-accent-text)');
-		expect(mobile).toContain(':focus-visible');
-		expect(mobile).toContain('box-shadow: 0 0 0 7px var(--vael-bg-surface)');
-		expect(mobile).toContain('outline: 3px solid var(--vael-text-primary)');
+describe('art-free Easter/Storybook and Pixel landscape Layer 1', () => {
+	it('carries no layout, wallpaper, costume, or novelty-type overrides', () => {
+		for (const [id] of ART_FREE_THEMES) {
+			const css = readFileSync(join(process.cwd(), 'src/lib/themes', `${id}.css`), 'utf8');
+			// No grid/flex shell surgery, nav relocation, wallpaper, fonts,
+			// shadows, radii costumes, or generic control restyles.
+			expect(css, id).not.toMatch(
+				/grid-template|grid-area|background-image|font-family|font-size|text-shadow|box-shadow|border-radius|clip-path|url\(|@media|transition/i
+			);
+			expect(css, id).not.toContain("[data-vael-part='shell']");
+			expect(css, id).not.toContain("[data-vael-part='masthead']");
+			expect(css, id).not.toContain("[data-vael-part='navigator-panel']");
+			expect(css, id).not.toContain('[data-slot=');
+			// Art slots are explicitly suppressed; selection uses tokens only.
+			expect(css, id).toContain('display: none');
+			expect(css, id).toContain('::selection');
+		}
+	});
+	it('keeps Pixel Chronicle landscape bounded: rail only, no backdrop or layout', () => {
+		const css = readFileSync(join(process.cwd(), 'src/lib/themes/pixel-chronicle.css'), 'utf8');
+		expect(css).not.toMatch(
+			/grid-template|grid-area|background-image|font-family|font-size|text-shadow|box-shadow|border-radius|clip-path|url\(|@media|transition/i
+		);
+		expect(css).not.toContain("[data-vael-part='shell']");
+		expect(css).not.toContain("[data-vael-part='masthead']");
+		expect(css).not.toContain('[data-slot=');
+		// Backdrop/companion suppressed; rail (existing shell slot) allowed.
+		expect(css).toContain("[data-vael-part='theme-backdrop']");
+		expect(css).toContain("[data-vael-part='theme-rail']");
+		expect(css).toContain('display: none');
 	});
 });
 
@@ -375,7 +386,7 @@ describe('follow-editor token contrast and artwork gating', () => {
 		}
 	});
 
-	it('gates embedded fantasy snow on the shell artwork state, and storybook nav has no colour transition', () => {
+	it('gates embedded fantasy snow on the shell artwork state', () => {
 		const fantasyCss = readFileSync(
 			join(process.cwd(), 'src/lib/themes/fantasy-christmas.css'),
 			'utf8'
@@ -386,8 +397,6 @@ describe('follow-editor token contrast and artwork gating', () => {
 			'utf8'
 		);
 		expect(shell).toContain('data-vael-artwork');
-		const storybookCss = readFileSync(join(process.cwd(), 'src/lib/themes/storybook.css'), 'utf8');
-		expect(storybookCss).toContain('transition: none');
 	});
 });
 
