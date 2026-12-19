@@ -1076,6 +1076,22 @@ describe('calendar component page', () => {
 		// Defaults: Personal on chart-1, others untouched.
 		expect(chipStyle('renew-library-books')).toContain('var(--vael-chart-1)');
 		expect(chipStyle('renew-library-books')).toContain(`${EVENT_TINT_PERCENT}%`);
+		// Regression (visual signoff): chips are borderless with no edge
+		// stroke of any kind — no border and no inset-shadow bar. Slot
+		// colour rides on the tint plus the round accent dot beside
+		// the time, never on an edge bar.
+		for (const chip of document.querySelectorAll('[data-event-id]')) {
+			const style = chip.getAttribute('style') ?? '';
+			expect(style).not.toContain('inset');
+			expect(style).not.toContain('box-shadow');
+			expect((chip as HTMLElement).style.borderTopStyle).toBe('none');
+			expect(chip.querySelector('[data-vael-event-accent-dot]')).toBeTruthy();
+		}
+		expect(
+			document
+				.querySelector('[data-event-id="renew-library-books"] [data-vael-event-accent-dot]')
+				?.getAttribute('style')
+		).toContain('var(--vael-chart-1)');
 		expect(screen.getByRole('combobox', { name: /Personal accent:/ }).textContent).toContain(
 			'Accent 1'
 		);

@@ -1,9 +1,8 @@
 /**
  * Configurable dashboard (`/dashboard`): typed widget registry, strict
  * YAML v1 contract, canonical export and browser-local persistence.
- * See this folder's README for the full contract. Public route and
- * schema are held for reviewer signoff; nothing here fetches, embeds,
- * executes scripts or follows links on import.
+ * See this folder's README for the full contract. Nothing here
+ * fetches, embeds, executes scripts or follows links on import.
  */
 export {
 	DASHBOARD_LIMITS,

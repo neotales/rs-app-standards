@@ -695,7 +695,7 @@ shorter; all-day events are unaffected because calendar dates always exist
 exactly once. Controls are the shared shadcn-svelte primitives (tabs,
 select, switch, dialog, sheet, alert dialog, buttons, inputs).
 
-### Dashboard (local, browser-only; route held for reviewer signoff)
+### Dashboard (local, browser-only)
 
 The `/dashboard` route is a configurable start page independent of
 `/layouts/overview`: a compact top bar (dashboard name left, **Edit
@@ -728,8 +728,7 @@ calls or VTS execution.
 Integration: the route is wired into the shell — primary rail and
 mobile sheet nav entries, the top-bar location label, and a command
 palette route — with the title “Dashboard — Vaelstan”. Public
-route/schema signoff is still pending; the surface stays
-browser-local and labelled as such.
+the surface stays browser-local and labelled as such.
 
 ## Themes and components
 

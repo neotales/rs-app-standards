@@ -163,16 +163,20 @@
 		statusMessage = '';
 	}
 
+	/** Full-strength chart colour for a calendar (dot + tint source). */
+	function accentColorFor(event: SampleCalendarEvent): string {
+		return calendarOf(event) === undefined
+			? 'var(--vael-accent-text)'
+			: accentTokenFor(event.calendarId);
+	}
+
 	function chipStyle(event: SampleCalendarEvent): string {
-		const color =
-			calendarOf(event) === undefined
-				? 'var(--vael-accent-text)'
-				: accentTokenFor(event.calendarId);
+		const color = accentColorFor(event);
 		// Borderless tint at the contrast-safe percentage (see
-		// EVENT_TINT_PERCENT) plus a full-strength inset accent bar so
-		// the slot stays identifiable without deepening the tint under
-		// the event text.
-		return `border: none; box-shadow: inset 3px 0 0 ${color}; background-color: color-mix(in srgb, ${color} ${EVENT_TINT_PERCENT}%, var(--vael-bg-surface));`;
+		// EVENT_TINT_PERCENT): no border and no edge stroke of any
+		// kind on the chip. Slot colour is carried by the tint plus
+		// the small round accent dot beside the time (see eventChip).
+		return `border: none; background-color: color-mix(in srgb, ${color} ${EVENT_TINT_PERCENT}%, var(--vael-bg-surface));`;
 	}
 
 	function placementStyle(placement: TimedPlacement): string {
@@ -360,11 +364,29 @@
 		onclick={() => openEvent(event)}
 	>
 		{#if compact}
-			<span class="truncate">{event.allDay ? '' : `${timeLabel(event.start)} `}{event.title}</span>
+			<span class="flex min-w-0 items-center gap-1.5">
+				<span
+					aria-hidden="true"
+					data-vael-event-accent-dot
+					class="inline-block size-2 shrink-0 rounded-full"
+					style="background-color: {accentColorFor(event)}"
+				></span>
+				<span class="truncate">
+					{event.allDay ? '' : `${timeLabel(event.start)} `}{event.title}
+				</span>
+			</span>
 		{:else}
 			<span class="flex min-w-0 flex-col">
-				<span class="text-[11px] leading-4 text-[var(--vael-text-secondary)] tabular-nums">
-					{event.allDay ? 'All day' : formatEventWhen(event)}
+				<span
+					class="flex items-center gap-1.5 text-[11px] leading-4 text-[var(--vael-text-secondary)] tabular-nums"
+				>
+					<span
+						aria-hidden="true"
+						data-vael-event-accent-dot
+						class="inline-block size-2 shrink-0 rounded-full"
+						style="background-color: {accentColorFor(event)}"
+					></span>
+					<span>{event.allDay ? 'All day' : formatEventWhen(event)}</span>
 				</span>
 				<span class="text-xs leading-4 font-medium wrap-anywhere">{event.title}</span>
 				{#if event.location !== ''}
@@ -669,9 +691,17 @@
 											{placement.event.title}
 										</span>
 										<span
-											class="block text-[11px] leading-4 text-[var(--vael-text-secondary)] tabular-nums"
+											class="flex items-center gap-1.5 text-[11px] leading-4 text-[var(--vael-text-secondary)] tabular-nums"
 										>
-											{timeLabel(placement.event.start)} – {timeLabel(placement.event.end)}
+											<span
+												aria-hidden="true"
+												data-vael-event-accent-dot
+												class="inline-block size-2 shrink-0 rounded-full"
+												style="background-color: {accentColorFor(placement.event)}"
+											></span>
+											<span>
+												{timeLabel(placement.event.start)} – {timeLabel(placement.event.end)}
+											</span>
 										</span>
 										{#if placement.event.location !== ''}
 											<span

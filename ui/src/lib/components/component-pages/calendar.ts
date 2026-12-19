@@ -77,9 +77,10 @@ export const CHART_SLOTS: readonly ChartSlotOption[] = [
  * 4.5:1 on the tint (worst 4.71:1, pinned by an automated regression
  * over all 52 themes × 5 slots in `tests/calendar.test.ts`). Slot
  * identity does not rest on the tint alone: chips also carry a
- * full-strength inset accent bar in the chart colour (see
- * `chipStyle` in CalendarRoute), which carries no text and so is
- * not bound by the text-contrast budget. Tinted chips therefore use
+ * small round accent dot in the full-strength chart colour beside
+ * the time (see `eventChip` in CalendarRoute). Chips themselves stay
+ * borderless with no edge stroke of any kind (no border, no inset
+ * shadow bar), so the dot is the only saturated colour mark. Tinted chips therefore use
  * `--vael-text-secondary`, never the weaker muted token, for their
  * time/location lines.
  */

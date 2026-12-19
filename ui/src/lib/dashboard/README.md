@@ -1,8 +1,8 @@
 # Configurable dashboard — YAML v1 contract
 
-Status: implemented and integrated locally (shell nav, location label,
-and command palette entry wired in the assembled tree); public
-route/schema signoff still pending (see `ui/README.md`).
+Status: implemented, integrated, and signed off (shell nav, location
+label, and command palette entry wired in the assembled tree; see
+`ui/README.md`).
 
 The dashboard (`/dashboard`) is a local, browser-only surface in the
 Dashy/Glance/Homarr tradition: premade widgets placed on a 12-column
